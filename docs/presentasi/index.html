@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opini — Progres Pembangunan · 1 Des 2026</title>
+<style>
+@font-face{font-family:"PJS";font-weight:400;src:url("../../web/static/fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"PJS";font-weight:600;src:url("../../web/static/fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:"PJS";font-weight:800;src:url("../../web/static/fonts/plus-jakarta-sans-latin-800-normal.woff2") format("woff2")}
+:root{--bg:#f1f5f9;--fg:#0f172a;--muted:#64748b;--red:#dc2626;--red-soft:#dc26261a;--red-ink:#b91c1c;--card:#ffffffd1;--border:#0f172a14;--ok:#10b981;--warn:#f59e0b}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b1120;font-family:"PJS",-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg)}
+.stage{position:fixed;inset:0;display:grid;place-items:center}
+.slide{position:absolute;width:1600px;height:900px;transform-origin:center;display:none;overflow:hidden;border-radius:18px;
+  background:radial-gradient(900px 600px at 0% 0%,#f43f5e33,transparent 60%),radial-gradient(800px 600px at 100% 0%,#fb923c2e,transparent 60%),
+  radial-gradient(900px 700px at 100% 100%,#93c5fd55,transparent 60%),radial-gradient(700px 600px at 0% 100%,#f0abfc33,transparent 60%),var(--bg);
+  padding:72px 88px}
+.slide.on{display:block}
+.kicker{font-size:20px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+h1{font-size:76px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
+h2{font-size:52px;font-weight:800;line-height:1.1;letter-spacing:-.01em;margin:10px 0 28px}
+p,li{font-size:26px;line-height:1.45}
+.lead{font-size:30px;color:#334155;max-width:1200px}
+ul{list-style:none}
+li{position:relative;padding-left:30px;margin:12px 0}
+li::before{content:"";position:absolute;left:4px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.muted{color:var(--muted)}
+.glass{background:var(--card);border:1px solid #ffffffe6;box-shadow:0 8px 32px #0f172a14,0 2px 8px #0f172a0d;border-radius:22px;padding:28px 32px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.kpi .n{font-size:54px;font-weight:800;letter-spacing:-.02em}
+.kpi .l{font-size:16px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.kpi .s{font-size:19px;color:#334155;margin-top:4px}
+.shot{width:100%;max-height:640px;object-fit:cover;object-position:top;border-radius:14px;border:1px solid var(--border);box-shadow:0 18px 50px #0f172a33;display:block}
+.cap{font-size:18px;color:var(--muted);margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:23px}
+th{text-align:left;font-size:16px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:10px 14px;border-bottom:2px solid var(--border)}
+td{padding:11px 14px;border-bottom:1px solid var(--border)}
+td.v{font-weight:800}
+.pill{display:inline-block;font-size:17px;font-weight:700;padding:4px 12px;border-radius:999px}
+.ok{background:#10b98122;color:#047857}.wip{background:#f59e0b26;color:#b45309}.todo{background:#94a3b833;color:#475569}
+.logo{display:flex;align-items:center;gap:18px;margin-bottom:56px}
+.logo b{width:64px;height:64px;border-radius:50%;background:var(--red);display:grid;place-items:center}
+.logo span{font-size:34px;font-weight:800}
+.foot{position:absolute;left:88px;right:88px;bottom:34px;display:flex;justify-content:space-between;font-size:16px;color:var(--muted)}
+.arch{font-family:Consolas,monospace;font-size:19px;line-height:1.45;white-space:pre;background:#0f172a;color:#e2e8f0;border-radius:18px;padding:26px 30px}
+.nav{position:fixed;bottom:14px;right:18px;color:#94a3b8;font:14px sans-serif}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+
+<!-- 1 -->
+<section class="slide on">
+  <div class="logo"><b><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 13l2.5-2.5 2 2L16 9"/></svg></b><span>Opini</span></div>
+  <div class="kicker">Platform Riset Opini Publik Multi-Kanal</div>
+  <h1 style="margin-top:14px">Dari keyword ke peta opini publik —<br>gratis, di satu laptop</h1>
+  <p class="lead" style="margin-top:34px">Laporan progres pembangunan · 1 Desember 2026</p>
+  <div class="foot"><span>Status: fondasi + pencarian live berjalan & teruji</span><span>1</span></div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="kicker">Tujuan</div>
+  <h2>Apa yang dibangun</h2>
+  <div class="grid2">
+    <div class="glass"><ul>
+      <li>Kumpulkan <b>ribuan opini per kanal</b> dari satu pencarian keyword: berita, YouTube, X, TikTok, IG, FB, Threads, Telegram, Kaskus, Play Store</li>
+      <li>Setiap hasil = <b>kartu bergambar</b> yang bisa diklik ke sumber asli</li>
+      <li><b>Grafik & analitik</b> terbentuk live saat hasil masuk</li>
+    </ul></div>
+    <div class="glass"><ul>
+      <li>Diolah menjadi <b>sentimen, peta isu, dan saran kebijakan</b> dengan rigor akademik (validasi manusia, α Krippendorff)</li>
+      <li><b>100% gratis & open-source</b>, data tetap di laptop (UU PDP)</li>
+      <li>Skala target: jutaan post di satu laptop (RTX 4060, 28 GB RAM)</li>
+    </ul></div>
+  </div>
+  <div class="foot"><span>Opini · progres 1 Des 2026</span><span>2</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="kicker">Status</div>
+  <h2>Di mana kita sekarang</h2>
+  <table>
+    <tr><th>Tahap</th><th>Isi</th><th>Status</th></tr>
+    <tr><td class="v">M0a</td><td>Lingkungan di E:, database, login, kerangka UI, alat diagnosis</td><td><span class="pill ok">Selesai & teruji</span></td></tr>
+    <tr><td class="v">M0b</td><td>Uji GPU: sentimen di RTX 4060 (43× lebih cepat dari CPU)</td><td><span class="pill ok">Lulus (uji inti)</span></td></tr>
+    <tr><td class="v">M1</td><td>Pencarian live: berita bergambar + YouTube, grafik live, Explorer</td><td><span class="pill wip">Sebagian besar jalan</span></td></tr>
+    <tr><td class="v">M2</td><td>Kanal media sosial (X, TikTok, IG, FB, Play Store) + pool akun</td><td><span class="pill todo">Berikutnya</span></td></tr>
+    <tr><td class="v">M3–M4</td><td>Sentimen/emosi penuh, peta wilayah, isu (BERTopic), validasi α</td><td><span class="pill todo">Rencana</span></td></tr>
+    <tr><td class="v">M5–M6</td><td>LLM lokal (SEA-LION), policy brief bersitasi, ekspor SPSS/Stata, jaringan buzzer</td><td><span class="pill todo">Rencana</span></td></tr>
+  </table>
+  <div class="foot"><span>Rincian: docs/PROGRESS.md</span><span>3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="kicker">Demo · Pencarian live</div>
+  <h2 style="margin-bottom:18px">"banjir Jakarta" → 202 hasil, kartu pertama 0,7 detik</h2>
+  <img class="shot" src="../screenshots/live/m1-hasil-1920-light.png" alt="Halaman hasil pencarian banjir Jakarta: strip progres per kanal, KPI, kartu berita bergambar, rail baru masuk">
+  <div class="cap">Data nyata dari internet (detik, kompas, antara, republika, sindonews, Google News, YouTube) — 1 Des 2026, 03.00 WIB</div>
+  <div class="foot"><span></span><span>4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="kicker">Demo · Tampilan</div>
+  <h2 style="margin-bottom:18px">Kartu bergambar, klik ke sumber asli, mode gelap</h2>
+  <div class="grid2" style="align-items:start">
+    <div><img class="shot" src="../screenshots/live/m1-hasil-1536-dark.png" alt="Hasil pencarian dalam mode gelap"><div class="cap">Mode gelap · tombol "Buka Sumber" membuka artikel asli</div></div>
+    <div><img class="shot" src="../screenshots/m0a-ui-pencarian-light.png" alt="Form pencarian: kanal, rentang waktu, target per kanal, mode Cepat/Riset"><div class="cap">Form pencarian: kanal, rentang waktu, target, mode Cepat / Riset</div></div>
+  </div>
+  <div class="foot"><span></span><span>5</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="kicker">Bukti</div>
+  <h2>Semua angka diukur otomatis, bukan klaim</h2>
+  <div class="grid3">
+    <div class="glass kpi"><div class="l">Kartu pertama</div><div class="n">0,7 s</div><div class="s">target &lt; 5 s · sumber nyata</div></div>
+    <div class="glass kpi"><div class="l">Sentimen di GPU</div><div class="n">1.307/s</div><div class="s">post per detik · 43× CPU</div></div>
+    <div class="glass kpi"><div class="l">Uji otomatis E2E</div><div class="n">24/24</div><div class="s">browser sungguhan · data contoh & live</div></div>
+    <div class="glass kpi"><div class="l">Stabilitas layout</div><div class="n">0,0003</div><div class="s">CLS · target &lt; 0,05</div></div>
+    <div class="glass kpi"><div class="l">Kelancaran</div><div class="n">7 ms</div><div class="s">frame p95 saat scroll + data masuk</div></div>
+    <div class="glass kpi"><div class="l">Keamanan</div><div class="n">0</div><div class="s">pelanggaran CSP · XSS & SSRF teruji</div></div>
+  </div>
+  <div class="foot"><span>Sumber: docs/E2E.md, docs/E2E-live.md, docs/BENCH.md</span><span>6</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="kicker">Arsitektur</div>
+  <h2>Satu aplikasi Go, satu database, GPU terpisah</h2>
+  <div class="grid2" style="grid-template-columns:1.25fr 1fr;align-items:start">
+<div class="arch">opini.exe (Go, Windows)
+ ├ web + API + live (SSE)      → browser
+ ├ worker antrean (River)
+ │   ├ berita: portal · GDELT · Google News
+ │   ├ YouTube: yt-dlp
+ │   └ gambar: proksi aman (anti-SSRF)
+ └ doctor · e2e · bench · migrate
+
+PostgreSQL 17 + pgvector (Docker)
+opini-gpu (Docker, CUDA) → sentimen/NER/embedding
+Ollama + SEA-LION (lokal) → stance, klaim, brief</div>
+    <div class="glass"><ul>
+      <li>Semua komponen <b>gratis & open-source</b></li>
+      <li>Python hanya untuk scraper media sosial & ML batch</li>
+      <li>Semua data, model, cache di <b>drive E:</b></li>
+      <li>Satu kanal gagal <b>tidak</b> menggagalkan pencarian</li>
+    </ul></div>
+  </div>
+  <div class="foot"><span></span><span>7</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="kicker">Privasi & etika (UU PDP 27/2022)</div>
+  <h2>Data warga diperlakukan sebagai data pribadi</h2>
+  <div class="grid2">
+    <div class="glass"><ul>
+      <li>Identitas akun <b>dienkripsi</b>; nama asli hanya untuk admin, setiap akses <b>tercatat</b></li>
+      <li>Analisis memakai <b>pseudonim per survei</b>; bisa dimusnahkan (crypto-shredding)</li>
+      <li>Coder hanya melihat tautan tanpa nama akun</li>
+    </ul></div>
+    <div class="glass"><ul>
+      <li>NIK, nomor HP, email, NPWP <b>dimasking</b> sebelum ekspor</li>
+      <li>Server hanya di laptop (127.0.0.1); LLM lokal, tanpa kirim data ke luar negeri</li>
+      <li>Kredensial akun tidak pernah lewat chat; disimpan terenkripsi</li>
+    </ul></div>
+  </div>
+  <div class="foot"><span>Diuji otomatis: coder tidak menerima source_url/nama asli</span><span>8</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="kicker">Cara kerja</div>
+  <h2>Dibangun bertahap, setiap klaim diverifikasi</h2>
+  <div class="grid3">
+    <div class="glass"><p><b>Paralel</b></p><p class="muted" style="font-size:22px;margin-top:8px">Tim agen membangun modul berbeda sekaligus (UI, server, ingest, collector, GPU), lalu digabung & diuji.</p></div>
+    <div class="glass"><p><b>Review adversarial</b></p><p class="muted" style="font-size:22px;margin-top:8px">3 lensa: keamanan data, kepatuhan spesifikasi, performa laptop. 29 temuan → diperbaiki & diuji ulang.</p></div>
+    <div class="glass"><p><b>Terdokumentasi</b></p><p class="muted" style="font-size:22px;margin-top:8px">Setiap penyimpangan punya catatan keputusan (ADR); versi pustaka & model dicatat dengan sha256.</p></div>
+  </div>
+  <div class="foot"><span>docs/DECISIONS.md · docs/VERSIONS.md</span><span>9</span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="kicker">Kendala & keputusan</div>
+  <h2>Yang perlu diketahui</h2>
+  <ul>
+    <li><b>GDELT & Google News</b> tidak andal dari jaringan ini (rate-limit, tautan terenkripsi) → berita diambil langsung dari <b>5 portal</b> (100% bergambar, ±2 detik)</li>
+    <li><b>Telegram</b> menunggu sesi akun (kode OTP harus diketik sendiri oleh tim)</li>
+    <li><b>Media sosial</b> (X, TikTok, IG, FB) butuh <b>akun tumbal</b> — risiko ban diterima</li>
+    <li>Sentimen GPU sudah terbukti cepat; penyambungan ke pencarian live sedang diselesaikan</li>
+    <li>Hasil disebut <b>"wacana online"</b>, bukan opini seluruh rakyat — dilaporkan per kanal</li>
+  </ul>
+  <div class="foot"><span></span><span>10</span></div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="kicker">Langkah berikutnya</div>
+  <h2>Roadmap & yang dibutuhkan dari tim</h2>
+  <div class="grid2">
+    <div class="glass"><ul>
+      <li><b>M2</b> kanal X · TikTok · IG · FB · Play Store, halaman Operasional</li>
+      <li><b>M3</b> sentimen + emosi semua post, NER, peta wilayah</li>
+      <li><b>M4</b> peta isu (BERTopic) + validasi α ≥ 0,80</li>
+      <li><b>M5</b> SEA-LION lokal → policy brief bersitasi, ekspor SPSS/Stata</li>
+      <li><b>M6</b> jaringan & deteksi buzzer, komentar portal, Kaskus</li>
+    </ul></div>
+    <div class="glass"><ul>
+      <li>3–5 <b>akun tumbal</b> per platform media sosial</li>
+      <li>Sesi <b>Telegram</b> (OTP) + daftar kanal publik</li>
+      <li><b>2 coder + 1 adjudikator</b> untuk validasi</li>
+      <li>Isu & rentang tanggal <b>survei uji coba</b> pertama</li>
+    </ul></div>
+  </div>
+  <div class="foot"><span></span><span>11</span></div>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <div class="logo"><b><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 13l2.5-2.5 2 2L16 9"/></svg></b><span>Opini</span></div>
+  <h1>Terima kasih</h1>
+  <p class="lead" style="margin-top:28px">Demo langsung: <b>127.0.0.1:8080</b> · Panduan: docs/DEMO.md</p>
+  <div class="foot"><span>Opini · Platform Riset Opini Publik Multi-Kanal</span><span>12</span></div>
+</section>
+
+</div>
+<div class="nav" id="nav"></div>
+<script>
+(function(){
+  var s=[].slice.call(document.querySelectorAll('.slide')),i=0,nav=document.getElementById('nav');
+  function fit(){var k=Math.min(innerWidth/1600,innerHeight/900)*0.98;s.forEach(function(x){x.style.transform='scale('+k+')'})}
+  function go(n){s[i].classList.remove('on');i=Math.max(0,Math.min(s.length-1,n));s[i].classList.add('on');nav.textContent=(i+1)+' / '+s.length+'  ·  ← → untuk navigasi, F untuk layar penuh';location.hash=i+1}
+  addEventListener('keydown',function(e){if(['ArrowRight','PageDown',' '].indexOf(e.key)>=0)go(i+1);else if(['ArrowLeft','PageUp'].indexOf(e.key)>=0)go(i-1);else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}else if(e.key==='Home')go(0);else if(e.key==='End')go(s.length-1)});
+  addEventListener('click',function(e){go(e.clientX>innerWidth/2?i+1:i-1)});
+  addEventListener('resize',fit);fit();go((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
