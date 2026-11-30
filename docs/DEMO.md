@@ -11,7 +11,8 @@
    .\tasks.ps1 up
    ```
    Tunggu baris `worker river berjalan ... collector=gdelt,gnews,portal,ytdlp`. Biarkan jendela ini terbuka.
-4. (Opsional, sentimen GPU live) jendela PowerShell kedua: `.\tasks.ps1 gpu-up` — lihat bagian Sentimen.
+4. **Sentimen GPU live:** jendela PowerShell kedua: `.\tasks.ps1 gpu-up` (container `opini-gpu`; cek
+   `docker logs opini-gpu` → "worker gpu berjalan"). Tanpa ini kartu tetap "sentimen menyusul".
 5. Buka browser: <http://127.0.0.1:8080> → login.
 
 ## Alur demo yang disarankan (±7 menit)
