@@ -37,7 +37,10 @@ services:
       retries: 12
       start_period: 10s
 
-  # Worker GPU (antrean River `gpu`, MaxWorkers=1). Dockerfile dibuat di M0b.
+  # Worker GPU: satu-satunya konsumen antrean River `gpu` (MaxWorkers=1) — job `sentiment` dari sesi
+  # pencarian (PROMPT §2.3, §5.4C). Nyalakan: .\tasks.ps1 gpu-up
+  # Password DB dibaca dari env_file (POSTGRES_PASSWORD) dan dirakit menjadi OPINI_DB_URL di shell container
+  # (`$$` = `$` literal, tidak diinterpolasi compose), sehingga nilainya tidak pernah tertulis di file ini.
   opini-gpu:
     profiles: ["gpu"]
     build:
@@ -47,12 +50,25 @@ services:
     container_name: opini-gpu
     restart: unless-stopped
     gpus: all
+    mem_limit: 4g
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file: E:/opini-data/secrets/opini.env
     environment:
-      OPINI_DB_URL_HOST: host.docker.internal:5433
+      OPINI_DATA: /data
+      OPINI_MODELS_DIR: /models
+      OPINI_DB_HOSTPORT: host.docker.internal:5433
       OPINI_OLLAMA_URL: http://host.docker.internal:11434
+    volumes:
+      - E:/opini-data/models:/models:ro
+      - E:/opini-data/logs:/data/logs
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        export OPINI_DB_URL="postgres://opini:$${POSTGRES_PASSWORD}@$${OPINI_DB_HOSTPORT}/opini?sslmode=disable";
+        unset POSTGRES_PASSWORD OPINI_INSTANCE_KEY;
+        exec /usr/local/bin/opini worker --queues gpu
 
   # ===== Profil research: 4CAT (image resmi digitalmethodsinitiative/4cat, dicek 2026-12-01) =====
   fourcat-db:

@@ -48,10 +48,30 @@ type Options struct {
 	OrtLibPath  string // path libonnxruntime.so (kosong = default hugot /usr/lib/libonnxruntime.so)
 	OrtVerbose  bool   // log ORT tingkat VERBOSE (bukti penempatan node ke CUDAExecutionProvider)
 	IntraThread int    // 0 = default ORT
+	// MaxTokens memotong setiap teks menjadi paling banyak MaxTokens token (termasuk token khusus)
+	// memakai tokenizer.json model. 0 = tanpa pemotongan (hanya pra-potong byte PreCutBytes).
+	MaxTokens int
 }
 
 // Classifier mengklasifikasikan batch teks.
 type Classifier interface {
 	ClassifyBatch(texts []string) ([]Label, error)
 	Close() error
+}
+
+// PreCutBytes batas pra-potong teks (byte, aman UTF-8) sebelum tokenisasi agar tokenisasi teks
+// sangat panjang (artikel penuh) tetap murah. 128 token jarang melebihi ~1.000 byte teks Indonesia.
+const PreCutBytes = 2048
+
+// PreCut memotong s menjadi paling banyak n byte tanpa memecah rune UTF-8.
+func PreCut(s string, n int) string {
+	if n <= 0 || len(s) <= n {
+		return s
+	}
+	cut := n
+	// mundur ke awal rune (byte lanjutan UTF-8 berpola 10xxxxxx)
+	for cut > 0 && s[cut]&0xC0 == 0x80 {
+		cut--
+	}
+	return s[:cut]
 }

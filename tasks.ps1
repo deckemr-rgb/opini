@@ -189,6 +189,31 @@ function Task-Up {
     & $OpiniExe serve --with-worker
 }
 
+# gpu-up: worker antrean gpu (sentimen live) di container opini-gpu. Image dibangun di latar belakang
+# (log ke E:\opini-data\logs) bila belum ada; build ulang paksa: $env:OPINI_GPU_REBUILD='1'.
+function Task-GpuUp {
+    $logs = Join-Path $env:OPINI_DATA 'logs'
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & docker image inspect opini-gpu:dev *> $null
+    $missing = ($LASTEXITCODE -ne 0)
+    $s = & docker inspect -f '{{.State.Health.Status}}' opini-postgres 2>$null
+    $ErrorActionPreference = $prev
+    if ($missing -or $env:OPINI_GPU_REBUILD -eq '1') {
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $log = Join-Path $logs "gpu-build-$stamp.log"
+        Write-Host "membangun opini-gpu:dev di latar belakang (beberapa menit), log: $log"
+        $p = Start-Process -FilePath 'docker' -ArgumentList @('build', '-f', 'deploy/Dockerfile.gpu', '-t', 'opini-gpu:dev', '.') `
+            -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError ($log + '.err')
+        $null = $p.Handle  # agar ExitCode terbaca setelah WaitForExit (PS 5.1)
+        $p.WaitForExit()
+        if ($p.ExitCode -ne 0) { throw "build opini-gpu:dev gagal (exit $($p.ExitCode)), lihat $log.err" }
+        Write-Host '[OK] image opini-gpu:dev'
+    }
+    if ($s -ne 'healthy') { throw 'opini-postgres belum berjalan/healthy: jalankan .\tasks.ps1 up dulu' }
+    Invoke-Native 'docker' @('compose', '-f', $Compose, '--profile', 'gpu', 'up', '-d', '--no-build', 'opini-gpu')
+    Write-Host '[OK] opini-gpu berjalan. Log: docker logs -f opini-gpu  (atau E:\opini-data\logs\worker-gpu-*.log)'
+}
+
 function Task-Dev {
     $logs = Join-Path $env:OPINI_DATA 'logs'
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -226,6 +251,7 @@ Opini tasks.ps1 - perintah:
   test     go test ./...
   lint     go vet ./... + staticcheck ./...
   e2e      bin\opini.exe e2e
+  gpu-up   bangun image opini-gpu:dev bila belum ada (latar belakang + log), lalu compose up -d opini-gpu
   doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
   help     tampilkan bantuan ini
 '@
@@ -237,6 +263,7 @@ switch ($Task.ToLowerInvariant()) {
     'gen'    { Task-Gen }
     'build'  { Task-Build }
     'up'     { Task-Up }
+    'gpu-up' { Task-GpuUp }
     'dev'    { Task-Dev }
     'test'   { Invoke-Native 'go' @('test', './...') }
     'lint'   { Invoke-Native 'go' @('vet', './...'); Invoke-Native 'staticcheck' @('./...') }

@@ -426,6 +426,7 @@ func (d *Deps) ingestBatch(ctx context.Context, r runInfo, scope string, terms [
 	}
 	_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
 	d.enqueueFollowups(ctx, after)
+	d.enqueueSentiment(ctx, r.SID, pks) // antrean gpu (opini-gpu), priority 1
 	return len(pks), newN, nil
 }
 

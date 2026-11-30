@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     go get github.com/knights-analytics/hugot@${HUGOT_VERSION}; \
     go mod tidy; \
     go list -m github.com/knights-analytics/hugot github.com/microsoft/onnxruntime/go | tee /src/hugot-versions.txt; \
-    go vet -tags gpu,ORT ./internal/nlp ./internal/bench ./cmd/opini; \
+    go vet -tags gpu,ORT ./internal/nlp ./internal/jobs ./internal/bench ./cmd/opini; \
     go build -tags gpu,ORT -trimpath -o /out/opini ./cmd/opini
 
 # ---- 3. runtime CUDA ----
@@ -56,4 +56,5 @@ ENV OPINI_MODELS_DIR=/models \
     OPINI_ORT_LIB=/usr/lib/libonnxruntime.so \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
+# Worker antrean gpu (compose service opini-gpu): opini worker --queues gpu
 ENTRYPOINT ["/usr/local/bin/opini"]
