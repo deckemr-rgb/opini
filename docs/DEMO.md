@@ -38,12 +38,13 @@
 | Frame p95 saat scroll + streaming | 7,1 ms | ≤ 20 ms |
 | Memori JS halaman | 14 MB | < 150 MB |
 | Sentimen di GPU (RTX 4060) | 1.307 post/dtk (43× CPU) | ≥ 5× CPU |
+| Sentimen live di pencarian | 210/210 post berlabel, p95 0,51 s setelah post masuk | ≤ 15 s |
 | Uji otomatis | 21 paket Go lulus; E2E 24/24 (fixture & live) | — |
 | Keamanan | 0 pelanggaran CSP, uji XSS lulus, anti-SSRF teruji, aksesibilitas axe 0 serius | — |
 
 ## Yang jujur disebut "belum" (roadmap)
 - Kanal X, TikTok, Instagram, Facebook, Threads, Play Store (M2 — butuh akun tumbal), Telegram (butuh sesi akun).
-- Sentimen penuh + emosi, NER, peta wilayah (M3), isu/BERTopic + validasi α (M4), LLM SEA-LION + policy brief (M5).
+- Emosi (butuh fine-tune), NER, peta wilayah (M3); sentimen saat ini model dasar w11wo — akurasinya belum divalidasi manusia (M4), isu/BERTopic + validasi α (M4), LLM SEA-LION + policy brief (M5).
 - GDELT & Google News sedang tidak andal dari jaringan ini → berita memakai portal langsung (ADR-008).
 
 ## Bila ada masalah saat demo
