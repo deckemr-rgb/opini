@@ -1,46 +1,49 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**M0a — scaffold (gelombang 1 berjalan) + M0b(1) paralel.** Pengguna menyetujui `.wslconfig` dan meminta
-percepatan (presentasi 09.00). Selesai & terverifikasi: `.wslconfig` (backup `.wslconfig.bak-20261201`, `docker info`
-→ 12,5 GB / 8 CPU), Go 1.27.4 di `E:\tools\go` (zip resmi, sha256 cocok), yt-dlp 2026.11.23 di `E:\uv\bin`,
-templ v0.3.1118, staticcheck 2026.2.2, tailwindcss v4.3.5, vendor JS + font (sha256 dicatat), image pgvector:pg17,
-fondasi bersama (skema v1, config, logx, cli, store, testpg, static, kontrak views & collect). Gelombang 1 =
-7 agen di worktree manual `E:\opini-wt\<agen>` (spesifikasi `docs/tasks/*.md`): ui, server, ops, imgproxy, ingest,
-collect, gpu. Worktree otomatis Workflow gagal (huruf drive `e:` vs `E:`) → worktree manual (ADR-006).
+**M0a SELESAI (tag `m0a-done`). M0b(1) LULUS. M1 sebagian besar selesai** (berita via portal/GDELT/GNews + YouTube,
+pencarian live SSE, galeri bergambar, chart live, Tautan & Media, Daftar padat, Timeline, Explorer dasar, proksi gambar
+anti-SSRF, ingest+pseudonimisasi, E2E). Belum: Telegram (ADR-009), bukti Mode Riset ≥1.000 item tanpa duplikat,
+sentimen GPU live (agen gpu-sentimen sedang berjalan di `E:opini-wtgpusent`). M1 belum di-tag.
 
 ## 2. Langkah berikutnya
-1. Merge branch `wt/*` satu per satu ke main, `go build ./... && go vet ./... && go test ./...`, commit.
-2. Gelombang 2 (pencarian live, `docs/tasks/w2-kontrak.md`): jobs River + SSE hub + halaman hasil + E2E.
-3. Verifikasi M0a (doctor, goose up→down→up, login, screenshot) → review adversarial → tag `m0a-done`.
+1. Merge branch `fix/gpu` (sentimen live opini-gpu) bila lulus verifikasi; jalankan `opini e2e --live` ulang.
+2. Bukti Mode Riset 7 hari ≥1.000 item tanpa duplikat (query SQL `SELECT count(*), count(DISTINCT (platform,native_id))`).
+3. Telegram: `opini account add --platform telegram` (OTP oleh pengguna) + collector gotd; lalu review r2 → tag `m1-done`.
 
 ## 3. Menunggu pengguna
+- [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok.
-- [MANUAL] (e) Ollama (`OllamaSetup.exe /DIR="E:\Ollama"`) — belum dibutuhkan untuk M1.
-- [MANUAL] Buat admin pertama: `.\bin\opini.exe user add --username <nama> --role admin` (kata sandi diketik sendiri).
+- [MANUAL] (e) Ollama `OllamaSetup.exe /DIR="E:Ollama"` (untuk M0b(3) & M5).
+- [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
-Gelombang 1 di-merge (7 branch, tanpa konflik) — 2026-12-01 ~01.55 WIB:
+2026-12-01 ~03.10 WIB, setelah perbaikan review r1 + fix regresi YouTube:
 ```
-> templ generate; tailwindcss --minify; go build ./... ; go vet ./... ; staticcheck ./...
-BUILD_OK  VET_OK  SC_OK
-> go test -count=1 -p 3 ./...
-ok cmd/opini, auth, bench, collect, collect/news, collect/youtube, doctor, imgproxy, ingest, netsafe,
-   nlp, pseudo, server, store (goose up -> down-to 0 -> up), web, web/views   (16/16 paket lulus)
-> binopini.exe doctor -> 28 OK, 5 peringatan (uv/node/ffmpeg di C: ADR-004; Ollama belum), 1 GAGAL: C: 2,1 GB kosong
-> opini serve --dev ; /healthz 200, /readyz 200, /login 200, / 303 -> /login, CSP persis §5.4C
-> M0b(1) GPU: CUDA 1.307,5 post/dtk vs CPU 30,2 post/dtk = ~43x; log ORT "Node(s) placed on [CUDAExecutionProvider]" -> LULUS (docs/BENCH.md)
-> UI: docs/screenshots/m0a-ui-*.png light/dark 1536x730, 0 error konsol, 0 pelanggaran CSP, axe 0 serius/kritis
+> go build ./... ; go vet ./... ; staticcheck ./...   -> BUILD_OK VET_OK SC_OK
+> go test -count=1 -p 2 ./...   -> 21/21 paket ok (auth, collect/*, doctor, e2e, imgproxy, ingest, jobs,
+  netsafe, nlp, pseudo, search, server, store, web, web/views, ...)
+> binopini.exe e2e            (fixture, streaming 60 s)  -> 24 lulus, 0 gagal
+  time-to-first-card 561 ms | frame p95 7,1 ms | long task 83 ms | CLS 0,0001 | DOM 2.429 | heap 13,6 MB
+  XSS dirender & ter-escape, dialog 0 | coder tanpa source_url/nama asli | 44/44 tautan = URL DB | CSP 0 | konsol 0 | axe 0
+> binopini.exe e2e --live     (internet nyata, "banjir Jakarta")  -> 24 lulus, 0 gagal
+  time-to-first-card 710 ms | CLS 0,0003 | portal 115, gnews 45, ytdlp 50, gdelt gagal (timeout), telegram belum_tersedia
+> tasks.ps1 up  -> /readyz {"status":"ok","db":true,"migration":2}; worker collector=gdelt,gnews,portal,ytdlp
 ```
-Penyebab C: turun 13,3 -> 2,0 GB: pagefile.sys membesar ke 30,7 GB (system-managed, tekanan memori agen paralel);
-proses Opini sendiri menulis ~0,1 GB ke C:.
+Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 post/dtk (≈43×, CUDAExecutionProvider).
 
 ## 5. Utang teknis
+- E2E "tautan = URL asli DB" membandingkan dengan DB, bukan dengan URL mentah collector → regresi R3 (YouTube ?v= hilang) lolos sampai uji coder; tambahkan cek terhadap fixture.
+- Review r1 minor tersisa: R20 (stats 10 query/2 s, berat di sesi besar), sprite Lucide 627 KB belum di-subset, axe-core ikut di-embed.
+- GDELT timeout dari jaringan ini; gnews tidak ter-resolve (ADR-008).
+- C: 9,1 GB (pagefile.sys 30,7 GB system-managed).
 - `setup-e-drive.ps1 -DryRun` tetap membuat `E:\opini-data\logs` (untuk menulis log) — kecil, dibiarkan.
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-01 03.10 — M0a selesai (tag m0a-done): gelombang 1 (7 agen) + gelombang 2 (4 agen) + review adversarial 3 lensa (29 temuan) + 1 putaran perbaikan (4 agen) + fix regresi YouTube.
+- 2026-12-01 02.00 — M0b(1) LULUS: encoder ONNX di GPU 43× CPU.
 - 2026-12-01 — Langkah 0 (commit `16060b0`). M0a langkah 2–3 + CHECKLIST.
 
 ---
