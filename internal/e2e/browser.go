@@ -384,6 +384,7 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 
 	// --- time-to-first-card ---
 	// Batas sama untuk fixture & --live (collector nyata): hasil live dicatat apa adanya terhadap 5 s.
+	var streamStart float64 // epoch ms kartu pertama (awal streaming), untuk cek sentimen live
 	limit := MaxTTFC
 	if _, err := waitJS(adm.ctx, `!!document.querySelector('article[id^="card-"]')`, 90*time.Second); err != nil {
 		r.Add("time-to-first-card", false, "tidak ada kartu", "≤ "+limit.String(), err.Error())
@@ -396,6 +397,12 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 		}
 		r.Add("time-to-first-card", ttfc <= limit, fmt.Sprintf("%d ms", ttfc.Milliseconds()), "≤ "+limit.String(), "submit → elemen [id^=card-] pertama di DOM ("+boolStr(o.Live, "collector nyata", "fixture")+")")
 		e.say("kartu pertama: %d ms", ttfc.Milliseconds())
+		if o.GPU {
+			streamStart = float64(t0.UnixNano())/1e6 + float64(ttfc.Milliseconds())
+			if _, err := evalJS[bool](adm.ctx, sentPollJS, 3*time.Second, false); err != nil {
+				e.log.Warn("pasang poller sentimen", "err", err)
+			}
+		}
 	}
 
 	// --- 10 s scroll + streaming: frame p95 & long task ---
@@ -418,6 +425,13 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 		r.Add("chart live punya ≥1 seri", false, "", "", err.Error())
 	} else {
 		r.Add("chart live punya ≥1 seri", true, fmt.Sprintf("%.1f s setelah scroll", d.Seconds()), "", "")
+	}
+	if o.GPU {
+		if streamStart > 0 {
+			e.checkSentimentLive(adm, streamStart)
+		} else {
+			r.Add("sentimen live ≤ 15 s (chip ≥80%, KPI, chart)", false, "", "≤ 15 s", "tidak ada kartu")
+		}
 	}
 
 	// --- sisa jendela streaming → CLS, DOM, heap ---
@@ -473,6 +487,9 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 	// --- sesi selesai (DB) ---
 	adm.setPhase("selesai")
 	e.checkSession(ctx, sid)
+	if o.GPU {
+		e.checkSentimentDB(ctx)
+	}
 
 	// --- tautan kartu = URL asli DB, XSS ---
 	e.checkAdminCards(ctx, adm)

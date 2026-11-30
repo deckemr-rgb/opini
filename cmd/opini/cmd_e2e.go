@@ -14,13 +14,15 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Command{Name: "e2e", Usage: "uji end-to-end Chrome + pengukuran [--live] [--headful] [--out docs/screenshots]", Run: runE2E})
+	cli.Register(&cli.Command{Name: "e2e", Usage: "uji end-to-end Chrome + pengukuran [--live] [--gpu] [--headful] [--out docs/screenshots]", Run: runE2E})
 }
 
 func runE2E(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("e2e", flag.ContinueOnError)
 	var o e2e.Options
 	fs.BoolVar(&o.Live, "live", false, "pakai collector nyata (internet), bukan fixture testdata")
+	fs.BoolVar(&o.GPU, "gpu", false, "worker gpu uji (opini-gpu:dev) pada DB uji + cek sentimen live ≤15 s; opini-gpu utama dihentikan sementara")
+	fs.StringVar(&o.GPUImage, "gpu-image", "opini-gpu:dev", "image worker gpu untuk --gpu")
 	fs.BoolVar(&o.Headful, "headful", false, "tampilkan jendela Chrome")
 	fs.StringVar(&o.OutDir, "out", filepath.Join("docs", "screenshots"), "folder screenshot m1-*.png")
 	doc := fs.String("doc", filepath.Join("docs", "E2E.md"), "file hasil Markdown (kosong = tidak ditulis)")

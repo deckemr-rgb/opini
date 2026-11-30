@@ -66,3 +66,37 @@ const cardsJS = `[].slice.call(document.querySelectorAll('article[id^="card-"]')
 const axeRunJS = `axe.run(document, {resultTypes: ['violations']}).then(function (r) {
   return r.violations.filter(function (v) { return v.impact === 'serious' || v.impact === 'critical'; })
     .map(function (v) { return v.impact + ':' + v.id + '(' + v.nodes.length + ') ' + v.nodes.slice(0, 2).map(function (n) { return n.target.join(' '); }).join(' | '); }); })`
+
+// sentPollJS (mode --gpu) dipasang setelah kartu pertama: tiap 200 ms mencatat (Date.now) kapan pertama kali
+// (a) ≥80% kartu tampil punya chip sentimen pos/neu/neg (bukan "sentimen menyusul"), (b) KPI #kpi-sent bukan
+// "menyusul", (c) chart [data-chart="sentimen"] punya ≥1 seri dengan nilai > 0.
+const sentPollJS = `(function () {
+  var M = window.__e2e = window.__e2e || {}; if (M.sentTimer) return true;
+  var S = M.sent = {chips: 0, kpi: 0, chart: 0, n: 0, ok: 0, kpiText: '', chipsAt: [0, 0]};
+  function val(d) { return (d && typeof d === 'object') ? d.value : d; }
+  function chk() {
+    var now = Date.now(), cs = document.querySelectorAll('article[id^="card-"]'), ok = 0;
+    cs.forEach(function (c) { if (c.querySelector('.sent-pos, .sent-neu, .sent-neg')) ok++; });
+    S.n = cs.length; S.ok = ok;
+    if (!S.chips && cs.length > 0 && ok / cs.length >= 0.8) { S.chips = now; S.chipsAt = [ok, cs.length]; }
+    var k = document.getElementById('kpi-sent'); S.kpiText = k ? k.textContent.trim() : '';
+    if (!S.kpi && S.kpiText && S.kpiText.toLowerCase().indexOf('menyusul') < 0) S.kpi = now;
+    var el = document.querySelector('[data-chart="sentimen"]'), c = el && window.echarts && window.echarts.getInstanceByDom(el);
+    if (!S.chart && c) { var o = c.getOption() || {};
+      if ((o.series || []).some(function (s) { return (s.data || []).some(function (d) { return Number(val(d)) > 0; }); })) S.chart = now; }
+  }
+  M.sentTimer = setInterval(chk, 200); chk(); return true; })()`
+
+// sentShowJS menggulir chart sentimen ke viewport (update chart tak terlihat ditunda IntersectionObserver).
+const sentShowJS = `(function () { var el = document.querySelector('[data-chart="sentimen"]'); if (el) el.scrollIntoView({block: 'center'}); return !!el; })()`
+
+// sentState status poller sentimen (epoch ms; 0 = belum).
+type sentState struct {
+	Chips   float64 `json:"chips"`
+	KPI     float64 `json:"kpi"`
+	Chart   float64 `json:"chart"`
+	N       int     `json:"n"`
+	OK      int     `json:"ok"`
+	KPIText string  `json:"kpiText"`
+	ChipsAt [2]int  `json:"chipsAt"`
+}
