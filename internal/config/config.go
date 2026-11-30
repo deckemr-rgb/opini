@@ -13,16 +13,16 @@ import (
 var Version = "0.1.0-dev"
 
 type Config struct {
-	DataDir    string // E:\opini-data
-	SecretsDir string // E:\opini-data\secrets
-	LogDir     string // E:\opini-data\logs
-	TmpDir     string // E:\opini-data\tmp
-	ThumbsDir  string // E:\opini-data\thumbs
-	ModelsDir  string // E:\opini-data\models
-	Listen     string // 127.0.0.1:8080
-	DBURL      string // postgres://opini:<pw>@127.0.0.1:5433/opini
-	Dev        bool   // OPINI_DEV=1 → /dev/komponen, template reload
-	OllamaURL  string
+	DataDir         string // E:\opini-data
+	SecretsDir      string // E:\opini-data\secrets
+	LogDir          string // E:\opini-data\logs
+	TmpDir          string // E:\opini-data\tmp
+	ThumbsDir       string // E:\opini-data\thumbs
+	ModelsDir       string // E:\opini-data\models
+	Listen          string // 127.0.0.1:8080
+	DBURL           string // postgres://opini:<pw>@127.0.0.1:5433/opini
+	Dev             bool   // OPINI_DEV=1 → /dev/komponen, template reload
+	OllamaURL       string
 	ThumbQuotaBytes int64
 }
 
@@ -30,15 +30,15 @@ type Config struct {
 func Load() (*Config, error) {
 	data := getenv("OPINI_DATA", `E:\opini-data`)
 	c := &Config{
-		DataDir:    data,
-		SecretsDir: filepath.Join(data, "secrets"),
-		LogDir:     filepath.Join(data, "logs"),
-		TmpDir:     filepath.Join(data, "tmp"),
-		ThumbsDir:  filepath.Join(data, "thumbs"),
-		ModelsDir:  filepath.Join(data, "models"),
-		Listen:     getenv("OPINI_LISTEN", "127.0.0.1:8080"),
-		Dev:        os.Getenv("OPINI_DEV") == "1",
-		OllamaURL:  getenv("OPINI_OLLAMA_URL", "http://127.0.0.1:11434"),
+		DataDir:         data,
+		SecretsDir:      filepath.Join(data, "secrets"),
+		LogDir:          filepath.Join(data, "logs"),
+		TmpDir:          filepath.Join(data, "tmp"),
+		ThumbsDir:       filepath.Join(data, "thumbs"),
+		ModelsDir:       filepath.Join(data, "models"),
+		Listen:          getenv("OPINI_LISTEN", "127.0.0.1:8080"),
+		Dev:             os.Getenv("OPINI_DEV") == "1",
+		OllamaURL:       getenv("OPINI_OLLAMA_URL", "http://127.0.0.1:11434"),
 		ThumbQuotaBytes: 5 << 30,
 	}
 	sec, err := readEnvFile(filepath.Join(c.SecretsDir, "opini.env"))

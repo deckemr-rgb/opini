@@ -17,8 +17,8 @@ import (
 var FS embed.FS
 
 var (
-	once    sync.Once
-	byName  map[string]string // "js/live.js" -> "js/live.3f2a9c1d.js"
+	once     sync.Once
+	byName   map[string]string // "js/live.js" -> "js/live.3f2a9c1d.js"
 	byHashed map[string]string // kebalikan
 )
 

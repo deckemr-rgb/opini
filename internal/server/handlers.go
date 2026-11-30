@@ -13,8 +13,8 @@ import (
 
 	"github.com/opini-riset/opini/internal/auth"
 	"github.com/opini-riset/opini/internal/config"
-	"github.com/opini-riset/opini/web/static"
 	"github.com/opini-riset/opini/internal/web/views"
+	"github.com/opini-riset/opini/web/static"
 )
 
 // placeholderPages halaman yang belum dibangun: path → (judul, subjudul, kunci menu).
