@@ -1,0 +1,204 @@
+package views
+
+import "github.com/opini-riset/opini/web/static"
+
+// Icon ikon Lucide dari sprite lokal (dekoratif; label teks disediakan pemanggil).
+templ Icon(id string) {
+	<svg class="icon" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href={ iconHref(id) }></use></svg>
+}
+
+// head elemen <head> bersama. theme.js dimuat sinkron SEBELUM CSS agar tidak ada flash tema.
+templ head(title string, charts bool) {
+	<head>
+		<meta charset="utf-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1"/>
+		<meta name="color-scheme" content="light dark"/>
+		<title>{ title }</title>
+		<script src={ static.URL("js/theme.js") }></script>
+		@templ.Raw(fontFaceCSS())
+		<link rel="preload" href={ static.URL("fonts/plus-jakarta-sans-latin-700-normal.woff2") } as="font" type="font/woff2" crossorigin="anonymous"/>
+		<link rel="stylesheet" href={ static.URL("css/app.css") }/>
+		<link rel="icon" href={ static.URL("img/logo.svg") } type="image/svg+xml"/>
+		<script src={ static.URL("vendor/htmx-2.0.11.min.js") } defer></script>
+		<script src={ static.URL("vendor/htmx-ext-sse-2.2.4.js") } defer></script>
+		<script src={ static.URL("js/format.js") } defer></script>
+		if charts {
+			<script src={ static.URL("vendor/echarts-6.1.0.min.js") } defer></script>
+			<script src={ static.URL("js/charts.js") } defer></script>
+		}
+		<script src={ static.URL("js/live.js") } defer></script>
+		<script src={ static.URL("js/app.js") } defer></script>
+		<script src={ static.URL("vendor/alpine-csp-3.17.5.min.js") } defer></script>
+	</head>
+}
+
+// Layout kerangka halaman (sidebar + header + konten anak), tanpa ECharts.
+templ Layout(p PageVM) {
+	@shell(p, false) {
+		{ children... }
+	}
+}
+
+// LayoutCharts sama dengan Layout tetapi memuat ECharts + charts.js (halaman ber-chart).
+templ LayoutCharts(p PageVM) {
+	@shell(p, true) {
+		{ children... }
+	}
+}
+
+templ shell(p PageVM, charts bool) {
+	<!DOCTYPE html>
+	<html lang="id">
+		@head(pageTitle(p), charts)
+		<body hx-headers={ csrfHeaders(p.CSRF) } hx-ext="sse">
+			<div class="mesh-bg" aria-hidden="true"></div>
+			<a href="#konten" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-bold">Lompat ke konten</a>
+			@Sidebar(p)
+			<div class="main">
+				@Header(p)
+				<main id="konten" tabindex="-1">
+					{ children... }
+				</main>
+			</div>
+			@ytLightbox()
+		</body>
+	</html>
+}
+
+// Brand logo + nama.
+templ brand() {
+	<a href="/" class="brand">
+		<img class="brand-logo" src={ static.URL("img/logo.svg") } width="36" height="36" alt="Logo Opini"/>
+		<span class="brand-text">
+			<span class="brand-name block">Opini</span>
+			<span class="brand-sub block">Riset Opini Publik</span>
+		</span>
+	</a>
+}
+
+// Sidebar kiri mengambang, 12 menu; aktif = p.Active.
+templ Sidebar(p PageVM) {
+	<aside class="sidebar" aria-label="Navigasi utama">
+		@brand()
+		<nav class="nav">
+			for _, it := range navItems {
+				if it.Key == p.Active {
+					<a class="nav-item" href={ templ.SafeURL(it.Href) } aria-current="page" title={ it.Label }>
+						@Icon(it.Icon)
+						<span class="label">{ it.Label }</span>
+					</a>
+				} else {
+					<a class="nav-item" href={ templ.SafeURL(it.Href) } title={ it.Label }>
+						@Icon(it.Icon)
+						<span class="label">{ it.Label }</span>
+					</a>
+				}
+			}
+		</nav>
+		<div class="sidebar-foot">
+			<button type="button" class="nav-item nav-btn" data-action="ciut" aria-pressed="false" title="Ciutkan sidebar">
+				<span class="ikon-ciut">
+					@Icon("panel-left-close")
+				</span>
+				<span class="ikon-buka">
+					@Icon("panel-left-open")
+				</span>
+				<span class="label">Ciutkan</span>
+			</button>
+			<div class="sidebar-version">
+				{ versionText(p.Version) }
+				<br/>
+				Riset opini publik multi-kanal
+			</div>
+		</div>
+	</aside>
+}
+
+func statusDot(ok bool) string {
+	if ok {
+		return "dot ok"
+	}
+	return "dot mati"
+}
+
+func statusText(name string, ok bool) string {
+	if ok {
+		return name + " aktif"
+	}
+	return name + " mati"
+}
+
+// Header kiri: sapaan + judul + subjudul; kanan: notifikasi, status, refresh, tema, efek kaca, logout.
+templ Header(p PageVM) {
+	<header class="header">
+		<div>
+			<div class="header-welcome">Selamat datang,</div>
+			<h1 class="header-title">{ p.Title }</h1>
+			if p.Subtitle != "" {
+				<p class="header-sub">{ p.Subtitle }</p>
+			}
+		</div>
+		<div class="header-actions">
+			<a href="/operasional" class="btn-round" title="Notifikasi">
+				@Icon("bell")
+				<span class="sr-only">Notifikasi</span>
+				if p.Notif > 0 {
+					<span class="notif-badge" aria-label={ notifCount(p.Notif) + " notifikasi belum dibaca" }>{ notifCount(p.Notif) }</span>
+				}
+			</a>
+			<div class="status-chip surface" role="status" aria-label="Status sistem">
+				@Icon("zap")
+				<span title={ statusText("Database", p.Status.DB) }><i class={ statusDot(p.Status.DB) }></i>DB</span>
+				<span title={ statusText("GPU", p.Status.GPU) }><i class={ statusDot(p.Status.GPU) }></i>GPU</span>
+				<span title={ statusText("Worker", p.Status.Worker) }><i class={ statusDot(p.Status.Worker) }></i>Worker</span>
+			</div>
+			<button type="button" class="btn-round" data-action="refresh" title="Muat ulang">
+				@Icon("refresh-cw")
+				<span class="sr-only">Muat ulang</span>
+			</button>
+			<button type="button" class="btn-round" data-action="tema" title="Ganti tema terang/gelap">
+				<span class="tema-ikon-terang">
+					@Icon("moon")
+				</span>
+				<span class="tema-ikon-gelap">
+					@Icon("sun")
+				</span>
+				<span class="sr-only">Ganti tema</span>
+			</button>
+			<button type="button" class="pill-toggle surface" data-action="kaca" title="Efek kaca">
+				@Icon("sparkles")
+				<span>Efek kaca: <span class="kaca-penuh">penuh</span><span class="kaca-hemat">hemat</span></span>
+			</button>
+			<form method="post" action="/logout">
+				<input type="hidden" name="csrf" value={ p.CSRF }/>
+				<button type="submit" class="btn-round" title="Keluar">
+					@Icon("log-out")
+					<span class="sr-only">Keluar</span>
+				</button>
+			</form>
+		</div>
+	</header>
+}
+
+// ytLightbox wadah lightbox YouTube (facade). Iframe dibuat app.js HANYA setelah klik.
+templ ytLightbox() {
+	<div class="lightbox" id="yt-lightbox" hidden role="dialog" aria-modal="true" aria-label="Pemutar video YouTube">
+		<div class="lightbox-box glass">
+			<div class="lightbox-frame" id="yt-frame"></div>
+			<div class="lightbox-foot">
+				<span>Memutar video akan menghubungi YouTube (youtube-nocookie.com).</span>
+				<span class="flex gap-2">
+					<a class="btn btn-secondary" id="yt-asli" href="#" target="_blank" rel="noopener noreferrer">
+						@Icon("external-link")
+						Buka di YouTube
+						<span class="sr-only">(tab baru)</span>
+					</a>
+					<button type="button" class="btn btn-primary" data-action="tutup-lightbox">
+						@Icon("x")
+						Tutup
+					</button>
+				</span>
+			</div>
+		</div>
+	</div>
+}

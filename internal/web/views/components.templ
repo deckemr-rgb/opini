@@ -1,0 +1,408 @@
+package views
+
+import "github.com/opini-riset/opini/web/static"
+
+// KpiCard ikon dalam lingkaran lembut + label UPPERCASE + angka besar + delta. TANPA backdrop-filter.
+templ KpiCard(k KpiVM) {
+	<div class="kpi surface">
+		<div class="kpi-head">
+			<span class={ kpiTone(k.Tone) }>
+				@Icon(k.Icon)
+			</span>
+			<span class="kpi-label">{ k.Label }</span>
+		</div>
+		<div class="kpi-value">
+			<span id={ k.ID }>{ k.Value }</span>
+			if k.Delta != "" {
+				<span class={ deltaClass(k.DeltaUp) }>{ k.Delta }</span>
+			}
+		</div>
+	</div>
+}
+
+// SectionCard panel kaca dengan judul, subjudul, pill "Lihat semua (N)" (bila href != "").
+templ SectionCard(title, subtitle string, count int, href string) {
+	<section class="section-card glass">
+		<div class="section-head">
+			<div>
+				<h2 class="section-title">{ title }</h2>
+				if subtitle != "" {
+					<p class="section-sub">{ subtitle }</p>
+				}
+			</div>
+			if href != "" {
+				<a class="pill-accent" href={ templ.SafeURL(href) }>{ lihatSemua(count) }</a>
+			}
+		</div>
+		{ children... }
+	</section>
+}
+
+// RailSection judul seksi rail: garis merah kiri + judul + penghitung + deskripsi.
+templ RailSection(title, count, desc string) {
+	<section class="rail-section">
+		<div class="rail-title">
+			<h2>{ title }</h2>
+			if count != "" {
+				<span class="rail-count">{ count }</span>
+			}
+		</div>
+		if desc != "" {
+			<p class="rail-desc">{ desc }</p>
+		}
+		{ children... }
+	</section>
+}
+
+// Carousel horizontal scroll-snap; track id="track-<platform>" fokusable, panah kiri/kanan (app.js).
+templ Carousel(platform, label string) {
+	<div class="carousel" role="region" aria-roledescription="carousel" aria-label={ "Hasil " + label }>
+		<div class="carousel-track" id={ "track-" + platform } tabindex="0">
+			{ children... }
+		</div>
+		<div class="carousel-nav">
+			<button type="button" class="arrow-btn" data-carousel-prev={ "track-" + platform } aria-label={ "Geser " + label + " ke kiri" }>
+				@Icon("chevron-left")
+			</button>
+			<button type="button" class="arrow-btn" data-carousel-next={ "track-" + platform } aria-label={ "Geser " + label + " ke kanan" }>
+				@Icon("chevron-right")
+			</button>
+		</div>
+	</div>
+}
+
+// ChannelBadge badge kanal bulat (ikon pengganti logo).
+templ ChannelBadge(platform string) {
+	<span class={ "ch-badge bg-ch-" + platformKey(platform) } title={ platformLabel(platform) }>
+		@Icon(platformIcon(platform))
+		<span class="sr-only">{ platformLabel(platform) }</span>
+	</span>
+}
+
+// channelBadgeInline versi kecil sebaris.
+templ channelBadgeInline(platform string) {
+	<span class={ "ch-badge inline bg-ch-" + platformKey(platform) } title={ platformLabel(platform) }>
+		@Icon(platformIcon(platform))
+		<span class="sr-only">{ platformLabel(platform) }</span>
+	</span>
+}
+
+// SentimentChip chip sentimen pos|neu|neg|pending ("sentimen menyusul"); kosong → tidak dirender.
+templ SentimentChip(s string) {
+	if sentimentLabel(s) != "" {
+		<span class={ sentimentClass(s) }>
+			if s == "pending" {
+				@Icon("clock")
+			}
+			{ sentimentLabel(s) }
+		</span>
+	}
+}
+
+// segs judul ber-highlight: Mark → <mark>, teks di-escape templ.
+templ segs(ss []Seg) {
+	for _, s := range ss {
+		if s.Mark {
+			<mark>{ s.Text }</mark>
+		} else {
+			{ s.Text }
+		}
+	}
+}
+
+// MediaCard kartu hasil (PROMPT §5.3 butir 3). TANPA backdrop-filter.
+templ MediaCard(c CardVM) {
+	<article id={ cardID(c.PostPK) } class={ "mcard surface", templ.KV("unavailable", c.Unavailable) } data-platform={ platformKey(c.Platform) }>
+		<div class={ "thumb", templ.KV("vertical", c.Vertical) }>
+			if c.ImageURL != "" {
+				<img src={ c.ImageURL } width={ thumbW(c) } height={ thumbH(c) } alt={ cardAlt(c) } loading="lazy" decoding="async"/>
+			} else {
+				<div class={ "thumb-ph ph-" + platformKey(c.Platform) } role="img" aria-label={ "Tanpa gambar, " + platformLabel(c.Platform) }>
+					@Icon(platformIcon(c.Platform))
+				</div>
+			}
+			@ChannelBadge(c.Platform)
+			if c.Duration != "" {
+				<span class="tbadge dur" title="Durasi">{ c.Duration }</span>
+			}
+			if isVideo(c) && !c.Unavailable {
+				<span class="play-ov" aria-hidden="true">
+					@Icon("play")
+				</span>
+			}
+			<div class="thumb-badges">
+				if c.DateBadge != "" {
+					<span class="tbadge">{ c.DateBadge }</span>
+				}
+				if c.Views != "" {
+					<span class="tbadge" title="Tayangan">
+						@Icon("eye")
+						{ c.Views }
+					</span>
+				}
+			</div>
+		</div>
+		<div class="mbody">
+			<div class="author">
+				<span class={ "avatar-sm " + avatarClass(c.SourceName) }>
+					if c.AvatarURL != "" {
+						<img src={ c.AvatarURL } width="22" height="22" alt="" loading="lazy"/>
+					} else {
+						{ initials(c) }
+					}
+				</span>
+				<span class="author-name" title={ c.SourceName }>{ c.SourceName }</span>
+				if c.RelTime != "" {
+					<span class="author-time">{ c.RelTime }</span>
+				}
+			</div>
+			<h3 class="mtitle">
+				@segs(c.Title)
+			</h3>
+			<div class="metrics">
+				if c.Rating != "" {
+					<span class="star" title="Rating">
+						@Icon("star")
+						{ c.Rating }
+					</span>
+				}
+				<span title="Suka">
+					@Icon("heart")
+					{ orZero(c.Likes) }
+				</span>
+				<span title="Komentar">
+					@Icon("message-circle")
+					{ orZero(c.Comments) }
+				</span>
+			</div>
+			if c.Sentiment != "" || c.Issue != "" || c.WeakMatch || c.Unavailable {
+				<div class="chips">
+					@SentimentChip(c.Sentiment)
+					if c.Issue != "" {
+						<span class="chip chip-issue">{ c.Issue }</span>
+					}
+					if c.WeakMatch {
+						<span class="chip chip-weak" title="Kata kunci tidak ditemukan di teks, judul, atau transkrip">kecocokan lemah</span>
+					}
+					if c.Unavailable {
+						<span class="chip chip-unavail">
+							@Icon("circle-alert")
+							Sumber tidak tersedia
+						</span>
+					}
+				</div>
+			}
+			<div class="mactions">
+				if c.Unavailable {
+					<a class="btn btn-primary" href={ templ.SafeURL("/arsip/" + itoa64(c.PostPK)) }>
+						@Icon("archive")
+						Arsip lokal
+					</a>
+				} else if c.YouTubeID != "" {
+					<a class="btn btn-primary" href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer" data-yt-id={ c.YouTubeID }>
+						@Icon("play")
+						Tonton
+						<span class="sr-only">(tab baru)</span>
+					</a>
+				} else if isVideo(c) {
+					<a class="btn btn-primary" href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer">
+						@Icon("play")
+						Tonton
+						<span class="sr-only">(tab baru)</span>
+					</a>
+				} else {
+					<a class="btn btn-primary" href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer">
+						@Icon("external-link")
+						Buka Sumber
+						<span class="sr-only">(tab baru)</span>
+					</a>
+				}
+				<div class="btn-row">
+					<button type="button" class="btn btn-secondary" data-action="simpan" data-post={ itoa64(c.PostPK) }>
+						@Icon("bookmark")
+						Simpan ke Koleksi
+					</button>
+					<button type="button" class="btn btn-secondary" data-action="catatan" data-post={ itoa64(c.PostPK) }>
+						@Icon("notebook-pen")
+						Catatan
+					</button>
+				</div>
+			</div>
+		</div>
+	</article>
+}
+
+// AvatarGrid lingkaran inisial berwarna + badge jumlah + label.
+templ AvatarGrid(items []AvatarVM) {
+	<ul class="avatar-grid" role="list">
+		for _, a := range items {
+			<li>
+				if a.Href != "" {
+					<a class="av-cell" href={ templ.SafeURL(a.Href) } title={ a.Label }>
+						@avatarInner(a)
+					</a>
+				} else {
+					<div class="av-cell" title={ a.Label }>
+						@avatarInner(a)
+					</div>
+				}
+			</li>
+		}
+	</ul>
+}
+
+templ avatarInner(a AvatarVM) {
+	<span class={ "av-circle " + avatarClass(a.Label) } aria-hidden="true">
+		{ a.Initials }
+		if a.Count != "" {
+			<span class="av-count">{ a.Count }</span>
+		}
+	</span>
+	<span class="av-label">{ a.Label }</span>
+	if a.Count != "" {
+		<span class="sr-only">{ a.Count } post</span>
+	}
+}
+
+// Pagination pill bernomor; href = baseHref + nomor halaman. Aktif merah.
+templ Pagination(current, total int, baseHref string) {
+	<nav class="pager" aria-label="Paginasi">
+		for _, n := range pageList(current, total) {
+			if n == current {
+				<a class="pg" href={ templ.SafeURL(baseHref + itoa(n)) } aria-current="page">{ itoa(n) }</a>
+			} else {
+				<a class="pg" href={ templ.SafeURL(baseHref + itoa(n)) }>{ itoa(n) }</a>
+			}
+		}
+	</nav>
+}
+
+// ChartCard wadah ECharts (data-chart=id) + tombol "Lihat tabel"; !active → state kosong.
+templ ChartCard(id, title, subtitle string, active bool) {
+	<section class="chart-card glass" aria-label={ title }>
+		<div class="chart-head">
+			<div>
+				<h3 class="chart-title">{ title }</h3>
+				if subtitle != "" {
+					<p class="chart-sub">{ subtitle }</p>
+				}
+			</div>
+			if active {
+				<button type="button" class="pill-btn" data-chart-table={ id } aria-expanded="false">
+					@Icon("table")
+					Lihat tabel
+				</button>
+			} else {
+				<button type="button" class="pill-btn" disabled>
+					@Icon("table")
+					Lihat tabel
+				</button>
+			}
+		</div>
+		if active {
+			<div class="chart-box" data-chart={ id } role="img" aria-label={ "Grafik " + title }></div>
+			<div class="chart-table-wrap" data-chart-table-for={ id } hidden></div>
+		} else {
+			<div class="chart-empty" data-chart-empty={ id }>
+				@Icon("chart-column")
+				<span>Tersedia setelah pengayaan</span>
+			</div>
+		}
+	</section>
+}
+
+// FilterBar chip filter (form GET → state di URL).
+templ FilterBar(action string, groups []FilterGroupVM) {
+	<form class="filter-bar glass" method="get" action={ templ.SafeURL(action) } role="search" aria-label="Filter hasil">
+		@Icon("sliders-horizontal")
+		for i, g := range groups {
+			if i > 0 {
+				<span class="fsep" aria-hidden="true"></span>
+			}
+			<span class="sr-only">{ g.Label }</span>
+			for _, c := range g.Chips {
+				<label class="fchip">
+					<input type="checkbox" name={ c.Name } value={ c.Value } checked?={ c.Checked }/>
+					if c.Icon != "" {
+						@Icon(c.Icon)
+					}
+					{ c.Label }
+				</label>
+			}
+		}
+		<button type="submit" class="pill-btn ml-auto">
+			@Icon("filter")
+			Terapkan
+		</button>
+	</form>
+}
+
+// NotifCard kartu notifikasi rail: garis merah kiri, megafon, judul, isi 2 baris, meta, tombol ×.
+templ NotifCard(n NotifVM) {
+	<div class="notif surface" id={ "notif-" + n.ID } role="status">
+		<span class="notif-ico" aria-hidden="true">
+			@Icon("megaphone")
+		</span>
+		<div class="notif-main">
+			<div class="notif-title">{ n.Title }</div>
+			<div class="notif-body">{ n.Body }</div>
+			if n.Meta != "" {
+				<div class="notif-meta">{ n.Meta }</div>
+			}
+		</div>
+		<button type="button" class="notif-x" data-action="tutup-notif" aria-label={ "Tutup notifikasi " + n.Title }>
+			@Icon("x")
+		</button>
+	</div>
+}
+
+// SkeletonCard kerangka shimmer berbentuk MediaCard.
+templ SkeletonCard() {
+	<div class="skel-card surface" aria-hidden="true">
+		<div class="skel" style="aspect-ratio:16/9;border-radius:14px 14px 0 0"></div>
+		<div class="skel skel-line" style="width:60%"></div>
+		<div class="skel skel-line"></div>
+		<div class="skel skel-line" style="width:80%"></div>
+		<div class="skel" style="height:34px;margin:4px 10px 0;border-radius:10px"></div>
+	</div>
+}
+
+// SkeletonChart kerangka shimmer berbentuk ChartCard.
+templ SkeletonChart() {
+	<div class="chart-card glass" aria-hidden="true">
+		<div class="skel" style="height:14px;width:40%"></div>
+		<div class="skel" style="height:10px;width:60%"></div>
+		<div class="skel" style="height:190px;border-radius:14px"></div>
+	</div>
+}
+
+// EmptyState ilustrasi + judul + deskripsi.
+templ EmptyState(title, desc string) {
+	<div class="empty">
+		<img class="empty-ill" src={ static.URL("img/kosong.svg") } width="120" height="90" alt=""/>
+		<div class="empty-title">{ title }</div>
+		if desc != "" {
+			<p>{ desc }</p>
+		}
+	</div>
+}
+
+// HealthPanel panel kesehatan sistem.
+templ HealthPanel(rows []HealthVM) {
+	<div class="health-list">
+		for _, h := range rows {
+			<div class="health-row surface">
+				@Icon(h.Icon)
+				<span class="grow">{ h.Label }</span>
+				if h.Detail != "" {
+					<span class="hint">{ h.Detail }</span>
+				}
+				if h.OK {
+					<span class="st st-ok">Aktif</span>
+				} else {
+					<span class="st st-mati">Mati</span>
+				}
+			</div>
+		}
+	</div>
+}
