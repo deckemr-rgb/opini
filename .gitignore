@@ -1,0 +1,28 @@
+# Rahasia — tidak pernah di-commit
+.env
+.env.*
+*.key
+secrets/
+**/secrets/
+
+# Build & tool
+/bin/
+/dist/
+*.exe
+*_templ.go.tmp
+web/static/css/app.css
+
+# Python / Node
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+
+# Data & log (data hidup di E:\opini-data, bukan di repo)
+*.log
+*.zst
+/tmp/
+
+# Editor
+.vscode/
+.idea/
