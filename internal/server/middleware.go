@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"compress/gzip"
+	"context"
 	"errors"
 	"log/slog"
 	"net"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/opini-riset/opini/web/static"
 )
 
 // CSP kebijakan keamanan konten (PROMPT §5.4C) — PERSIS.
@@ -19,8 +22,18 @@ const CSP = "default-src 'self'; img-src 'self' data:; frame-src https://www.you
 // HandlerTimeout batas waktu per-handler non-SSE.
 const HandlerTimeout = 30 * time.Second
 
+// ExportTimeout batas waktu rute unduhan besar (ekspor CSV) yang dialirkan langsung tanpa
+// http.TimeoutHandler. Lebih longgar dari HandlerTimeout karena body ditulis bertahap.
+const ExportTimeout = 10 * time.Minute
+
 // isStream path SSE (tanpa gzip, tanpa timeout).
 func isStream(p string) bool { return strings.HasSuffix(p, "/stream") }
+
+// isExport path unduhan besar (ekspor CSV): dialirkan langsung, tidak di-buffer TimeoutHandler.
+func isExport(p string) bool { return strings.HasSuffix(p, ".csv") }
+
+// isStatic aset ter-embed: dilayani langsung (sudah pra-kompres sendiri), tanpa buffer/gzip ulang.
+func isStatic(p string) bool { return strings.HasPrefix(p, "/static/") }
 
 // securityHeaders memasang header keamanan sebelum handler berjalan; handler boleh menimpanya
 // (mis. CSP khusus /img) karena Set dari handler terjadi setelahnya.
@@ -106,15 +119,23 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 	})
 }
 
-// timeout membungkus handler non-SSE dengan http.TimeoutHandler.
+// timeout membungkus handler biasa dengan http.TimeoutHandler. TimeoutHandler mem-buffer seluruh
+// body di memori, jadi dikecualikan untuk SSE (`/stream`), aset statis, dan ekspor (`*.csv`).
+// Ekspor tetap diberi batas waktu lewat context (ExportTimeout) tetapi body mengalir langsung.
 func timeout(next http.Handler) http.Handler {
 	th := http.TimeoutHandler(next, HandlerTimeout, "Permintaan melebihi batas waktu.")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isStream(r.URL.Path) {
+		p := r.URL.Path
+		switch {
+		case isStream(p) || isStatic(p):
 			next.ServeHTTP(w, r)
-			return
+		case isExport(p):
+			ctx, cancel := context.WithTimeout(r.Context(), ExportTimeout)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		default:
+			th.ServeHTTP(w, r)
 		}
-		th.ServeHTTP(w, r)
 	})
 }
 
@@ -129,7 +150,9 @@ func compressible(ct string) bool {
 	ct = strings.ToLower(ct)
 	return strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "text/css") ||
 		strings.HasPrefix(ct, "text/javascript") || strings.HasPrefix(ct, "application/javascript") ||
-		strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/geo+json")
+		strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "application/geo+json") ||
+		strings.HasPrefix(ct, "image/svg+xml") || strings.HasPrefix(ct, "text/csv") ||
+		strings.HasPrefix(ct, "text/plain")
 }
 
 type gzipWriter struct {
@@ -204,11 +227,12 @@ func (g *gzipWriter) close() {
 	}
 }
 
-// gzipMW mengompres html/css/js/json kecuali path SSE (`/stream`) dan `/img/`.
+// gzipMW mengompres html/css/js/json/svg/csv kecuali path SSE (`/stream`), `/img/`, dan `/static/`
+// (aset statis membawa varian gzip pra-kompres sendiri; lihat web/static).
 func gzipMW(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isStream(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/img/") || r.Method == http.MethodHead ||
-			!acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if isStream(r.URL.Path) || isStatic(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/img/") ||
+			r.Method == http.MethodHead || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -218,13 +242,5 @@ func gzipMW(next http.Handler) http.Handler {
 	})
 }
 
-func acceptsGzip(ae string) bool {
-	for _, part := range strings.Split(ae, ",") {
-		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if strings.EqualFold(strings.TrimSpace(name), "gzip") {
-			return !strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0") ||
-				strings.Contains(params, "q=0.")
-		}
-	}
-	return false
-}
+// acceptsGzip mengikuti aturan yang sama dengan static.AcceptsGzip (q=0 berarti ditolak).
+func acceptsGzip(ae string) bool { return static.AcceptsGzip(ae) }
