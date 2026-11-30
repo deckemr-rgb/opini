@@ -25,7 +25,7 @@ const (
 
 // sessionPKs subquery post_pk sesi ($2 = sid teks, boleh kosong = tanpa sesi). Parameter yang di-cast
 // (bukan kolom) sehingga indeks collection_runs_session_idx terpakai; $2::text menjaga tipe $2 tetap
-// text agar selaras dengan `$2 = ''` di kueri yang sama.
+// text agar selaras dengan `$2 = ”` di kueri yang sama.
 const sessionPKs = `SELECT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id WHERE cr.search_session_id = NULLIF($2::text, '')::uuid`
 
 // statsView bentuk stats (PROMPT §7) yang dipakai halaman; diurai dari JSON agar tidak bergantung
