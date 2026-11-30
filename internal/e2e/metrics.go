@@ -15,7 +15,7 @@ const (
 	MaxCLS           = 0.05
 	MaxFrameP95Ms    = 20.0
 	MaxLongTaskMs    = 500.0
-	MaxTTFC          = 10 * time.Second // target waktu-ke-kartu-pertama (mode fixture)
+	MaxTTFC          = 5 * time.Second // target waktu-ke-kartu-pertama < 5 s (PROMPT §5.4C/M1), fixture & --live
 	clsGap           = 1000.0           // ms: jeda antar-shift yang memutus jendela sesi
 	clsWindowMax     = 5000.0           // ms: panjang maksimum jendela sesi
 	frameSampleFloor = 30               // minimal sampel frame agar p95 bermakna

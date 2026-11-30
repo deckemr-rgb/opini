@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -206,8 +207,14 @@ type ev struct{ name, data string }
 // openSSE membuka stream dan mengalirkan event (komentar diabaikan).
 func (e *env) openSSE(t *testing.T, token string) (<-chan ev, func()) {
 	t.Helper()
+	return e.openSSEAt(t, e.ts.URL, token)
+}
+
+// openSSEAt seperti openSSE tetapi ke server base tertentu.
+func (e *env) openSSEAt(t *testing.T, base, token string) (<-chan ev, func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "GET", e.ts.URL+"/api/search/"+e.sid+"/stream", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", base+"/api/search/"+e.sid+"/stream", nil)
 	req.AddCookie(&http.Cookie{Name: "opini_sesi", Value: token})
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -334,14 +341,20 @@ func TestLiveIntegration(t *testing.T) {
 		if strings.Contains(list, "sumber-rahasia") || strings.Contains(list, "Nama Asli") || strings.Contains(list, xss) {
 			t.Error("daftar padat coder membocorkan identitas / XSS")
 		}
-		if code, _ := e.get(t, e.admin, "/api/search/"+e.sid+"/links"); code != 200 {
-			t.Errorf("links: %d", code)
+		// judul tautan & video diambil lewat JOIN (bukan subquery berkorelasi)
+		if code, body := e.get(t, e.admin, "/api/search/"+e.sid+"/links"); code != 200 ||
+			!strings.Contains(body, "Banjir Jakarta") || !strings.Contains(body, "Video banjir") || strings.Contains(body, xss) {
+			t.Errorf("links: %d %s", code, body[:min(400, len(body))])
 		}
 		if code, _ := e.get(t, e.admin, "/api/search/"+e.sid+"/timeline"); code != 200 {
 			t.Errorf("timeline: %d", code)
 		}
 		if code, body := e.get(t, e.admin, "/api/posts?q=banjir&sid="+e.sid+"&format=json"); code != 200 || !strings.Contains(body, `"items"`) {
 			t.Errorf("api posts: %d %s", code, body)
+		}
+		// tanpa sesi: sessionPKs dengan $2 = '' tidak boleh gagal cast uuid
+		if code, body := e.get(t, e.admin, "/api/posts?q=banjir&format=json"); code != 200 || !strings.Contains(body, `"items"`) {
+			t.Errorf("api posts tanpa sid: %d %s", code, body)
 		}
 		if code, _ := e.get(t, e.admin, "/api/search/00000000-0000-4000-8000-000000000000/stream"); code != 404 {
 			t.Errorf("sesi tak dikenal harus 404, dapat %d", code)
@@ -431,6 +444,125 @@ func TestLiveIntegration(t *testing.T) {
 		waitFor(t, evs2, "stats", 5*time.Second)
 	})
 
+	t.Run("polling keyset melewati 500 baris + progress hanya bila berubah (R18/R24)", func(t *testing.T) {
+		e2 := e.newSession(t, "6f1c2c0e-2222-4a2b-9c3d-0123456789ab", "news")
+		h := NewHub(e.pool, quietLog()) // tanpa Start: pollSession dipanggil langsung (tanpa balapan)
+		sub := h.Subscribe(e2.sid)
+		since := time.Now().Add(-5 * time.Second)
+		bulk := e2.bulkNews(t, "bulk", 1200) // satu transaksi → first_seen_at sama untuk 1200 baris
+		got := map[int64]bool{}
+		if err := h.pollSession(ctx, e2.sid, false); err != nil {
+			t.Fatal(err)
+		}
+		p := sub.Take()
+		for _, pk := range p.New {
+			got[pk] = true
+		}
+		if len(got) != len(bulk) || !p.Progress {
+			t.Fatalf("polling pertama: %d pk unik dari %d, progress=%v", len(got), len(bulk), p.Progress)
+		}
+		drain(sub)
+		if err := h.pollSession(ctx, e2.sid, false); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-sub.C:
+			t.Fatalf("polling tanpa perubahan tetap memberi sinyal: %+v", sub.Take())
+		default:
+		}
+		more := e2.bulkNews(t, "lagi", 3)
+		if err := h.pollSession(ctx, e2.sid, false); err != nil {
+			t.Fatal(err)
+		}
+		p = sub.Take()
+		if len(p.New) != 3 || !p.Progress {
+			t.Fatalf("item setelah 1200 baris tidak tertangkap polling: %+v (ingin %v)", p.New, more)
+		}
+
+		// rekonsiliasi per koneksi juga tidak berhenti di 500
+		c := &sseConn{sent: map[int64]struct{}{}, rec: runItemKey{At: since, PK: -1}}
+		pks, err := LiveOf(e.srv).reconcilePKs(ctx, c, e2.sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pks) != len(bulk)+3 {
+			t.Fatalf("rekonsiliasi: %d pk, ingin %d", len(pks), len(bulk)+3)
+		}
+		for _, pk := range pks {
+			c.sent[pk] = struct{}{}
+		}
+		if pks, _ := LiveOf(e.srv).reconcilePKs(ctx, c, e2.sid); len(pks) != 0 {
+			t.Fatalf("rekonsiliasi kedua mengulang %d pk", len(pks))
+		}
+	})
+
+	t.Run("SSE: track penuh → penanda hitung; kartu baru terbaru dulu (R23/R6)", func(t *testing.T) {
+		e3 := e.newSession(t, "6f1c2c0e-3333-4a2b-9c3d-0123456789ab", "news", "youtube")
+		e3.bulkNews(t, "penuh", MaxTrack+6)
+		evs, stop := e3.openSSE(t, e.admin)
+		defer stop()
+		waitFor(t, evs, "progress", 10*time.Second)
+
+		// satu transaksi (polling atau NOTIFY mengantar semuanya sekaligus); first_seen_at naik per baris
+		tx, err := e.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var all, yt []int64
+		for i, pl := range []string{"news", "news", "youtube", "youtube", "youtube"} {
+			var pk int64
+			nid := fmt.Sprintf("mix%08d", i)
+			if err := tx.QueryRow(ctx, `INSERT INTO posts (platform, native_id, source_url, url_public, title, text, collector, created_at)
+				VALUES ($1, $2, 'https://contoh.test/mix/' || $2, 'https://contoh.test/mix/' || $2, 'Banjir campur ' || $2, 'banjir', 'x', now())
+				RETURNING post_pk`, pl, nid).Scan(&pk); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO run_items (run_id, post_pk, first_seen_at) VALUES ($1, $2, now() - ($3::int * interval '1 ms'))`,
+				e3.runs[pl], pk, 10-i); err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, pk)
+			if pl == "youtube" {
+				yt = append(yt, pk)
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		js := strings.Trim(strings.ReplaceAll(fmt.Sprint(all), " ", ","), "[]")
+		if _, err := e.pool.Exec(ctx, `SELECT pg_notify('search_events', $1)`, fmt.Sprintf(`{"sid":"%s","pks":[%s]}`, e3.sid, js)); err != nil {
+			t.Fatal(err)
+		}
+		var news, ytData string
+		deadline := time.Now().Add(8 * time.Second)
+		for (news == "" || ytData == "") && time.Now().Before(deadline) {
+			x, ok := next(t, evs, time.Until(deadline))
+			if !ok {
+				break
+			}
+			switch x.name {
+			case "items-news":
+				news = x.data
+			case "items-youtube":
+				ytData = x.data
+			}
+		}
+		if news == "" || ytData == "" {
+			t.Fatalf("items-news=%q items-youtube=%q", news, ytData)
+		}
+		if strings.Contains(news, "<article") || strings.Count(news, `<template id="card-`) != 2 {
+			t.Fatalf("track berita penuh: seharusnya 2 penanda tanpa kartu, dapat %s", news)
+		}
+		if strings.Count(ytData, "<article") != 3 {
+			t.Fatalf("items-youtube harus 3 kartu: %s", ytData)
+		}
+		i2 := strings.Index(ytData, fmt.Sprintf(`id="card-%d"`, yt[2]))
+		i0 := strings.Index(ytData, fmt.Sprintf(`id="card-%d"`, yt[0]))
+		if i2 < 0 || i0 < 0 || i2 > i0 {
+			t.Fatalf("kartu terbaru harus di depan (card-%d sebelum card-%d)", yt[2], yt[0])
+		}
+	})
+
 	t.Run("promote 501 & ekspor", func(t *testing.T) {
 		req, _ := http.NewRequest("POST", e.ts.URL+"/api/search/"+e.sid+"/promote", nil)
 		req.AddCookie(&http.Cookie{Name: "opini_sesi", Value: e.admin})
@@ -447,6 +579,149 @@ func TestLiveIntegration(t *testing.T) {
 			t.Fatalf("ekspor: %d %s", code, body)
 		}
 	})
+
+	// HARUS terakhir: Shutdown menutup hub milik server ini.
+	t.Run("Shutdown membatalkan SSE segera & menutup hub (R28)", func(t *testing.T) {
+		hs := &http.Server{Handler: e.srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() { _ = hs.Serve(ln) }()
+		evs, stop := e.openSSEAt(t, "http://"+ln.Addr().String(), e.admin)
+		defer stop()
+		waitFor(t, evs, "progress", 10*time.Second)
+		sctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		t0 := time.Now()
+		if err := hs.Shutdown(sctx); err != nil {
+			t.Fatalf("Shutdown: %v", err)
+		}
+		if d := time.Since(t0); d > 3*time.Second {
+			t.Fatalf("Shutdown menunggu SSE %s", d)
+		}
+		// hub sudah berhenti: NOTIFY tidak lagi diteruskan
+		h := LiveOf(e.srv).Hub
+		sub := h.Subscribe(e.sid)
+		defer h.Unsubscribe(sub)
+		if _, err := e.pool.Exec(ctx, `SELECT pg_notify('search_events', $1)`, fmt.Sprintf(`{"sid":"%s","pks":[1]}`, e.sid)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-sub.C:
+			t.Fatal("hub masih meneruskan NOTIFY setelah Shutdown")
+		case <-time.After(time.Second):
+		}
+	})
+}
+
+// newSession sesi baru (berjalan) di DB yang sama dengan run per kanal; env salinan memakai sid itu.
+func (e *env) newSession(t *testing.T, sid string, channels ...string) *env {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `INSERT INTO search_sessions (id, query, channels, mode) VALUES ($1, 'banjir', $2, 'cepat')`, sid, channels); err != nil {
+		t.Fatal(err)
+	}
+	c := *e
+	c.sid = sid
+	c.runs = map[string]int64{}
+	for _, ch := range channels {
+		col := map[string]string{"news": "gdelt", "youtube": "ytdlp"}[ch]
+		var id int64
+		if err := e.pool.QueryRow(ctx, `INSERT INTO collection_runs (search_session_id, query_text, platform, collector, status)
+			VALUES ($1, 'banjir', $2, $3, 'berjalan') RETURNING id`, sid, ch, col).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		c.runs[ch] = id
+	}
+	return &c
+}
+
+// bulkNews menyisipkan n post berita + run_items dalam SATU transaksi (first_seen_at sama).
+func (e *env) bulkNews(t *testing.T, prefix string, n int) []int64 {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `
+INSERT INTO posts (platform, native_id, source_url, url_public, title, text, collector, created_at)
+SELECT 'news', $1 || '-' || $2::text || '-' || g, 'https://contoh.test/' || $1 || '/' || g, 'https://contoh.test/' || $1 || '/' || g,
+       'Banjir ' || $1 || ' ' || g, 'banjir', 'gdelt', now() - interval '1 hour'
+FROM generate_series(1, $3::int) g RETURNING post_pk`, prefix, e.sid[:8], n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pks []int64
+	for rows.Next() {
+		var pk int64
+		if err := rows.Scan(&pk); err != nil {
+			t.Fatal(err)
+		}
+		pks = append(pks, pk)
+	}
+	rows.Close()
+	if _, err := tx.Exec(ctx, `INSERT INTO run_items (run_id, post_pk) SELECT $1, unnest($2::bigint[])`, e.runs["news"], pks); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return pks
+}
+
+func drain(s *Sub) {
+	select {
+	case <-s.C:
+	default:
+	}
+}
+
+func TestSubUpdateOverflowRefreshes(t *testing.T) {
+	s := newSub("A")
+	upd := make([]int64, maxPendingPKs+5)
+	for i := range upd {
+		upd[i] = int64(i + 1)
+	}
+	s.add(nil, upd, false, false, false)
+	p := s.Take()
+	if !p.RefreshAll || !p.Reconcile || len(p.Updated) != maxPendingPKs {
+		t.Fatalf("luapan pembaruan: refresh=%v reconcile=%v n=%d", p.RefreshAll, p.Reconcile, len(p.Updated))
+	}
+	if p := s.Take(); p.RefreshAll || p.Reconcile {
+		t.Fatal("flag tidak direset setelah Take")
+	}
+}
+
+func TestHubStatsJSONForceAndStale(t *testing.T) {
+	h := NewHub(nil, quietLog())
+	n := 0
+	compute := func(context.Context, string) ([]byte, error) { n++; return []byte(fmt.Sprint(n)), nil }
+	ctx := context.Background()
+	if b, stale, _ := h.StatsJSON(ctx, "s", false, compute); string(b) != "1" || stale {
+		t.Fatalf("hitung pertama: %s stale=%v", b, stale)
+	}
+	h.MarkStatsDirty("s")
+	if b, stale, _ := h.StatsJSON(ctx, "s", false, compute); string(b) != "1" || !stale {
+		t.Fatalf("throttle harus mengembalikan cache kotor (stale): %s %v", b, stale)
+	}
+	if b, stale, _ := h.StatsJSON(ctx, "s", true, compute); string(b) != "2" || stale {
+		t.Fatalf("force harus menghitung ulang: %s %v", b, stale)
+	}
+	if b, _, _ := h.StatsJSON(ctx, "s", true, compute); string(b) != "2" {
+		t.Fatalf("force pada cache bersih tidak perlu menghitung ulang: %s", b)
+	}
+}
+
+func TestShutdownSignalWithoutServer(t *testing.T) {
+	h := NewHub(nil, quietLog())
+	r := httptest.NewRequest("GET", "/", nil)
+	if h.ShutdownSignal(r) != nil {
+		t.Fatal("tanpa http.Server harus nil")
+	}
+	h.Close() // tanpa Start: tidak macet
 }
 
 func TestHubListenIntegration(t *testing.T) {

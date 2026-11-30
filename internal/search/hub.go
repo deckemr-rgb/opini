@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -19,11 +22,12 @@ const (
 
 // Pending kumpulan perubahan yang menunggu diproses satu koneksi SSE (sudah di-coalesce).
 type Pending struct {
-	New       []int64 // post_pk baru di sesi (bisa sudah terkirim; penyaringan di koneksi)
-	Updated   []int64 // post_pk yang diperbarui (enrich/thumbs/sentimen)
-	Progress  bool    // status run berubah
-	Done      bool    // sesi selesai
-	Reconcile bool    // rekonsiliasi penuh (jaring pengaman 15 s)
+	New        []int64 // post_pk baru di sesi (bisa sudah terkirim; penyaringan di koneksi)
+	Updated    []int64 // post_pk yang diperbarui (enrich/thumbs/sentimen)
+	Progress   bool    // status run berubah
+	Done       bool    // sesi selesai
+	Reconcile  bool    // rekonsiliasi penuh (jaring pengaman 15 s)
+	RefreshAll bool    // set pembaruan meluap: kirim ulang semua kartu yang tampil
 }
 
 // Sub pelanggan satu sesi. Hub tidak pernah memblokir: perubahan digabung di bawah mutex dan
@@ -32,12 +36,13 @@ type Sub struct {
 	SID string
 	C   chan struct{}
 
-	mu        sync.Mutex
-	newPKs    map[int64]struct{}
-	updPKs    map[int64]struct{}
-	progress  bool
-	done      bool
-	reconcile bool
+	mu         sync.Mutex
+	newPKs     map[int64]struct{}
+	updPKs     map[int64]struct{}
+	progress   bool
+	done       bool
+	reconcile  bool
+	refreshAll bool
 }
 
 // maxPendingPKs batas set pk tertunda per pelanggan; lewat batas → reconcile saja (coalesce).
@@ -65,6 +70,9 @@ func (s *Sub) add(newPKs, upd []int64, progress, done, reconcile bool) {
 	}
 	for _, pk := range upd {
 		if len(s.updPKs) >= maxPendingPKs {
+			// pembaruan yang meluap tidak dibuang diam-diam: koneksi mengirim ulang semua kartu tampil
+			s.reconcile = true
+			s.refreshAll = true
 			break
 		}
 		s.updPKs[pk] = struct{}{}
@@ -80,7 +88,7 @@ func (s *Sub) add(newPKs, upd []int64, progress, done, reconcile bool) {
 func (s *Sub) Take() Pending {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := Pending{Progress: s.progress, Done: s.done, Reconcile: s.reconcile}
+	p := Pending{Progress: s.progress, Done: s.done, Reconcile: s.reconcile, RefreshAll: s.refreshAll}
 	for pk := range s.newPKs {
 		p.New = append(p.New, pk)
 	}
@@ -89,8 +97,26 @@ func (s *Sub) Take() Pending {
 	}
 	clear(s.newPKs)
 	clear(s.updPKs)
-	s.progress, s.done, s.reconcile = false, false, false
+	s.progress, s.done, s.reconcile, s.refreshAll = false, false, false, false
 	return p
+}
+
+// Parameter polling run_items (kursor keyset).
+const (
+	pollOverlap    = 10 * time.Second // first_seen_at = waktu mulai transaksi, bukan commit → jendela tumpang-tindih
+	pollPageSize   = 500              // baris per halaman keyset
+	pollMaxPages   = 20               // halaman maks per putaran (sisanya diteruskan putaran berikut)
+	finalPollEvery = 30 * time.Second // sesi final tanpa perubahan: polling jarang
+)
+
+// pollState kursor polling satu sesi. Hanya disentuh goroutine pollLoop (dibuat di Subscribe di bawah mu).
+type pollState struct {
+	at      time.Time           // first_seen_at baris terakhir yang DIPROSES
+	pk      int64               // post_pk baris terakhir yang diproses (pemutus seri)
+	seen    map[int64]time.Time // pk yang sudah disebar dalam jendela tumpang-tindih
+	version string              // sidik status run (berubah → sinyal progress)
+	final   bool                // sesi sudah tidak berjalan
+	polled  time.Time           // waktu polling terakhir
 }
 
 // Hub satu koneksi LISTEN (search_events + post_updates) yang menyebar ke pelanggan per sesi,
@@ -105,7 +131,7 @@ type Hub struct {
 
 	mu      sync.Mutex
 	subs    map[string]map[*Sub]struct{}
-	cursors map[string]time.Time
+	cursors map[string]*pollState
 
 	statsMu sync.Mutex
 	stats   map[string]*statsEntry
@@ -114,10 +140,14 @@ type Hub struct {
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	listening chan struct{} // ditutup saat LISTEN pertama aktif (untuk test)
+
+	shutMu sync.Mutex
+	shut   map[*http.Server]chan struct{}
 }
 
 type statsEntry struct {
-	mu    sync.Mutex
+	comp  sync.Mutex // single-flight perhitungan (tidak pernah dipegang saat menandai kotor)
+	mu    sync.Mutex // melindungi json/at/dirty; hanya dipegang sebentar
 	json  []byte
 	at    time.Time
 	dirty bool
@@ -128,11 +158,12 @@ func NewHub(db *pgxpool.Pool, log *slog.Logger) *Hub {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Hub{DB: db, Log: log, subs: map[string]map[*Sub]struct{}{}, cursors: map[string]time.Time{},
-		stats: map[string]*statsEntry{}, listening: make(chan struct{})}
+	return &Hub{DB: db, Log: log, subs: map[string]map[*Sub]struct{}{}, cursors: map[string]*pollState{},
+		stats: map[string]*statsEntry{}, listening: make(chan struct{}), shut: map[*http.Server]chan struct{}{}}
 }
 
-// Start menjalankan goroutine LISTEN dan polling (sekali).
+// Start menjalankan goroutine LISTEN dan polling (sekali). ctx sebaiknya context server: dibatalkan
+// saat shutdown sehingga goroutine berhenti sebelum pool ditutup.
 func (h *Hub) Start(ctx context.Context) {
 	h.startOnce.Do(func() {
 		if h.PollEvery <= 0 {
@@ -148,12 +179,36 @@ func (h *Hub) Start(ctx context.Context) {
 	})
 }
 
-// Close menghentikan hub dan menunggu goroutine selesai.
+// Close menghentikan hub dan menunggu goroutine selesai (aman dipanggil berulang).
 func (h *Hub) Close() {
+	h.startOnce.Do(func() {}) // Start setelah Close tidak lagi menyalakan goroutine
 	if h.cancel != nil {
 		h.cancel()
 	}
 	h.wg.Wait()
+}
+
+// ShutdownSignal kanal yang ditutup saat http.Server yang melayani r memulai Shutdown. Kait
+// RegisterOnShutdown dipasang sekali per server dan sekaligus menutup hub (goroutine LISTEN/polling
+// berhenti sebelum pool ditutup). Koneksi SSE memilih kanal ini agar Shutdown tidak menunggu.
+// nil (tidak pernah siap) bila request tidak dilayani http.Server.
+func (h *Hub) ShutdownSignal(r *http.Request) <-chan struct{} {
+	srv, _ := r.Context().Value(http.ServerContextKey).(*http.Server)
+	if srv == nil {
+		return nil
+	}
+	h.shutMu.Lock()
+	defer h.shutMu.Unlock()
+	if ch, ok := h.shut[srv]; ok {
+		return ch
+	}
+	ch := make(chan struct{})
+	h.shut[srv] = ch
+	srv.RegisterOnShutdown(func() {
+		close(ch)
+		h.Close()
+	})
+	return ch
 }
 
 // Listening ditutup setelah LISTEN pertama berhasil.
@@ -171,7 +226,7 @@ func (h *Hub) Subscribe(sid string) *Sub {
 	m[s] = struct{}{}
 	if _, ok := h.cursors[sid]; !ok {
 		// item sebelum koneksi sudah tercakup snapshot; polling mulai dari sekarang (−10 s tumpang-tindih)
-		h.cursors[sid] = time.Now()
+		h.cursors[sid] = &pollState{at: time.Now(), pk: -1, seen: map[int64]time.Time{}}
 	}
 	h.mu.Unlock()
 	return s
@@ -327,55 +382,131 @@ func (h *Hub) pollLoop(ctx context.Context) {
 	}
 }
 
-// pollSession mencari run_items baru sejak cursor (dengan tumpang-tindih 10 s karena first_seen_at
-// = waktu mulai transaksi, bukan waktu commit). Duplikat disaring per koneksi.
+// runItemKey kunci keyset run_items: (first_seen_at, post_pk).
+type runItemKey struct {
+	At time.Time
+	PK int64
+}
+
+func (k runItemKey) after(o runItemKey) bool {
+	return k.At.After(o.At) || (k.At.Equal(o.At) && k.PK > o.PK)
+}
+
+// scanRunItems membaca run_items sesi dengan kunci > from, berhalaman keyset (urut first_seen_at,
+// post_pk) sampai habis atau pollMaxPages halaman. fn dipanggil per baris (pk bisa berulang bila
+// post masuk lewat beberapa run). Mengembalikan kunci baris terakhir yang diproses (= from bila kosong).
+func scanRunItems(ctx context.Context, db *pgxpool.Pool, sid string, from runItemKey, fn func(runItemKey)) (runItemKey, error) {
+	last := from
+	for page := 0; page < pollMaxPages; page++ {
+		rows, err := db.Query(ctx, `
+SELECT ri.first_seen_at, ri.post_pk FROM run_items ri
+JOIN collection_runs cr ON cr.id = ri.run_id
+WHERE cr.search_session_id = $1::uuid AND (ri.first_seen_at, ri.post_pk) > ($2, $3)
+ORDER BY ri.first_seen_at, ri.post_pk LIMIT $4`, sid, last.At, last.PK, pollPageSize)
+		if err != nil {
+			return last, fmt.Errorf("baca run_items: %w", err)
+		}
+		n := 0
+		for rows.Next() {
+			var k runItemKey
+			if err := rows.Scan(&k.At, &k.PK); err != nil {
+				rows.Close()
+				return last, fmt.Errorf("scan run_items: %w", err)
+			}
+			n++
+			last = k
+			fn(k)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return last, fmt.Errorf("baca run_items: %w", err)
+		}
+		if n < pollPageSize {
+			break
+		}
+	}
+	return last, nil
+}
+
+// runVersion sidik status run sesi (status/jumlah per run) + status sesi.
+func (h *Hub) runVersion(ctx context.Context, sid string) (version, status string, err error) {
+	err = h.DB.QueryRow(ctx, `
+SELECT s.status, COALESCE(md5(string_agg(cr.id::text || ':' || cr.status || ':' || cr.items_found::text, ',' ORDER BY cr.id)), '')
+FROM search_sessions s LEFT JOIN collection_runs cr ON cr.search_session_id = s.id
+WHERE s.id = $1::uuid GROUP BY s.status`, sid).Scan(&status, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "hilang", nil // sesi dihapus: diperlakukan final
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("versi run: %w", err)
+	}
+	return version, status, nil
+}
+
+// pollSession jaring pengaman bila NOTIFY hilang: membaca run_items baru sejak kursor (dengan
+// tumpang-tindih 10 s karena first_seen_at = waktu mulai transaksi, bukan commit; pk yang sudah
+// disebar dalam jendela itu tidak disebar ulang) dan memeriksa sidik status run. Sinyal progress
+// hanya dikirim bila ada pk baru atau status run berubah. Sesi final tanpa perubahan dipolling
+// tiap 30 s saja.
 func (h *Hub) pollSession(ctx context.Context, sid string, reconcile bool) error {
 	h.mu.Lock()
-	cur, ok := h.cursors[sid]
+	st := h.cursors[sid]
 	h.mu.Unlock()
-	if !ok {
+	if st == nil {
 		return nil
 	}
+	if st.final && time.Since(st.polled) < finalPollEvery {
+		return nil
+	}
+	st.polled = time.Now()
 	qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	rows, err := h.DB.Query(qctx, `
-SELECT ri.post_pk, ri.first_seen_at FROM run_items ri
-JOIN collection_runs cr ON cr.id = ri.run_id
-WHERE cr.search_session_id = $1 AND ri.first_seen_at > $2
-ORDER BY ri.first_seen_at LIMIT 500`, sid, cur.Add(-10*time.Second))
+
+	ver, status, err := h.runVersion(qctx, sid)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	var pks []int64
-	maxT := cur
-	for rows.Next() {
-		var pk int64
-		var at time.Time
-		if err := rows.Scan(&pk, &at); err != nil {
-			return err
-		}
-		pks = append(pks, pk)
-		if at.After(maxT) {
-			maxT = at
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	h.mu.Lock()
-	if _, ok := h.cursors[sid]; ok {
-		h.cursors[sid] = maxT
-	}
-	h.mu.Unlock()
-	if maxT.After(cur) {
+	progress := ver != st.version
+	st.version = ver
+	if progress {
 		h.MarkStatsDirty(sid)
 	}
-	h.forSID(sid, func(s *Sub) { s.add(pks, nil, true, false, reconcile) })
+	st.final = status != "berjalan"
+
+	cur := runItemKey{At: st.at, PK: st.pk}
+	var pks []int64
+	last, err := scanRunItems(qctx, h.DB, sid, runItemKey{At: st.at.Add(-pollOverlap), PK: -1}, func(k runItemKey) {
+		if _, ok := st.seen[k.PK]; ok {
+			return
+		}
+		st.seen[k.PK] = k.At
+		pks = append(pks, k.PK)
+	})
+	if last.after(cur) {
+		st.at, st.pk = last.At, last.PK
+	}
+	cut := st.at.Add(-2 * pollOverlap)
+	for pk, at := range st.seen {
+		if at.Before(cut) {
+			delete(st.seen, pk)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if len(pks) > 0 {
+		h.MarkStatsDirty(sid)
+		progress = true
+		st.final = false // item masih berdatangan
+	}
+	if !progress && !reconcile {
+		return nil
+	}
+	h.forSID(sid, func(s *Sub) { s.add(pks, nil, progress, false, reconcile) })
 	return nil
 }
 
-// ---- cache stats per sesi ----
+// ---- cache stats per sesi (satu-satunya lapis cache; ComputeStats tidak dipakai di jalur live) ----
 
 // MarkStatsDirty menandai stats sesi perlu dihitung ulang.
 func (h *Hub) MarkStatsDirty(sid string) {
@@ -399,8 +530,10 @@ func (h *Hub) markAllStatsDirty() {
 }
 
 // StatsJSON mengembalikan JSON stats sesi dari cache; dihitung ulang paling sering tiap 2 detik
-// dan hanya bila ditandai berubah (atau cache kosong).
-func (h *Hub) StatsJSON(ctx context.Context, sid string, compute func(context.Context, string) ([]byte, error)) ([]byte, error) {
+// dan hanya bila ditandai berubah (atau cache kosong). force melewati throttle 2 detik (mis. saat
+// sesi selesai) tetapi tetap memakai cache yang tidak kotor. stale = true bila yang dikembalikan
+// adalah cache yang masih kotor (pemanggil sebaiknya mencoba lagi nanti).
+func (h *Hub) StatsJSON(ctx context.Context, sid string, force bool, compute func(context.Context, string) ([]byte, error)) (b []byte, stale bool, err error) {
 	h.statsMu.Lock()
 	e := h.stats[sid]
 	if e == nil {
@@ -418,18 +551,29 @@ func (h *Hub) StatsJSON(ctx context.Context, sid string, compute func(context.Co
 	}
 	h.statsMu.Unlock()
 
+	e.comp.Lock()
+	defer e.comp.Unlock()
+	e.mu.Lock()
+	if e.json != nil && (!e.dirty || (!force && time.Since(e.at) < 2*time.Second)) {
+		b, stale = e.json, e.dirty
+		e.mu.Unlock()
+		return b, stale, nil
+	}
+	// tanda kotor dihapus SEBELUM menghitung: perubahan yang datang selama perhitungan menandainya lagi
+	e.dirty = false
+	e.mu.Unlock()
+
+	out, err := compute(ctx, sid)
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.json != nil && (!e.dirty || time.Since(e.at) < 2*time.Second) {
-		return e.json, nil
-	}
-	b, err := compute(ctx, sid)
 	if err != nil {
+		e.dirty = true
 		if e.json != nil {
-			return e.json, nil
+			return e.json, true, nil
 		}
-		return nil, err
+		return nil, true, err
 	}
-	e.json, e.at, e.dirty = b, time.Now(), false
-	return b, nil
+	e.json, e.at = out, time.Now()
+	return out, e.dirty, nil
 }

@@ -51,11 +51,15 @@ const chartsVisitJS = `new Promise(function (ok) {
   (function step() { if (i >= els.length) { window.scrollTo(0, 0); var m = document.querySelector('main'); if (m) m.scrollTop = 0; setTimeout(function () { ok(true); }, 500); return; }
     els[i++].scrollIntoView({block: 'center'}); setTimeout(step, 300); })(); })`
 
-// cardsJS kartu di DOM: id, tombol utama (href + label), teks, dan HTML luar.
+// cardsJS kartu di DOM: id, kanal, nama sumber (.author-name), judul (.mtitle), tombol utama (href +
+// label), teks, dan HTML luar.
 const cardsJS = `[].slice.call(document.querySelectorAll('article[id^="card-"]')).map(function (a) {
   var b = null; [].slice.call(a.querySelectorAll('a')).forEach(function (x) {
     var t = (x.textContent || '').trim(); if (!b && (t.indexOf('Buka Sumber') === 0 || t.indexOf('Tonton') === 0)) b = x; });
-  return {id: a.id, href: b ? b.getAttribute('href') : '', label: b ? (b.textContent || '').replace(/\s+/g, ' ').trim() : '',
+  var an = a.querySelector('.author-name'), ti = a.querySelector('.mtitle');
+  return {id: a.id, platform: a.getAttribute('data-platform') || '', author: an ? (an.textContent || '').trim() : '',
+    title: ti ? (ti.textContent || '').replace(/\s+/g, ' ').trim() : '',
+    href: b ? b.getAttribute('href') : '', label: b ? (b.textContent || '').replace(/\s+/g, ' ').trim() : '',
     text: a.textContent || '', html: a.outerHTML}; })`
 
 // axeRunJS menjalankan axe-core (sudah disuntik via CDP) dan mengembalikan pelanggaran serius/kritis.

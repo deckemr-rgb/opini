@@ -30,8 +30,15 @@ func TestLoadDanAlir(t *testing.T) {
 	if len(got["gdelt"].Items) < 2 || len(got["gnews"].Items) < 5 || len(got["ytdlp"].Items) < 5 {
 		t.Fatalf("item terlalu sedikit: gdelt=%d gnews=%d yt=%d", len(got["gdelt"].Items), len(got["gnews"].Items), len(got["ytdlp"].Items))
 	}
-	if got["gdelt"].Items[1].Title != XSSTitle {
-		t.Errorf("post XSS tidak disisipkan: %q", got["gdelt"].Items[1].Title)
+	// post XSS = satu-satunya item portal (prioritas tampilan tertinggi) dan bertanggal terbaru
+	if p := got["portal"].Items; len(p) != 1 || p[0].Title != XSSTitle || p[0].NativeID != XSSNativeID ||
+		!p[0].CreatedAt.Equal(now.Add(-time.Hour)) {
+		t.Errorf("post XSS tidak di collector portal: %+v", p)
+	}
+	for _, it := range got["gdelt"].Items {
+		if it.Title == XSSTitle {
+			t.Error("post XSS masih di aliran gdelt")
+		}
 	}
 	for _, c := range cs {
 		var newest time.Time

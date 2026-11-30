@@ -23,8 +23,10 @@ const (
 	listMax  = 500 // maks baris di DOM
 )
 
-// sessionPKs subquery post_pk sesi ($2 = sid text, selaras cardSelect).
-const sessionPKs = `SELECT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id WHERE cr.search_session_id::text = $2`
+// sessionPKs subquery post_pk sesi ($2 = sid teks, boleh kosong = tanpa sesi). Parameter yang di-cast
+// (bukan kolom) sehingga indeks collection_runs_session_idx terpakai; $2::text menjaga tipe $2 tetap
+// text agar selaras dengan `$2 = ''` di kueri yang sama.
+const sessionPKs = `SELECT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id WHERE cr.search_session_id = NULLIF($2::text, '')::uuid`
 
 // statsView bentuk stats (PROMPT §7) yang dipakai halaman; diurai dari JSON agar tidak bergantung
 // pada nama field Go di Stats milik agen backend.
@@ -57,11 +59,13 @@ FROM posts p WHERE p.post_pk IN (SELECT ri.post_pk FROM run_items ri JOIN collec
 	return k, nil
 }
 
-// computeStatsJSON stats backend + "kpi" tambahan, sebagai JSON.
+// computeStatsJSON stats backend + "kpi" tambahan, sebagai JSON. Memanggil computeStats langsung
+// (tanpa cache 2 s ComputeStats): cache hub satu-satunya lapis cache di jalur live, sehingga hitung
+// ulang paksa (mis. saat done) tidak mendapat hasil basi dari lapis kedua.
 func (l *Live) computeStatsJSON(ctx context.Context, sid string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	st, err := ComputeStats(ctx, l.DB, sid)
+	st, err := computeStats(ctx, l.DB, sid)
 	if err != nil {
 		return nil, fmt.Errorf("hitung stats: %w", err)
 	}
@@ -81,12 +85,14 @@ func (l *Live) computeStatsJSON(ctx context.Context, sid string) ([]byte, error)
 	return json.Marshal(m)
 }
 
-// statsJSON lewat cache hub (≤ 1 hitung per 2 detik per sesi).
-func (l *Live) statsJSON(ctx context.Context, sid string) ([]byte, error) {
+// statsJSON lewat cache hub (≤ 1 hitung per 2 detik per sesi; force melewati throttle). stale = hasil
+// berasal dari cache yang masih kotor.
+func (l *Live) statsJSON(ctx context.Context, sid string, force bool) ([]byte, bool, error) {
 	if l.Hub == nil {
-		return l.computeStatsJSON(ctx, sid)
+		b, err := l.computeStatsJSON(ctx, sid)
+		return b, false, err
 	}
-	return l.Hub.StatsJSON(ctx, sid, l.computeStatsJSON)
+	return l.Hub.StatsJSON(ctx, sid, force, l.computeStatsJSON)
 }
 
 // sentFractions normalisasi sentimen: pecahan (PROMPT §7) atau hitungan → persen bulat.
@@ -266,7 +272,7 @@ func (l *Live) handlePage(w http.ResponseWriter, r *http.Request) {
 		pm = map[string]ChannelProgress{}
 		status = s.Status
 	}
-	stats, err := l.statsJSON(ctx, s.ID)
+	stats, _, err := l.statsJSON(ctx, s.ID, false)
 	if err != nil {
 		l.Log.Error("halaman hasil: stats", "err", err)
 		stats = []byte(`{}`)
@@ -421,11 +427,20 @@ l AS (
   UNION ALL
   SELECT COALESCE(p.canonical_url, p.source_url), COALESCE(p.outlet, ''), p.post_pk FROM posts p JOIN s USING (post_pk)
   WHERE p.platform = 'news'
+),
+top AS (
+  SELECT l.u, max(l.d) AS d, count(DISTINCT l.post_pk)::int AS n FROM l GROUP BY l.u ORDER BY n DESC, l.u LIMIT 12
+),
+m AS ( -- artikel berita untuk 12 URL teratas: dua equi-join (indeks canonical_url / source_url), bukan OR berkorelasi
+  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.canonical_url = top.u WHERE p2.platform = 'news'
+  UNION
+  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.source_url = top.u WHERE p2.platform = 'news'
 )
-SELECT l.u, max(l.d), count(DISTINCT l.post_pk)::int AS n,
-  (SELECT COALESCE(p2.title, '') FROM posts p2 WHERE p2.platform = 'news' AND (p2.canonical_url = l.u OR p2.source_url = l.u) LIMIT 1),
-  (SELECT p2.image_hash FROM posts p2 WHERE p2.platform = 'news' AND (p2.canonical_url = l.u OR p2.source_url = l.u) AND p2.image_hash IS NOT NULL LIMIT 1)
-FROM l GROUP BY l.u ORDER BY n DESC, l.u LIMIT 12`, v.SID)
+SELECT top.u, top.d, top.n,
+  (array_agg(COALESCE(m.title, '') ORDER BY m.post_pk) FILTER (WHERE m.post_pk IS NOT NULL))[1],
+  (array_agg(m.image_hash ORDER BY m.post_pk) FILTER (WHERE m.image_hash IS NOT NULL))[1]
+FROM top LEFT JOIN m ON m.u = top.u
+GROUP BY top.u, top.d, top.n ORDER BY top.n DESC, top.u`, v.SID)
 	if err != nil {
 		return out, fmt.Errorf("tautan teratas: %w", err)
 	}
@@ -449,11 +464,11 @@ v AS (
   SELECT pl.video_id AS id, pl.post_pk FROM post_links pl JOIN s USING (post_pk) WHERE pl.video_id IS NOT NULL
   UNION ALL
   SELECT p.native_id, p.post_pk FROM posts p JOIN s USING (post_pk) WHERE p.platform = 'youtube'
-)
-SELECT v.id, count(DISTINCT v.post_pk)::int AS n,
-  (SELECT COALESCE(p2.title, '') FROM posts p2 WHERE p2.platform = 'youtube' AND p2.native_id = v.id LIMIT 1),
-  (SELECT p2.image_hash FROM posts p2 WHERE p2.platform = 'youtube' AND p2.native_id = v.id LIMIT 1)
-FROM v GROUP BY v.id ORDER BY n DESC, v.id LIMIT 12`, v.SID)
+),
+top AS (SELECT v.id, count(DISTINCT v.post_pk)::int AS n FROM v GROUP BY v.id ORDER BY n DESC, v.id LIMIT 12)
+SELECT top.id, top.n, COALESCE(p2.title, ''), p2.image_hash
+FROM top LEFT JOIN posts p2 ON p2.platform = 'youtube' AND p2.native_id = top.id -- UNIQUE(platform, native_id)
+ORDER BY top.n DESC, top.id`, v.SID)
 	if err != nil {
 		return out, fmt.Errorf("video teratas: %w", err)
 	}
