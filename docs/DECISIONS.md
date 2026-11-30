@@ -44,6 +44,45 @@ HMAC-SHA256(kunci_scope, platform:handle))`; view analisis/coder/ekspor hanya me
   `go.dev/dl/?mode=json` cocok), ekstrak ke `E:\tools\go`, tambah `E:\tools\go\bin` ke PATH user.
 - **Konsekuensi:** pembaruan Go = ganti folder. GOROOT otomatis `E:\tools\go` (diverifikasi `go env`).
 
+## ADR-008 — Kanal berita: portal diutamakan, GDELT & Google News pelengkap (2026-12-01)
+- **Konteks:** §5.4C menetapkan urutan GDELT > Google News RSS > portal. Uji live 2026-12-01 dari laptop ini:
+  GDELT membalas 429 / `{}` / TLS timeout (11–36 s) dan menolak `sourcecountry:IDN` (yang diterima
+  `sourcecountry:indonesia`); tautan Google News RSS memakai ID terenkripsi baru yang tidak bisa di-resolve tanpa
+  endpoint internal (0/5). Halaman pencarian portal server-rendered: detik, kompas, antara, republika, sindonews
+  menghasilkan 30–40 item/portal, 100% bergambar, 1,2–2,3 s (tribun & cnnindonesia butuh JS, tempo/inews 403,
+  liputan6 redirect).
+- **Keputusan:** kanal news menjalankan ketiganya paralel (portal + gdelt + gnews); kartu diurutkan portal > gdelt >
+  gnews karena hanya portal yang memberi URL artikel asli + gambar secara andal. Daftar portal = yang terbukti jalan.
+  gnews tetap `url_resolved=false` (tautan news.google.com mengalihkan di browser).
+- **Konsekuensi:** target kartu pertama < 5 s tercapai lewat portal. Parser portal rentan perubahan layout → fixture
+  HTML per portal + test; cnnindonesia/tribun via chromedp di M6.
+
+## ADR-009 — Telegram ditunda sampai pengguna membuat sesi akun (2026-12-01)
+- **Konteks:** collector Telegram (gotd) wajib di M1, tetapi butuh sesi MTProto dari `opini account add --platform
+  telegram` dengan OTP yang diketik pengguna sendiri (§2.5) — belum tersedia malam ini (demo 09.00).
+- **Keputusan:** kanal Telegram tampil di UI dengan run `gagal/belum_tersedia` + pesan cara mengaktifkan; collector
+  gotd + `account add` dikerjakan setelah demo. M1 TIDAK di-tag `m1-done` sebelum Telegram selesai.
+- **Konsekuensi:** kriteria M1 "berita, YouTube, Telegram" baru terpenuhi sebagian; dicatat di PROGRESS.
+
+## ADR-010 — Priority River: mode Cepat 1, mode Riset 3 (2026-12-01)
+- **Konteks:** §5.4C menulis fan-out "priority 1"; §5.4C "Sentimen live" memakai priority 3–4 untuk batch survei.
+- **Keputusan:** sesi mode Cepat = priority 1; fan-out mode Riset (per hari, ribuan item, berjalan di latar) =
+  priority 3 agar tidak menahan pencarian interaktif lain.
+- **Konsekuensi:** pencarian cepat selalu didahulukan.
+
+## ADR-011 — Angka KPI di strip halaman hasil 20 px (2026-12-01)
+- **Konteks:** §5.1 angka KPI 28–32 px; §5.2 strip progres + KPI ≤ 120 px agar galeri terlihat di 600–730 px.
+- **Keputusan:** halaman hasil memakai KPI ringkas (angka 20 px/800); KpiCard penuh (28 px) dipakai di Beranda dan
+  halaman lain.
+- **Konsekuensi:** galeri terlihat di 1536×730 dan 1280×600.
+
+## ADR-012 — Sesi pencarian terlihat oleh seluruh tim yang login (2026-12-01)
+- **Konteks:** `search_sessions.created_by` tersimpan tetapi tidak membatasi akses; aplikasi dipakai satu tim riset di
+  laptop lokal (bind 127.0.0.1).
+- **Keputusan:** semua pengguna login boleh membuka sesi pencarian tim (kolaborasi). Pembatasan tetap per PERAN:
+  identitas asli penulis hanya admin (diaudit), source_url hanya admin/peneliti, coder melihat url_public + pseudonim.
+- **Konsekuensi:** bila nanti multi-tim (S2/S3), tambahkan kepemilikan/ACL per sesi.
+
 ## ADR-005 — GOROOT di `E:\tools\go`, GOPATH `E:\go` (2026-12-01)
 - **Konteks:** MSI Go default ke `C:\Program Files\Go` (melanggar §2.9). GOPATH sudah `E:\go`; GOROOT tidak boleh
   sama dengan GOPATH.
