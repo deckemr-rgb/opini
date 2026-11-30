@@ -1,0 +1,59 @@
+# syntax=docker/dockerfile:1
+# opini-gpu: kode Go yang sama dengan opini.exe, di-build linux/amd64 dengan tag `gpu,ORT`
+# (hugot + ONNX Runtime + CUDA EP). Dijalankan: docker run --rm --gpus all opini-gpu:dev ...
+#
+# Versi (dicek 2026-12-01, lihat docs/tasks/gpu-hasil.md):
+#   hugot v0.9.0 → ONNX Runtime 1.32.0 (gpu_cuda13) + cuDNN 9. CI hugot memakai CUDA 13.5, tetapi driver host
+#   591.66 hanya mendukung CUDA 13.1 (nvidia-container-cli menolak image 13.5: "unsatisfied condition: cuda>=13.5"),
+#   jadi runtime memakai CUDA 13.1.2 (ORT cuda13 kompatibel lintas minor 13.x).
+#   Rilis ORT diambil dari mirror resmi hugot (release v0.8.6, onnxruntime-mirror.zip), sama seperti CI hugot.
+#
+# Build (dari root repo):
+#   docker build -f deploy/Dockerfile.gpu -t opini-gpu:dev .
+
+ARG GO_IMAGE=golang:1.27.4-bookworm
+ARG CUDA_IMAGE=nvidia/cuda:13.1.2-cudnn-runtime-ubuntu24.04
+
+# ---- 1. pustaka ONNX Runtime GPU ----
+FROM ${GO_IMAGE} AS ort
+ARG ORT_VERSION=1.32.0
+ARG ORT_MIRROR_URL=https://github.com/knights-analytics/hugot/releases/download/v0.8.6/onnxruntime-mirror.zip
+RUN apt-get update && apt-get install -y --no-install-recommends unzip ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN set -eux; mkdir -p /ort/lib /tmp/m; \
+    curl -fsSL "$ORT_MIRROR_URL" -o /tmp/m/mirror.zip; \
+    sha256sum /tmp/m/mirror.zip | tee /ort/mirror.sha256; \
+    d="onnxruntime-linux-x64-gpu_cuda13-${ORT_VERSION}"; \
+    unzip -q /tmp/m/mirror.zip "$d/lib/*" -d /tmp/m; \
+    cp -a /tmp/m/$d/lib/libonnxruntime* /ort/lib/; \
+    if [ ! -e /ort/lib/libonnxruntime.so ]; then ln -s "libonnxruntime.so.${ORT_VERSION}" /ort/lib/libonnxruntime.so; fi; \
+    rm -rf /tmp/m; ls -la /ort/lib
+
+# ---- 2. build Go (CGO, tag gpu,ORT) ----
+FROM ${GO_IMAGE} AS build
+ARG HUGOT_VERSION=v0.9.0
+ENV CGO_ENABLED=1 GOOS=linux GOARCH=amd64 GOFLAGS=-mod=mod GOTOOLCHAIN=local
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+# go.mod repo utama TIDAK diubah: hugot ditambahkan hanya di dalam stage ini.
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    set -eux; \
+    go get github.com/knights-analytics/hugot@${HUGOT_VERSION}; \
+    go mod tidy; \
+    go list -m github.com/knights-analytics/hugot github.com/microsoft/onnxruntime/go | tee /src/hugot-versions.txt; \
+    go vet -tags gpu,ORT ./internal/nlp ./internal/bench ./cmd/opini; \
+    go build -tags gpu,ORT -trimpath -o /out/opini ./cmd/opini
+
+# ---- 3. runtime CUDA ----
+FROM ${CUDA_IMAGE}
+COPY --from=ort /ort/lib/ /usr/lib/
+COPY --from=ort /ort/mirror.sha256 /opt/opini/ort-mirror.sha256
+COPY --from=build /src/hugot-versions.txt /opt/opini/hugot-versions.txt
+COPY --from=build /out/opini /usr/local/bin/opini
+RUN ldconfig
+ENV OPINI_MODELS_DIR=/models \
+    OPINI_ORT_LIB=/usr/lib/libonnxruntime.so \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility
+ENTRYPOINT ["/usr/local/bin/opini"]
