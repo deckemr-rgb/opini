@@ -1,0 +1,11 @@
+# %USERPROFILE%\.wslconfig untuk Opini (KONSEP §10). Ditulis oleh Claude HANYA setelah pengguna setuju.
+# Baris nestedVirtualization=true dipertahankan dari .wslconfig lama pengguna.
+[wsl2]
+memory=12GB
+swap=8GB
+processors=8
+nestedVirtualization=true
+
+[experimental]
+autoMemoryReclaim=gradual
+sparseVhd=true
