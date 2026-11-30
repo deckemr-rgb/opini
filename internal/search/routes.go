@@ -34,7 +34,7 @@ type Live struct {
 	Log *slog.Logger
 	Hub *Hub
 
-	// Keys kunci instans untuk dekripsi nama penulis (admin/peneliti). nil → dimuat dari config.
+	// Keys kunci instans untuk dekripsi nama penulis (hanya admin). nil → dimuat dari config.
 	Keys     *pseudo.Keys
 	keysOnce sync.Once
 
@@ -181,16 +181,54 @@ func (s sessionRow) terms() []string {
 	return t
 }
 
-// viewer membangun Viewer dari pengguna yang login.
+// viewer membangun Viewer dari pengguna yang login. Kunci instans hanya dimuat untuk admin; setiap
+// permintaan/koneksi yang benar-benar mendekripsi identitas penulis menulis SATU baris audit_log
+// (action 'lihat_identitas'), bukan satu per kartu.
 func (l *Live) viewer(r *http.Request, sid string, terms []string) Viewer {
 	v := Viewer{Role: "coder", SID: sid, Terms: terms, Now: time.Now()}
-	if u, ok := auth.UserFrom(r.Context()); ok {
+	u, ok := auth.UserFrom(r.Context())
+	if ok {
 		v.Role = u.Role
 	}
-	if v.canSeeIdentity() {
-		v.Keys = l.keys()
+	if !v.canSeeAuthorIdentity() {
+		return v
 	}
+	v.Keys = l.keys()
+	if v.Keys == nil {
+		return v
+	}
+	var uid *int64
+	if ok && u.ID != 0 {
+		id := u.ID
+		uid = &id
+	}
+	path := r.URL.Path
+	ctx := context.WithoutCancel(r.Context())
+	v.audit = &identityAudit{fn: func() { l.auditIdentity(ctx, uid, path, sid) }}
 	return v
+}
+
+// auditIdentity mencatat akses ke identitas asli penulis (authors_private) ke audit_log.
+func (l *Live) auditIdentity(ctx context.Context, uid *int64, path, sid string) {
+	if l.DB == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	detail := map[string]string{"path": path}
+	target := path
+	if sid != "" {
+		detail["sid"] = sid
+		target = "session:" + sid
+	}
+	d, err := json.Marshal(detail)
+	if err != nil {
+		d = []byte("{}")
+	}
+	if _, err := l.DB.Exec(ctx, `INSERT INTO audit_log (user_id, action, target, detail) VALUES ($1, 'lihat_identitas', $2, $3)`,
+		uid, target, d); err != nil {
+		l.Log.Warn("audit lihat_identitas gagal", "err", err)
+	}
 }
 
 // session memuat sesi dari path {id}; menulis 404 bila tidak ada.

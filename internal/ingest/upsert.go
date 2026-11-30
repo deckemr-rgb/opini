@@ -74,12 +74,41 @@ func FollowersBucket(n int64) string {
 	}
 }
 
-// stripHandle membuang segmen path yang berupa @handle atau sama dengan handle penulis, plus query &
-// fragmen (yang bisa memuat pelacak/identitas). URL tak valid dikembalikan apa adanya.
-func stripHandle(raw, handle string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
-		return raw
+// queryAllow parameter query yang boleh dipertahankan per platform sosial (allowlist). Parameter lain
+// dibuang semua: share-param TikTok/IG dan profile.php?id= Facebook bisa memuat id pengguna.
+var queryAllow = map[string]map[string]bool{
+	collect.PlayStore: {"id": true}, // play.google.com/store/apps/details?id=<paket aplikasi>
+}
+
+// profilePaths segmen pertama path yang menandakan URL profil/akun (bukan URL konten).
+var profilePaths = map[string]bool{
+	"profile.php": true, "people": true, "profile": true, "user": true, "users": true, "u": true,
+	"member": true, "members": true, "channel": true, "c": true,
+}
+
+// parseSocialURL mengurai URL sosial; URL tanpa skema ("tiktok.com/@x/video/1") dicoba dengan https://.
+func parseSocialURL(raw string) (*url.URL, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err == nil && u.Host == "" && u.Scheme == "" && !strings.HasPrefix(raw, "/") {
+		u, err = url.Parse("https://" + raw)
+	}
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, false
+	}
+	return u, true
+}
+
+// stripHandle gagal-tertutup: membuang segmen path berupa @handle atau sama dengan handle penulis, seluruh
+// query kecuali allowlist platform, serta fragmen. Mengembalikan "" bila URL tak bisa diurai, tanpa host,
+// atau berupa URL profil (setelah pembuangan tidak tersisa path konten).
+func stripHandle(platform, raw, handle string) string {
+	u, ok := parseSocialURL(raw)
+	if !ok {
+		return ""
 	}
 	h := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
 	parts := strings.Split(u.Path, "/")
@@ -91,23 +120,100 @@ func stripHandle(raw, handle string) string {
 		}
 		kept = append(kept, p)
 	}
-	u.Path = strings.Join(kept, "/")
+	var segs []string
+	for _, p := range kept {
+		if p != "" {
+			segs = append(segs, p)
+		}
+	}
+	if len(segs) == 0 || profilePaths[strings.ToLower(segs[0])] {
+		return "" // URL profil/akun: tidak ada URL konten yang aman
+	}
+	u.Path = "/" + strings.Join(segs, "/")
 	u.RawPath = ""
 	u.Fragment = ""
 	u.RawFragment = ""
-	if h != "" && strings.Contains(strings.ToLower(u.RawQuery), h) {
-		u.RawQuery = ""
+	u.User = nil
+	if u.RawQuery != "" {
+		allow := queryAllow[platform]
+		q := u.Query()
+		for k := range q {
+			if !allow[k] {
+				q.Del(k)
+			}
+		}
+		u.RawQuery = q.Encode()
 	}
+	u.Scheme = "https"
 	u.Host = strings.ToLower(u.Host)
 	return u.String()
 }
 
-// PublicURL URL tanpa handle untuk coder/ekspor: X → https://x.com/i/status/<id>, YouTube →
-// https://www.youtube.com/watch?v=<id>, berita → URL artikel kanonik, lainnya → URL tanpa segmen handle.
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// isShortcode kode pos Instagram (huruf, angka, _ dan -).
+func isShortcode(s string) bool {
+	if len(s) < 5 || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// fbPostID id post Facebook: angka, atau <id halaman>_<id post>.
+func isFBPostID(s string) bool {
+	a, b, found := strings.Cut(s, "_")
+	if !found {
+		return allDigits(s)
+	}
+	return allDigits(a) && allDigits(b)
+}
+
+// canonicalByID URL kanonik platform dari native_id (tidak memuat identitas penulis); "" bila platform
+// tidak punya bentuk kanonik atau native_id tidak sesuai pola.
+func canonicalByID(platform, id string) string {
+	id = strings.TrimSpace(id)
+	switch platform {
+	case collect.X:
+		if id != "" {
+			return "https://x.com/i/status/" + url.PathEscape(id)
+		}
+	case collect.TikTok:
+		if allDigits(id) {
+			return "https://www.tiktok.com/@_/video/" + id // pola yt-dlp; "@_" bukan handle valid
+		}
+	case collect.Instagram:
+		if isShortcode(id) {
+			return "https://www.instagram.com/p/" + id + "/"
+		}
+	case collect.Facebook:
+		if isFBPostID(id) {
+			return "https://www.facebook.com/" + id
+		}
+	}
+	return ""
+}
+
+// PublicURL URL tanpa handle untuk coder/ekspor (gagal-tertutup): X/TikTok/Instagram/Facebook → URL
+// kanonik dari native_id; YouTube → https://www.youtube.com/watch?v=<id>; berita → URL artikel kanonik;
+// lainnya → URL tanpa segmen handle & tanpa query non-allowlist. "" bila tidak ada bentuk yang aman
+// (kartu lalu tampil "tidak tersedia" — lebih baik daripada membocorkan handle).
 func PublicURL(it collect.RawItem) string {
 	switch it.Platform {
-	case collect.X:
-		return "https://x.com/i/status/" + url.PathEscape(it.NativeID)
 	case collect.YouTube:
 		id := YouTubeID(it.URL)
 		if id == "" {
@@ -117,10 +223,18 @@ func PublicURL(it collect.RawItem) string {
 	case collect.News:
 		return Canonicalize(it.URL)
 	}
-	if it.URLPublic != "" {
-		return stripHandle(it.URLPublic, it.Author.Handle)
+	if c := canonicalByID(it.Platform, it.NativeID); c != "" {
+		return c
 	}
-	return stripHandle(Canonicalize(it.URL), it.Author.Handle)
+	if it.URLPublic != "" {
+		if u := stripHandle(it.Platform, it.URLPublic, it.Author.Handle); u != "" {
+			return u
+		}
+	}
+	if it.Platform == collect.Facebook {
+		return "" // slug profil FB di path tidak bisa dibedakan dari konten tanpa native_id yang valid
+	}
+	return stripHandle(it.Platform, Canonicalize(it.URL), it.Author.Handle)
 }
 
 func imageOf(it collect.RawItem) string {
@@ -270,8 +384,13 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 		if it.Platform == collect.X {
 			sourceURL, canonical = publicURL, publicURL
 		} else {
-			sourceURL = stripHandle(it.URL, handle)
-			canonical = stripHandle(canonical, handle)
+			// gagal-tertutup: URL tak aman → pakai URL publik (bisa kosong)
+			if sourceURL = stripHandle(it.Platform, it.URL, handle); sourceURL == "" {
+				sourceURL = publicURL
+			}
+			if canonical = stripHandle(it.Platform, canonical, handle); canonical == "" {
+				canonical = publicURL
+			}
 		}
 	}
 	img := imageOf(it)

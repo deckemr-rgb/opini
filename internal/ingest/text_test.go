@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/opini-riset/opini/internal/collect"
 	"github.com/opini-riset/opini/internal/web/views"
 )
 
@@ -240,14 +241,62 @@ func TestWeakMatch(t *testing.T) {
 }
 
 func TestPublicURLAndStrip(t *testing.T) {
-	if got := stripHandle("https://www.TikTok.com/@budi.s/video/123?lang=id#x", "budi.s"); got != "https://www.tiktok.com/video/123?lang=id" {
-		t.Errorf("tiktok = %q", got)
+	strip := []struct{ platform, raw, handle, want string }{
+		// query non-allowlist dibuang seluruhnya (share-param bisa memuat id pengguna)
+		{"tiktok", "https://www.TikTok.com/@budi.s/video/123?lang=id&u_code=abc#x", "budi.s", "https://www.tiktok.com/video/123"},
+		{"threads", "https://www.threads.net/@budi/post/Abc", "budi", "https://www.threads.net/post/Abc"},
+		{"facebook", "https://www.facebook.com/budi/posts/1", "Budi", "https://www.facebook.com/posts/1"},
+		// tanpa skema → dicoba https:// lalu tetap di-strip (dulu lolos mentah)
+		{"tiktok", "tiktok.com/@budi/video/123", "budi", "https://tiktok.com/video/123"},
+		// tak ter-parse / tanpa host → kosong (gagal-tertutup)
+		{"tiktok", "%zz/@budi", "budi", ""},
+		{"instagram", "/budi/p/Abc", "budi", ""},
+		{"kaskus", "", "x", ""},
+		{"kaskus", "ftp://kaskus.co.id/thread/1", "", ""},
+		// URL profil → kosong
+		{"facebook", "https://www.facebook.com/profile.php?id=1000123", "", ""},
+		{"tiktok", "https://www.tiktok.com/@budi", "", ""},
+		{"x", "https://x.com/budi", "budi", ""},
+		{"instagram", "https://www.instagram.com/budi/", "budi", ""},
+		// allowlist Play Store mempertahankan id aplikasi, membuang reviewId
+		{"playstore", "https://play.google.com/store/apps/details?id=com.contoh.app&reviewId=gp:AOq123", "", "https://play.google.com/store/apps/details?id=com.contoh.app"},
 	}
-	if got := stripHandle("https://www.threads.net/@budi/post/Abc", "budi"); got != "https://www.threads.net/post/Abc" {
-		t.Errorf("threads = %q", got)
+	for _, c := range strip {
+		if got := stripHandle(c.platform, c.raw, c.handle); got != c.want {
+			t.Errorf("stripHandle(%s, %q) = %q, mau %q", c.platform, c.raw, got, c.want)
+		}
 	}
-	if got := stripHandle("https://www.facebook.com/budi/posts/1", "Budi"); got != "https://www.facebook.com/posts/1" {
-		t.Errorf("fb = %q", got)
+
+	pub := []struct {
+		it   collect.RawItem
+		want string
+	}{
+		{collect.RawItem{Platform: "tiktok", NativeID: "7300000000000000001", URL: "tiktok.com/@budi/video/7300000000000000001",
+			Author: collect.Author{Handle: "budi"}}, "https://www.tiktok.com/@_/video/7300000000000000001"},
+		{collect.RawItem{Platform: "x", NativeID: "777", URL: "https://x.com/budi/status/777?s=20"}, "https://x.com/i/status/777"},
+		{collect.RawItem{Platform: "instagram", NativeID: "Cx1_ab-Z9", URL: "https://www.instagram.com/budi/p/Cx1_ab-Z9/?igsh=MTIz",
+			Author: collect.Author{Handle: "budi"}}, "https://www.instagram.com/p/Cx1_ab-Z9/"},
+		{collect.RawItem{Platform: "facebook", NativeID: "123_456", URL: "https://www.facebook.com/budi.santoso.77/posts/456?__cft__=x",
+			Author: collect.Author{Handle: "budi"}}, "https://www.facebook.com/123_456"},
+		// FB tanpa native_id yang valid: slug profil tidak bisa dibedakan → kosong
+		{collect.RawItem{Platform: "facebook", NativeID: "pfbid0abc", URL: "https://www.facebook.com/budi.santoso.77/posts/pfbid0abc",
+			Author: collect.Author{Handle: "budi"}}, ""},
+		{collect.RawItem{Platform: "facebook", NativeID: "pfbid0abc", URL: "https://www.facebook.com/profile.php?id=1000123"}, ""},
+		// TikTok native_id bukan angka + URL tak ter-parse → kosong, bukan URL mentah ber-handle
+		{collect.RawItem{Platform: "tiktok", NativeID: "abc", URL: "%zz/@budi/video/1", Author: collect.Author{Handle: "budi"}}, ""},
+		// url_public dari worker juga di-strip
+		{collect.RawItem{Platform: "kaskus", NativeID: "k1", URL: "https://www.kaskus.co.id/thread/k1/judul?ref=budi",
+			URLPublic: "https://www.kaskus.co.id/thread/k1/judul?ref=budi#post1"}, "https://www.kaskus.co.id/thread/k1/judul"},
+		{collect.RawItem{Platform: "youtube", NativeID: "abcdefghijk", URL: "https://youtu.be/abcdefghijk?si=xyz"}, "https://www.youtube.com/watch?v=abcdefghijk"},
+	}
+	for _, c := range pub {
+		got := PublicURL(c.it)
+		if got != c.want {
+			t.Errorf("PublicURL(%s %q) = %q, mau %q", c.it.Platform, c.it.URL, got, c.want)
+		}
+		if strings.Contains(strings.ToLower(got), "budi") || strings.Contains(got, "1000123") {
+			t.Errorf("PublicURL(%s) membocorkan identitas: %q", c.it.Platform, got)
+		}
 	}
 	if FollowersBucket(0) != "" || FollowersBucket(50) != "<100" || FollowersBucket(5000) != "1rb-10rb" || FollowersBucket(5e6) != ">1jt" {
 		t.Error("bucket salah")

@@ -18,7 +18,15 @@ const (
 	batchMaxWait    = 1500 * time.Millisecond
 	rateLimitSnz    = 90 * time.Second
 	rateLimitGiveUp = 10 * time.Minute
+	// finalWriteWait batas waktu tulis akhir (flush sisa batch, status run) setelah ctx job berakhir.
+	finalWriteWait = 20 * time.Second
 )
+
+// collectTimeout batas waktu satu eksekusi job collect (variabel agar test bisa memendekkan).
+var collectTimeout = 8 * time.Minute
+
+// runClosed status run yang sudah final: job untuknya tidak boleh menghidupkannya kembali.
+func runClosed(status string) bool { return status == "selesai" || status == "gagal" }
 
 // Pesan untuk kanal yang belum tersedia.
 const MsgTelegram = "Telegram butuh sesi akun — opini account add --platform telegram (M1 lanjutan)"
@@ -29,7 +37,7 @@ type collectWorker struct {
 }
 
 // Timeout job collect: yt-dlp & GDELT bisa lambat.
-func (w *collectWorker) Timeout(*river.Job[CollectArgs]) time.Duration { return 8 * time.Minute }
+func (w *collectWorker) Timeout(*river.Job[CollectArgs]) time.Duration { return collectTimeout }
 
 type runInfo struct {
 	ID         int64
@@ -129,6 +137,10 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 	if r.SID == "" {
 		return river.JobCancel(fmt.Errorf("run %d bukan run sesi pencarian", r.ID))
 	}
+	if runClosed(r.Status) {
+		// mis. sweep sudah menandai 'gagal/macet' atau job duplikat: jangan koleksi ulang
+		return river.JobCancel(fmt.Errorf("run %d sudah berstatus %s", r.ID, r.Status))
+	}
 	c, ok := collect.Get(r.Collector)
 	if !ok {
 		code, msg := "belum_tersedia", "collector "+r.Collector+" belum tersedia"
@@ -141,9 +153,13 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 		return errors.New("kunci instans belum dimuat")
 	}
 
-	if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'berjalan', started_at = COALESCE(started_at, now()),
-		collector_version = $2, error_code = NULL, error_msg = NULL WHERE id = $1`, r.ID, c.Name()); err != nil {
+	tag, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'berjalan', started_at = COALESCE(started_at, now()),
+		collector_version = $2, error_code = NULL, error_msg = NULL WHERE id = $1 AND status NOT IN ('selesai','gagal')`, r.ID, c.Name())
+	if err != nil {
 		return fmt.Errorf("tandai run berjalan: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return river.JobCancel(fmt.Errorf("run %d sudah ditutup sebelum mulai", r.ID))
 	}
 	_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
 
@@ -185,16 +201,18 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 	)
 	timer := time.NewTimer(batchMaxWait)
 	defer timer.Stop()
-	flush := func() error {
+	// flush meng-ingest batch; batch hanya dikosongkan bila transaksi sukses (gagal → item tetap ada
+	// untuk flush akhir dengan ctx terlepas bila ctx job berakhir di tengah).
+	flush := func(fctx context.Context) error {
 		if len(batch) == 0 {
 			return nil
 		}
-		n, nn, err := d.ingestBatch(ctx, r, scope, terms, batch, rank)
-		rank += len(batch)
-		batch = batch[:0]
+		n, nn, err := d.ingestBatch(fctx, r, scope, terms, batch, rank)
 		if err != nil {
 			return err
 		}
+		rank += len(batch)
+		batch = batch[:0]
 		if found == 0 && n > 0 {
 			firstAt = time.Now()
 		}
@@ -217,28 +235,65 @@ loop:
 			}
 			batch = append(batch, it)
 			if len(batch) >= batchSize {
-				if ingestErr = flush(); ingestErr != nil {
+				if ingestErr = flush(ctx); ingestErr != nil {
 					cancel()
 					break loop
 				}
 			}
 		case <-timer.C:
-			if ingestErr = flush(); ingestErr != nil {
+			if ingestErr = flush(ctx); ingestErr != nil {
 				cancel()
 				break loop
 			}
 			timer.Reset(batchMaxWait)
 		}
 	}
-	if ingestErr == nil {
-		ingestErr = flush()
-	}
-	// kuras sisa agar goroutine collector tidak macet
-	for range out {
+	// kuras sisa agar goroutine collector tidak macet. Bila ctx job sudah berakhir, sisa item (dibatasi)
+	// tetap disimpan untuk flush akhir.
+	for it := range out {
+		if (ingestErr == nil || ctx.Err() != nil) && len(batch) < batchSize*4 {
+			if it.Platform == "" {
+				it.Platform = r.Platform
+			}
+			if it.Collector == "" {
+				it.Collector = c.Name()
+			}
+			batch = append(batch, it)
+		}
 	}
 	res := <-done
+
+	// Bedakan akhir ctx job: timeout job (DeadlineExceeded dari Timeout()) vs shutdown worker (Canceled).
+	jobTimedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	shutdown := ctx.Err() != nil && !jobTimedOut
+	// wctx dipakai untuk semua tulis setelah titik ini: bila ctx job sudah berakhir, pakai ctx terlepas
+	// berbatas waktu agar status run tetap tercatat (tidak menggantung 'berjalan' sampai sweep).
+	wctx := ctx
+	if ctx.Err() != nil {
+		var wcancel context.CancelFunc
+		wctx, wcancel = context.WithTimeout(context.WithoutCancel(ctx), finalWriteWait)
+		defer wcancel()
+		// galat ingest saat ctx job sudah berakhir dianggap akibat ctx (pgx tidak selalu membungkus
+		// context.Canceled/DeadlineExceeded); batch masih utuh → flush ulang di bawah. Galat DB yang nyata
+		// akan muncul lagi dari flush ulang itu.
+		ingestErr = nil
+	}
+	if ingestErr == nil {
+		ingestErr = flush(wctx)
+	}
 	if ingestErr != nil {
-		return fmt.Errorf("ingest run %d: %w", r.ID, ingestErr)
+		if shutdown {
+			return river.JobSnooze(0)
+		}
+		err := fmt.Errorf("ingest run %d: %w", r.ID, ingestErr)
+		if jobTimedOut || job.Attempt >= job.MaxAttempts {
+			// attempt terakhir (atau timeout): tutup run agar sesi bisa mengirim 'done'
+			if ferr := d.failRun(wctx, r, "ingest", err.Error()); ferr != nil {
+				return errors.Join(err, ferr)
+			}
+			return river.JobCancel(err)
+		}
+		return err
 	}
 	if firstAt.IsZero() {
 		d.Log.Info("run selesai tanpa item", "run", r.ID, "collector", r.Collector, "durasi", time.Since(start).Round(time.Millisecond))
@@ -248,11 +303,17 @@ loop:
 
 	if res.err != nil && !(errors.Is(res.err, context.Canceled) && ctx.Err() == nil) {
 		code, kind := errorCode(res.err)
-		if ctx.Err() != nil {
-			// worker dimatikan: coba lagi segera saat start berikutnya
+		if shutdown {
+			// worker dimatikan: coba lagi segera saat start berikutnya (snooze tidak memakai jatah attempt)
 			return river.JobSnooze(0)
 		}
-		if found == 0 {
+		if jobTimedOut {
+			// timeout job: JANGAN snooze (akan berulang tanpa batas). Ada item → selesai sebagian; tidak ada → gagal.
+			code = "timeout"
+			if found == 0 {
+				return d.failRun(wctx, r, code, fmt.Sprintf("collector %s melewati batas waktu job %s: %v", r.Collector, collectTimeout, res.err))
+			}
+		} else if found == 0 {
 			if kind == collect.ErrRateLimit && time.Since(r.CreatedAt) < rateLimitGiveUp {
 				if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'ratelimit', error_code = 'ratelimit',
 					error_msg = $2 WHERE id = $1`, r.ID, truncMsg(res.err.Error(), 500)); err != nil {
@@ -268,17 +329,17 @@ loop:
 		}
 		// sebagian item sudah masuk: anggap selesai sebagian, catat galat
 		d.Log.Warn("collector berhenti dengan galat setelah sebagian item", "run", r.ID, "collector", r.Collector, "err", res.err)
-		if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET error_code = $2, error_msg = $3 WHERE id = $1`,
+		if _, err := d.DB.Exec(wctx, `UPDATE collection_runs SET error_code = $2, error_msg = $3 WHERE id = $1`,
 			r.ID, code, truncMsg(res.err.Error(), 500)); err != nil {
 			return fmt.Errorf("catat galat run: %w", err)
 		}
 	}
-	if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'selesai', finished_at = now(),
+	if _, err := d.DB.Exec(wctx, `UPDATE collection_runs SET status = 'selesai', finished_at = now(),
 		truncated = (items_found >= $2) WHERE id = $1`, r.ID, limit); err != nil {
 		return fmt.Errorf("tandai run selesai: %w", err)
 	}
-	_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
-	_, err = FinishSessionIfDone(ctx, d.DB, r.SID)
+	_ = NotifyType(wctx, d.DB, r.SID, "progress", r.Platform)
+	_, err = FinishSessionIfDone(wctx, d.DB, r.SID)
 	return err
 }
 

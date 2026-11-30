@@ -237,9 +237,12 @@ GROUP BY p.platform, COALESCE(lab.label, '')`, sid)
 		return s, nil
 	}
 
+	// sumber unik: outlet berita, atau author_hash per scope sesi (ADR-001: analisis tidak pernah memakai
+	// author_pk, agar crypto-shredding scope memutus keterkaitan penulis lintas scope).
 	if err := db.QueryRow(ctx, `WITH `+sessionPosts+`
-SELECT count(DISTINCT COALESCE(NULLIF(p.outlet, ''), 'a:' || p.author_pk::text, p.platform || ':' || p.native_id))
-FROM sp JOIN posts p USING (post_pk)`, sid).Scan(&s.UniqueSources); err != nil {
+SELECT count(DISTINCT COALESCE(NULLIF(p.outlet, ''), 'a:' || encode(sa.author_hash, 'hex'), p.platform || ':' || p.native_id))
+FROM sp JOIN posts p USING (post_pk)
+LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`, sid, scopeOf(sid)).Scan(&s.UniqueSources); err != nil {
 		return s, wrap("sumber unik", err)
 	}
 
