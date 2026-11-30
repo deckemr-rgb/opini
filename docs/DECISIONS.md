@@ -31,6 +31,19 @@ HMAC-SHA256(kunci_scope, platform:handle))`; view analisis/coder/ekspor hanya me
 - **Konsekuensi:** `opini doctor` melaporkan versi + path dan hanya memperingatkan (bukan gagal) bila binary di C:;
   cache/model/venv di C: tetap dianggap gagal.
 
+## ADR-006 — Worktree manual untuk Workflow paralel (2026-12-01)
+- **Konteks:** `isolation:'worktree'` menolak berjalan karena sesi VS Code memakai `e:\Superapp\opini` (huruf
+  kecil) sedangkan git melaporkan `E:/Superapp/opini`. Pengguna meminta percepatan.
+- **Keputusan:** orkestrator membuat worktree sendiri `git worktree add -b wt/<agen> E:/opini-wt/<agen> main`
+  dan setiap agen diberi path absolutnya; merge manual satu per satu.
+- **Konsekuensi:** isolasi tetap per folder; agen wajib memakai path absolut. Worktree dihapus setelah merge.
+
+## ADR-007 — Go dipasang dari zip resmi, bukan MSI (2026-12-01)
+- **Konteks:** pengguna meminta percepatan; MSI butuh klik pengguna.
+- **Keputusan:** orkestrator mengunduh `go1.27.4.windows-amd64.zip` dari go.dev (sha256 dari
+  `go.dev/dl/?mode=json` cocok), ekstrak ke `E:\tools\go`, tambah `E:\tools\go\bin` ke PATH user.
+- **Konsekuensi:** pembaruan Go = ganti folder. GOROOT otomatis `E:\tools\go` (diverifikasi `go env`).
+
 ## ADR-005 — GOROOT di `E:\tools\go`, GOPATH `E:\go` (2026-12-01)
 - **Konteks:** MSI Go default ke `C:\Program Files\Go` (melanggar §2.9). GOPATH sudah `E:\go`; GOROOT tidak boleh
   sama dengan GOPATH.

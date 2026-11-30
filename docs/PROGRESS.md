@@ -1,22 +1,24 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**M0a — Lingkungan + scaffold.** Selesai: Langkah 0 (repo, PROMPT.md, CLAUDE.md, commit), ringkasan pemahaman,
-M0a langkah 2 (`deploy/setup-e-drive.ps1` ditulis **dan dijalankan**, env var terverifikasi), M0a langkah 3
-(`docs/SETUP-MANUAL.md`), `docs/reference/CHECKLIST.md` (40 butir).
-**Berhenti (§9.3):** menunggu pengguna menjalankan [MANUAL] (a)–(e) dan membuka ulang VS Code di `E:\Superapp\opini`.
+**M0a — scaffold (gelombang 1 berjalan) + M0b(1) paralel.** Pengguna menyetujui `.wslconfig` dan meminta
+percepatan (presentasi 09.00). Selesai & terverifikasi: `.wslconfig` (backup `.wslconfig.bak-20261201`, `docker info`
+→ 12,5 GB / 8 CPU), Go 1.27.4 di `E:\tools\go` (zip resmi, sha256 cocok), yt-dlp 2026.11.23 di `E:\uv\bin`,
+templ v0.3.1118, staticcheck 2026.2.2, tailwindcss v4.3.5, vendor JS + font (sha256 dicatat), image pgvector:pg17,
+fondasi bersama (skema v1, config, logx, cli, store, testpg, static, kontrak views & collect). Gelombang 1 =
+7 agen di worktree manual `E:\opini-wt\<agen>` (spesifikasi `docs/tasks/*.md`): ui, server, ops, imgproxy, ingest,
+collect, gpu. Worktree otomatis Workflow gagal (huruf drive `e:` vs `E:`) → worktree manual (ADR-006).
 
 ## 2. Langkah berikutnya
-1. Jalankan perintah **Verifikasi** (a)–(e) di `docs/SETUP-MANUAL.md`; tempel hasil di bagian 4. Bila ada path ke C:, berhenti & lapor.
-2. Bila pengguna menulis "setuju .wslconfig": backup + tulis `deploy/wslconfig.example` ke `%USERPROFILE%\.wslconfig`, `wsl --shutdown`, verifikasi `docker info`.
-3. `uv tool install yt-dlp`; lalu scaffold M0a langkah 4 (cek versi resmi → `go.mod`, `tasks.ps1`, `deploy/docker-compose.yml`, migrasi goose v1, auth, kerangka UI) via Workflow.
+1. Merge branch `wt/*` satu per satu ke main, `go build ./... && go vet ./... && go test ./...`, commit.
+2. Gelombang 2 (pencarian live, `docs/tasks/w2-kontrak.md`): jobs River + SSE hub + halaman hasil + E2E.
+3. Verifikasi M0a (doctor, goose up→down→up, login, screenshot) → review adversarial → tag `m0a-done`.
 
 ## 3. Menunggu pengguna
-- [MANUAL] (a) Nyalakan Docker Desktop (disk sudah di E:, ADR-003).
-- [MANUAL] (b) Persetujuan di chat untuk mengubah `.wslconfig` + `wsl --shutdown`.
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok.
-- [MANUAL] (e) Instal Go (MSI → `E:\tools\go\`), Ollama (`/DIR="E:\Ollama"`), lalu tutup & buka ulang VS Code di `E:\Superapp\opini`.
+- [MANUAL] (e) Ollama (`OllamaSetup.exe /DIR="E:\Ollama"`) — belum dibutuhkan untuk M1.
+- [MANUAL] Buat admin pertama: `.\bin\opini.exe user add --username <nama> --role admin` (kata sandi diketik sendiri).
 
 ## 4. Bukti verifikasi terakhir
 ```
