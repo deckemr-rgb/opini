@@ -149,12 +149,12 @@ func ytItems() []collect.RawItem {
 	return out
 }
 
-type env struct {
+type dbEnv struct {
 	pool *pgxpool.Pool
 	url  string
 }
 
-func setupDB(t *testing.T) env {
+func setupDB(t *testing.T) dbEnv {
 	t.Helper()
 	u := testpg.Start(t)
 	ctx := context.Background()
@@ -166,7 +166,7 @@ func setupDB(t *testing.T) env {
 	if err := jobs.MigrateRiver(ctx, pool, nil); err != nil {
 		t.Fatal(err)
 	}
-	return env{pool: pool, url: u}
+	return dbEnv{pool: pool, url: u}
 }
 
 func testKeys(t *testing.T) *pseudo.Keys {
@@ -177,7 +177,7 @@ func testKeys(t *testing.T) *pseudo.Keys {
 	return k
 }
 
-func waitFor(t *testing.T, d time.Duration, what string, f func() bool) {
+func waitForDB(t *testing.T, d time.Duration, what string, f func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(d)
 	for !f() {
@@ -208,7 +208,13 @@ func TestSessionEndToEnd(t *testing.T) {
 	collect.Override("gdelt", gd)
 	collect.Override("gnews", gn)
 	collect.Override("ytdlp", yt)
-	t.Cleanup(func() { collect.Override("gdelt", nil); collect.Override("gnews", nil); collect.Override("ytdlp", nil) })
+	collect.Override("portal", &fakeCollector{name: "portal", platform: collect.News})
+	t.Cleanup(func() {
+		collect.Override("gdelt", nil)
+		collect.Override("gnews", nil)
+		collect.Override("ytdlp", nil)
+		collect.Override("portal", nil)
+	})
 
 	// LISTEN search_events + post_updates
 	lc, err := pgx.Connect(ctx, e.url)
@@ -256,12 +262,12 @@ func TestSessionEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// portal tidak terdaftar → dilewati: gdelt+gnews (news), ytdlp, telegram (gagal langsung)
-	if n := count(t, e.pool, `SELECT count(*) FROM collection_runs WHERE search_session_id = $1::uuid`, sid); n != 4 {
-		t.Fatalf("run = %d, mau 4", n)
+	// portal (palsu, kosong) + gdelt + gnews (news), ytdlp, telegram (gagal langsung)
+	if n := count(t, e.pool, `SELECT count(*) FROM collection_runs WHERE search_session_id = $1::uuid`, sid); n != 5 {
+		t.Fatalf("run = %d, mau 5", n)
 	}
-	if n := count(t, e.pool, `SELECT count(*) FROM river_job WHERE kind = 'collect' AND priority = 1`); n != 3 {
-		t.Fatalf("job collect = %d, mau 3", n)
+	if n := count(t, e.pool, `SELECT count(*) FROM river_job WHERE kind = 'collect' AND priority = 1`); n != 4 {
+		t.Fatalf("job collect = %d, mau 4", n)
 	}
 	if n := count(t, e.pool, `SELECT count(*) FROM collection_runs WHERE search_session_id = $1::uuid AND platform='telegram'
 		AND status='gagal' AND error_code='belum_tersedia'`, sid); n != 1 {
@@ -276,7 +282,7 @@ func TestSessionEndToEnd(t *testing.T) {
 		defer c()
 		_ = rc.Stop(sctx)
 	}()
-	waitFor(t, 60*time.Second, "sesi selesai", func() bool {
+	waitForDB(t, 60*time.Second, "sesi selesai", func() bool {
 		return count(t, e.pool, `SELECT count(*) FROM search_sessions WHERE id = $1::uuid AND status = 'selesai'`, sid) == 1
 	})
 	if n := count(t, e.pool, `SELECT count(*) FROM posts`); n != 33 {
@@ -298,7 +304,7 @@ func TestSessionEndToEnd(t *testing.T) {
 	}
 
 	// NOTIFY: item per kanal (pk), progress, done
-	waitFor(t, 10*time.Second, "notify done", func() bool {
+	waitForDB(t, 10*time.Second, "notify done", func() bool {
 		evMu.Lock()
 		defer evMu.Unlock()
 		for _, ev := range events {
@@ -356,7 +362,7 @@ func TestSessionEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, 30*time.Second, "job ulang selesai", func() bool {
+	waitForDB(t, 30*time.Second, "job ulang selesai", func() bool {
 		return count(t, e.pool, `SELECT count(*) FROM river_job WHERE id = $1 AND state = 'completed'`, res.Job.ID) == 1
 	})
 	if gd.calls != 2 {

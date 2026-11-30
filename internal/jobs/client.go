@@ -36,7 +36,7 @@ func init() {
 var defaultsOnce sync.Once
 
 // registerDefaults mendaftarkan collector bawaan (gdelt, gnews, ytdlp) dengan klien netsafe.
-// Collector `portal` didaftarkan paketnya sendiri (agen PORTAL) — tidak diimpor di sini.
+// Collector `portal` (portal.Multi: detik, kompas, antara, republika, sindonews) dibungkus newPortal.
 func registerDefaults() {
 	defaultsOnce.Do(func() {
 		hc := netsafe.NewClient(netsafe.Options{})
@@ -46,6 +46,7 @@ func registerDefaults() {
 		collect.Register(news.NewGDELT(&slow))
 		collect.Register(news.NewGNews(hc))
 		collect.Register(youtube.New())
+		collect.Register(newPortal(hc))
 	})
 }
 
