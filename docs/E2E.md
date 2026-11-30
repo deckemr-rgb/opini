@@ -24,48 +24,48 @@ Kode keluar 1 bila ada pemeriksaan gagal.
 2. Konfigurasi terisolasi di `E:\opini-data\tmp\e2e-*` (kunci instans acak, bukan secrets produksi); pengguna
    `e2e-admin` (admin) & `e2e-coder` (coder) dengan kata sandi acak di memori.
 3. `collect.Override` untuk `gdelt`, `gnews`, `ytdlp` (fixture dari `testdata/`, tanggal digeser ke "sekarang",
-   jeda antar-item agar live) dan `portal` (kosong). Satu post berjudul `<img src=x onerror=alert(1)>` disisipkan di aliran gdelt.
+   jeda antar-item agar live) dan `portal` (hanya post berjudul `<img src=x onerror=alert(1)>`: prioritas portal + tanggal terbaru → pasti dirender).
 4. Server (`server.New` + `server.Extras`) dan worker River (`server.WorkerStarter`) in-process di 127.0.0.1:port-acak.
 5. Satu proses Chrome (`UserDataDir` `E:\opini-data\tmp\chrome-e2e`), viewport 1536×730:
    login → `/pencarian` → "banjir Jakarta" mode Cepat → submit → time-to-first-card → scroll 10 s (p95 frame, long task)
    → chart ≥1 seri → streaming 60 s (CLS, node DOM, heap) → semua ChartCard aktif ≥1 seri → sesi selesai (DB)
    → tautan "Buka Sumber"/"Tonton" = `posts.source_url` → XSS → axe light/dark + screenshot (1536×730, 1280×600, 1920×960)
-   → semua halaman menu → tab coder (BrowserContext terpisah): kartu tanpa `source_url` (bila ≠ `url_public`) & nama asli.
+   → semua halaman menu → tab coder (BrowserContext terpisah): kartu tanpa `source_url` (bila ≠ `url_public`) & nama asli (hanya di `.author-name` kartu non-berita; outlet berita = lembaga publik).
 6. Sepanjang jalan: error konsol (`Runtime.exceptionThrown`, `Log.entryAdded` level error), pelanggaran CSP
    (listener `securitypolicyviolation` dipasang lewat `Page.addScriptToEvaluateOnNewDocument`), dialog JS
    (`Page.javascriptDialogOpening` → gagal). axe-core disuntik lewat `Runtime.evaluate` (tidak terkena CSP).
 
 ## Hasil terakhir
 
-Dijalankan 2026-12-01 02:28 +07, mode **fixture**, durasi 56s, kueri "banjir Jakarta", stream 30s, scroll 10s.
+Dijalankan 2026-12-01 02:58 +07, mode **fixture**, durasi 1m31s, kueri "banjir Jakarta", stream 1m0s, scroll 10s.
 
 | # | Pemeriksaan | Hasil | Nilai | Batas | Catatan |
 |---|---|---|---|---|---|
 | 1 | worker River in-process | LULUS | aktif |  | server.WorkerStarter dari paket jobs |
 | 2 | login admin | LULUS | ok |  |  |
 | 3 | axe /pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
-| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/1f412b63-d22c-4588-a5d7-a9faa86c7b6f |  | 0.1 s setelah submit |
-| 5 | time-to-first-card | LULUS | 1580 ms | ≤ 10s | submit → elemen [id^=card-] pertama di DOM |
-| 6 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1276 frame dalam 10s |
-| 7 | total long task (scroll+streaming) | LULUS | 156.0 ms | < 500 ms |  |
+| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/ba1076b5-d59c-4211-bf38-36ecefd627f7 |  | 0.3 s setelah submit |
+| 5 | time-to-first-card | LULUS | 561 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (fixture) |
+| 6 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1307 frame dalam 10s |
+| 7 | total long task (scroll+streaming) | LULUS | 83.0 ms | < 500 ms |  |
 | 8 | chart live punya ≥1 seri | LULUS | 0.0 s setelah scroll |  |  |
-| 9 | CLS (streaming) | **GAGAL** | 0.3022 | < 0,05 | jendela 30s; total semua shift 0.3036 (7 entri) |
-| 10 | node DOM | LULUS | 2425 | < 4000 | halaman hasil setelah streaming |
-| 11 | heap JS | LULUS | 15.3 MB | < 150 MB | Runtime.getHeapUsage |
+| 9 | CLS (streaming) | LULUS | 0.0001 | < 0,05 | jendela 1m0s; total semua shift 0.0003 (5 entri) |
+| 10 | node DOM | LULUS | 2429 | < 4000 | halaman hasil setelah streaming |
+| 11 | heap JS | LULUS | 13.6 MB | < 150 MB | Runtime.getHeapUsage |
 | 12 | ChartCard aktif ≥1 seri | LULUS | 7/7 | semua |  |
-| 13 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:selesai(13) gnews:selesai(30) portal:selesai(0) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(20) |
+| 13 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:selesai(12) gnews:selesai(30) portal:selesai(1) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(20) |
 | 14 | tautan Buka Sumber/Tonton = URL asli DB | LULUS | 44/44 cocok | semua |  |
-| 15 | XSS judul <img onerror> ter-escape | LULUS | terlihat | tanpa img[src=x] | kartu tampil; judul ter-escape |
+| 15 | XSS judul <img onerror> ter-escape | LULUS | dirender, img[src=x]=false, dialog=0 | dirender, tanpa img[src=x] & dialog | kartu tampil; judul literal sebagai teks; rail Baru masuk tidak memuat judul |
 | 16 | axe hasil pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
 | 17 | axe hasil pencarian (dark) | LULUS | 0 | 0 serius/kritis |  |
 | 18 | halaman menu terbuka (200) | LULUS | 12/12 | semua |  |
 | 19 | axe /pencarian (dark) | LULUS | 0 | 0 serius/kritis |  |
 | 20 | screenshot ditulis | LULUS | 6 |  | m1-hasil-1536-light.png, m1-hasil-1280-light.png, m1-hasil-1920-light.png, m1-hasil-1536-dark.png, m1-pencarian-1536-dark.png, m1-pencarian-1536-light.png |
-| 21 | coder: kartu tanpa source_url/nama asli | **GAGAL** | 44 kartu, 12 dgn source_url≠url_public, 24 nama dicek | 0 bocor | card-30 memuat nama asli "Liputan6" |
+| 21 | coder: kartu tanpa source_url/nama asli | LULUS | 44 kartu (20 non-berita dicek nama sumbernya), 12 dgn source_url≠url_public, 24 nama asli dicari | 0 bocor |  |
 | 22 | error konsol | LULUS | 0 | 0 |  |
 | 23 | pelanggaran CSP | LULUS | 0 | 0 |  |
 | 24 | dialog JavaScript | LULUS | 0 | 0 |  |
 
-Ringkasan: 22 lulus, 2 gagal (mode fixture, 56s).
+Ringkasan: 24 lulus, 0 gagal (mode fixture, 1m31s).
 
 Screenshot: `docs/screenshots/m1-*.png`.

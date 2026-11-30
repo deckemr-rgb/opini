@@ -735,7 +735,13 @@ func (e *env) checkCoder(ctx context.Context, t *tab, resultsURL string) {
 		if u[0] != "" && u[0] != u[1] {
 			differ++
 			if strings.Contains(c.HTML, u[0]) || strings.Contains(c.HTML, htmlEsc(u[0])) {
-				bad = append(bad, c.ID+" memuat source_url")
+				ctxHTML := c.HTML
+				if i := strings.Index(c.HTML, htmlEsc(u[0])); i >= 0 {
+					ctxHTML = c.HTML[max(0, i-60):min(len(c.HTML), i+len(htmlEsc(u[0]))+20)]
+				} else if i := strings.Index(c.HTML, u[0]); i >= 0 {
+					ctxHTML = c.HTML[max(0, i-60):min(len(c.HTML), i+len(u[0])+20)]
+				}
+				bad = append(bad, fmt.Sprintf("%s memuat source_url %q (url_public %q) di: %q", c.ID, u[0], u[1], ctxHTML))
 			}
 		}
 		// Nama asli hanya dicek pada elemen nama sumber (.author-name): judul/teks konten publik boleh

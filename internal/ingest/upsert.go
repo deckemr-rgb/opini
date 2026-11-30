@@ -77,7 +77,8 @@ func FollowersBucket(n int64) string {
 // queryAllow parameter query yang boleh dipertahankan per platform sosial (allowlist). Parameter lain
 // dibuang semua: share-param TikTok/IG dan profile.php?id= Facebook bisa memuat id pengguna.
 var queryAllow = map[string]map[string]bool{
-	collect.PlayStore: {"id": true}, // play.google.com/store/apps/details?id=<paket aplikasi>
+	collect.PlayStore: {"id": true},           // play.google.com/store/apps/details?id=<paket aplikasi>
+	collect.YouTube:   {"v": true, "t": true}, // youtube.com/watch?v=<id video> (tanpa ini tautan video rusak)
 }
 
 // profilePaths segmen pertama path yang menandakan URL profil/akun (bukan URL konten).
@@ -381,7 +382,8 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	canonical := Canonicalize(it.URL)
 	if it.Platform != collect.News {
 		// URL sumber sosial sering memuat handle; simpan versi tanpa handle (identitas asli hanya terenkripsi).
-		if it.Platform == collect.X {
+		// X & YouTube: URL kanonik dari ID konten (watch?v=<id>) — tanpa handle, dan tetap bisa dibuka.
+		if (it.Platform == collect.X || it.Platform == collect.YouTube) && publicURL != "" {
 			sourceURL, canonical = publicURL, publicURL
 		} else {
 			// gagal-tertutup: URL tak aman → pakai URL publik (bisa kosong)
