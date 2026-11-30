@@ -44,26 +44,26 @@ semua post bertekst berlabel di DB (latensi & distribusi dicatat). Container uji
 
 ## Hasil terakhir
 
-Dijalankan 2026-12-01 03:20 +07, mode **live+gpu**, durasi 1m18s, kueri "banjir Jakarta", stream 45s, scroll 10s.
+Dijalankan 2026-12-01 03:24 +07, mode **live+gpu**, durasi 1m19s, kueri "banjir Jakarta", stream 45s, scroll 10s.
 
 | # | Pemeriksaan | Hasil | Nilai | Batas | Catatan |
 |---|---|---|---|---|---|
-| 1 | worker gpu uji siap | LULUS | 5.8 s |  | opini-test-gpu-8e869854 (sesi ORT CUDA, DB uji sama) |
+| 1 | worker gpu uji siap | LULUS | 6.5 s |  | opini-test-gpu-88dc424a (sesi ORT CUDA, DB uji sama) |
 | 2 | worker River in-process | LULUS | aktif |  | server.WorkerStarter dari paket jobs |
 | 3 | login admin | LULUS | ok |  |  |
 | 4 | axe /pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
-| 5 | redirect ke /pencarian/{id} | LULUS | /pencarian/cf5c851f-5544-44a4-8c41-fa20d786cfae |  | 0.1 s setelah submit |
-| 6 | time-to-first-card | LULUS | 569 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (collector nyata) |
-| 7 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1330 frame dalam 10s |
+| 5 | redirect ke /pencarian/{id} | LULUS | /pencarian/c77a09b3-820a-429c-8248-a14ac5d954bc |  | 0.1 s setelah submit |
+| 6 | time-to-first-card | LULUS | 568 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (collector nyata) |
+| 7 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1328 frame dalam 10s |
 | 8 | total long task (scroll+streaming) | LULUS | 0.0 ms | < 500 ms |  |
 | 9 | chart live punya ≥1 seri | LULUS | 0.0 s setelah scroll |  |  |
-| 10 | sentimen live ≤ 15 s (chip ≥80%, KPI, chart) | LULUS | 2.7 s | ≤ 15 s | setelah kartu pertama: chip ≥80% 0.5 s (24/24 kartu), KPI 1.9 s ("-3"), chart 2.7 s; kini 48/48 kartu berchip |
-| 11 | CLS (streaming) | LULUS | 0.0127 | < 0,05 | jendela 45s; total semua shift 0.0160 (10 entri) |
-| 12 | node DOM | LULUS | 2443 | < 4000 | halaman hasil setelah streaming |
-| 13 | heap JS | LULUS | 13.9 MB | < 150 MB | Runtime.getHeapUsage |
+| 10 | sentimen live ≤ 15 s (chip ≥80%, KPI, chart) | LULUS | 1.9 s | ≤ 15 s | setelah kartu pertama: chip ≥80% 1.1 s (24/24 kartu), KPI 1.9 s ("-1"), chart 1.9 s; kini 48/48 kartu berchip |
+| 11 | CLS (streaming) | LULUS | 0.0061 | < 0,05 | jendela 45s; total semua shift 0.0064 (4 entri) |
+| 12 | node DOM | LULUS | 2440 | < 4000 | halaman hasil setelah streaming |
+| 13 | heap JS | LULUS | 13.8 MB | < 150 MB | Runtime.getHeapUsage |
 | 14 | ChartCard aktif ≥1 seri | LULUS | 7/7 | semua |  |
 | 15 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:gagal(0)[galat] gnews:selesai(45) portal:selesai(115) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(50) |
-| 16 | sentimen: post berlabel (DB) | LULUS | 210/210 | semua | latensi post→label p50 0.32 s, p95 0.43 s, max 0.43 s; distribusi pos 11 · neu 182 · neg 17 |
+| 16 | sentimen: post berlabel (DB) | LULUS | 210/210 | semua | latensi post→label p50 0.47 s, p95 1.21 s, max 1.21 s; distribusi pos 12 · neu 183 · neg 15 |
 | 17 | tautan Buka Sumber/Tonton = URL asli DB | LULUS | 48/48 cocok | semua |  |
 | 18 | XSS judul <img onerror> ter-escape | LULUS | tidak dirender, img[src=x]=false, dialog=0 | dirender, tanpa img[src=x] & dialog | mode --live: post XSS tidak disuntikkan |
 | 19 | axe hasil pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
@@ -76,6 +76,6 @@ Dijalankan 2026-12-01 03:20 +07, mode **live+gpu**, durasi 1m18s, kueri "banjir 
 | 26 | pelanggaran CSP | LULUS | 0 | 0 |  |
 | 27 | dialog JavaScript | LULUS | 0 | 0 |  |
 
-Ringkasan: 27 lulus, 0 gagal (mode live+gpu, 1m18s).
+Ringkasan: 27 lulus, 0 gagal (mode live+gpu, 1m19s).
 
 Screenshot: `docs/screenshots/live/m1-*.png`.

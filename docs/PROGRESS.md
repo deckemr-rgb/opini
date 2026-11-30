@@ -1,15 +1,16 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**M0a SELESAI (tag `m0a-done`). M0b(1) LULUS. M1 sebagian besar selesai** (berita via portal/GDELT/GNews + YouTube,
-pencarian live SSE, galeri bergambar, chart live, Tautan & Media, Daftar padat, Timeline, Explorer dasar, proksi gambar
-anti-SSRF, ingest+pseudonimisasi, E2E). Belum: Telegram (ADR-009), bukti Mode Riset ≥1.000 item tanpa duplikat,
-sentimen GPU live (agen gpu-sentimen sedang berjalan di `E:opini-wtgpusent`). M1 belum di-tag.
+**M0a SELESAI (tag `m0a-done`). M0b(1) LULUS. M1 sebagian besar selesai + sentimen GPU live (bagian M3) sudah jalan.**
+Berita (portal/GDELT/GNews) + YouTube, pencarian live SSE, galeri bergambar, chart live, sentimen live via opini-gpu
+(antrean `gpu`), status header DB/GPU/WORKER via detak (`worker_heartbeat`, migrasi 00003), Tautan & Media, Daftar
+padat, Timeline, Explorer dasar, proksi gambar anti-SSRF, ingest+pseudonimisasi, E2E fixture/live/live+gpu.
+Belum: Telegram (ADR-009), bukti Mode Riset ≥1.000 item tanpa duplikat, review r2 → M1 belum di-tag.
 
 ## 2. Langkah berikutnya
-1. Merge branch `fix/gpu` (sentimen live opini-gpu) bila lulus verifikasi; jalankan `opini e2e --live` ulang.
-2. Bukti Mode Riset 7 hari ≥1.000 item tanpa duplikat (query SQL `SELECT count(*), count(DISTINCT (platform,native_id))`).
-3. Telegram: `opini account add --platform telegram` (OTP oleh pengguna) + collector gotd; lalu review r2 → tag `m1-done`.
+1. Bukti Mode Riset 7 hari ≥1.000 item tanpa duplikat (perluas halaman portal di mode riset; GDELT sedang timeout).
+2. Telegram: `opini account add --platform telegram` (OTP oleh pengguna) + collector gotd.
+3. Review adversarial r2 atas perubahan sejak `m0a-done` → perbaikan → tag `m1-done`; lalu M2.
 
 ## 3. Menunggu pengguna
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
@@ -19,6 +20,14 @@ sentimen GPU live (agen gpu-sentimen sedang berjalan di `E:opini-wtgpusent`). M1
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+2026-12-01 ~03.27 WIB — E2E final live + GPU (internet nyata, "banjir Jakarta"):
+```
+> binopini.exe e2e --live --gpu --stream 45s   -> 27 lulus, 0 gagal (mode live+gpu, 1m19s)
+  time-to-first-card 568 ms | sentimen live 1,9 s (chip >=80% 1,1 s, KPI 1,9 s, chart 1,9 s; 48/48 kartu berchip)
+  DB: 210/210 berlabel; post->label p50 0,47 s, p95 1,21 s; pos 12 · neu 183 · neg 15 | CLS 0,0061
+  sesi: portal 115, gnews 45, ytdlp 50, gdelt galat (timeout), telegram belum_tersedia | header DB/GPU/WORKER hijau
+> opini migrate up (DB utama) -> versi skema 3 ; tasks.ps1 gpu-up -> opini-gpu image a675fcd51fb7, "worker gpu berjalan", detak gpu 0,5 s
+```
 2026-12-01 ~03.10 WIB, setelah perbaikan review r1 + fix regresi YouTube:
 ```
 > go build ./... ; go vet ./... ; staticcheck ./...   -> BUILD_OK VET_OK SC_OK
@@ -42,6 +51,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.
 - 2026-12-01 03.10 — M0a selesai (tag m0a-done): gelombang 1 (7 agen) + gelombang 2 (4 agen) + review adversarial 3 lensa (29 temuan) + 1 putaran perbaikan (4 agen) + fix regresi YouTube.
 - 2026-12-01 02.00 — M0b(1) LULUS: encoder ONNX di GPU 43× CPU.
 - 2026-12-01 — Langkah 0 (commit `16060b0`). M0a langkah 2–3 + CHECKLIST.
