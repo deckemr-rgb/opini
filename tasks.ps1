@@ -1,0 +1,250 @@
+# tasks.ps1 - task runner Opini (Windows PowerShell 5.1, ASCII-only).
+# Pemakaian: .\tasks.ps1 <perintah>   (lihat .\tasks.ps1 help)
+# Aturan: tidak ada operasi destruktif volume Docker di skrip ini (lihat CLAUDE.md butir 8).
+param([Parameter(Position=0)][string]$Task='help')
+
+$ErrorActionPreference = 'Stop'
+$Root = $PSScriptRoot
+Set-Location $Root
+
+$TailwindVersion = 'v4.3.5'
+$TailwindUrl = 'https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-windows-x64.exe'
+$TailwindSha256 = '2803583268c53f4713e89943e211081fddb186c0a4a7d07b5c342c6ae853ec95'
+$TemplVersion = 'v0.3.1118'
+$StaticcheckVersion = '2026.2.2'
+$Compose = Join-Path $Root 'deploy\docker-compose.yml'
+$BinDir = Join-Path $Root 'bin'
+$Tailwind = Join-Path $BinDir 'tailwindcss.exe'
+$OpiniExe = Join-Path $BinDir 'opini.exe'
+
+function Get-UserEnv([string]$Name, [string]$Default) {
+    $v = [Environment]::GetEnvironmentVariable($Name, 'Process')
+    if ([string]::IsNullOrEmpty($v)) { $v = [Environment]::GetEnvironmentVariable($Name, 'User') }
+    if ([string]::IsNullOrEmpty($v)) { $v = $Default }
+    return $v
+}
+
+# Env proses: semua cache/tool di E: (ADR-002). Tidak pernah menyentuh env user permanen.
+function Set-OpiniEnv {
+    $env:GOPATH = Get-UserEnv 'GOPATH' 'E:\go'
+    $env:GOMODCACHE = Get-UserEnv 'GOMODCACHE' 'E:\go\pkg\mod'
+    $env:GOCACHE = Get-UserEnv 'GOCACHE' 'E:\go\cache'
+    $env:GOTMPDIR = Get-UserEnv 'GOTMPDIR' 'E:\go\tmp'
+    $env:OPINI_DATA = Get-UserEnv 'OPINI_DATA' 'E:\opini-data'
+    $env:CGO_ENABLED = '0'
+    $prefix = 'E:\tools\go\bin;E:\go\bin;E:\uv\bin;' + $BinDir + ';'
+    if (-not $env:PATH.StartsWith($prefix)) { $env:PATH = $prefix + $env:PATH }
+    foreach ($d in @($env:GOCACHE, $env:GOTMPDIR, (Join-Path $env:OPINI_DATA 'logs'), (Join-Path $env:OPINI_DATA 'tmp'))) {
+        if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force $d | Out-Null }
+    }
+}
+
+function Invoke-Native([string]$Exe, [string[]]$ArgList) {
+    & $Exe @ArgList
+    if ($LASTEXITCODE -ne 0) { throw ("gagal: " + $Exe + " " + ($ArgList -join ' ') + " (exit " + $LASTEXITCODE + ")") }
+}
+
+function Test-Cmd([string]$Name) {
+    return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
+}
+
+function Get-FileSha256([string]$Path) {
+    return (Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant()
+}
+
+function New-RandomAlnum([int]$Length) {
+    $chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    $sb = New-Object System.Text.StringBuilder
+    $buf = New-Object byte[] 1
+    while ($sb.Length -lt $Length) {
+        $rng.GetBytes($buf)
+        # rejection sampling: 248 = 62*4, hindari bias modulo
+        if ($buf[0] -lt 248) { [void]$sb.Append($chars[$buf[0] % 62]) }
+    }
+    $rng.Dispose()
+    return $sb.ToString()
+}
+
+function New-RandomBase64([int]$Bytes) {
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    $buf = New-Object byte[] $Bytes
+    $rng.GetBytes($buf)
+    $rng.Dispose()
+    return [Convert]::ToBase64String($buf)
+}
+
+# Tulis file rahasia: buat kosong -> kunci ACL (user+SYSTEM+Administrators) -> isi. Nilai tidak dicetak.
+function Write-SecretFile([string]$Path, [string]$Content) {
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Path, '', $utf8)
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $Path /inheritance:r /grant:r ('*' + $sid + ':(F)') '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls gagal untuk $Path" }
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8)
+}
+
+function Task-Setup {
+    Write-Host '== setup =='
+    if (-not (Test-Cmd 'go')) { throw 'go tidak ditemukan. Pasang Go ke E:\tools\go (lihat docs/SETUP-MANUAL.md).' }
+    Write-Host ('[OK] ' + (& go version))
+    if (-not (Test-Path (Join-Path $env:GOPATH 'bin\templ.exe'))) {
+        Write-Host "memasang templ $TemplVersion ..."
+        Invoke-Native 'go' @('install', "github.com/a-h/templ/cmd/templ@$TemplVersion")
+    }
+    Write-Host ('[OK] templ ' + (& templ version))
+    if (-not (Test-Path (Join-Path $env:GOPATH 'bin\staticcheck.exe'))) {
+        Write-Host "memasang staticcheck $StaticcheckVersion ..."
+        Invoke-Native 'go' @('install', "honnef.co/go/tools/cmd/staticcheck@$StaticcheckVersion")
+    }
+    Write-Host ('[OK] staticcheck ' + (& staticcheck -version))
+
+    if (-not (Test-Path $BinDir)) { New-Item -ItemType Directory -Force $BinDir | Out-Null }
+    if (-not (Test-Path $Tailwind)) {
+        Write-Host "mengunduh tailwindcss $TailwindVersion ..."
+        $tmp = $Tailwind + '.download'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -Uri $TailwindUrl -OutFile $tmp
+        $ProgressPreference = $old
+        $got = Get-FileSha256 $tmp
+        if ($got -ne $TailwindSha256) {
+            Remove-Item -Force $tmp
+            throw "sha256 tailwindcss tidak cocok: dapat $got"
+        }
+        Move-Item -Force $tmp $Tailwind
+    } else {
+        $got = Get-FileSha256 $Tailwind
+        if ($got -ne $TailwindSha256) { throw "sha256 bin\tailwindcss.exe tidak cocok ($got). Hapus file lalu ulangi setup." }
+    }
+    Write-Host "[OK] tailwindcss $TailwindVersion (sha256 cocok)"
+
+    $sec = Join-Path $env:OPINI_DATA 'secrets'
+    if (-not (Test-Path $sec)) { New-Item -ItemType Directory -Force $sec | Out-Null }
+    $pgEnv = Join-Path $sec 'postgres.env'
+    $opEnv = Join-Path $sec 'opini.env'
+    $pw = $null
+    if (-not (Test-Path $pgEnv)) {
+        if (Test-Path $opEnv) {
+            # pakai sandi yang sudah ada agar keduanya konsisten
+            foreach ($l in Get-Content $opEnv) { if ($l -match '^\s*POSTGRES_PASSWORD\s*=\s*(.+)$') { $pw = $Matches[1].Trim() } }
+        }
+        if (-not $pw) { $pw = New-RandomAlnum 32 }
+        Write-SecretFile $pgEnv ("POSTGRES_USER=opini`nPOSTGRES_DB=opini`nPOSTGRES_PASSWORD=" + $pw + "`n")
+        Write-Host "[OK] dibuat $pgEnv (nilai tidak ditampilkan)"
+    } else {
+        Write-Host "[OK] $pgEnv sudah ada (tidak diubah)"
+    }
+    if (-not (Test-Path $opEnv)) {
+        if (-not $pw) {
+            foreach ($l in Get-Content $pgEnv) { if ($l -match '^\s*POSTGRES_PASSWORD\s*=\s*(.+)$') { $pw = $Matches[1].Trim() } }
+        }
+        if (-not $pw) { throw "POSTGRES_PASSWORD tidak terbaca dari $pgEnv" }
+        $key = New-RandomBase64 32
+        Write-SecretFile $opEnv ("POSTGRES_PASSWORD=" + $pw + "`nOPINI_INSTANCE_KEY=" + $key + "`n")
+        Write-Host "[OK] dibuat $opEnv (nilai tidak ditampilkan)"
+    } else {
+        Write-Host "[OK] $opEnv sudah ada (tidak diubah)"
+    }
+    $pw = $null
+    Write-Host 'setup selesai.'
+}
+
+function Task-Gen {
+    Invoke-Native 'templ' @('generate')
+    if (-not (Test-Path $Tailwind)) { throw 'bin\tailwindcss.exe belum ada: jalankan .\tasks.ps1 setup' }
+    Invoke-Native $Tailwind @('-i', 'web/styles/app.css', '-o', 'web/static/css/app.css', '--minify')
+}
+
+function Get-GitVersion {
+    $v = & git describe --tags --always --dirty 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $v) { $v = 'dev' }
+    return ($v | Out-String).Trim()
+}
+
+function Task-Build {
+    Task-Gen
+    $ver = Get-GitVersion
+    $env:CGO_ENABLED = '0'
+    Invoke-Native 'go' @('build', '-ldflags', ('-X github.com/opini-riset/opini/internal/config.Version=' + $ver), '-o', $OpiniExe, './cmd/opini')
+    Write-Host "[OK] $OpiniExe ($ver)"
+}
+
+function Wait-PostgresHealthy([int]$TimeoutSec) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        $s = & docker inspect -f '{{.State.Health.Status}}' opini-postgres 2>$null
+        if ($s -eq 'healthy') { Write-Host '[OK] opini-postgres healthy'; return }
+        Start-Sleep -Seconds 2
+    }
+    throw "opini-postgres belum healthy setelah $TimeoutSec s (cek: docker logs opini-postgres)"
+}
+
+function Task-Up {
+    Invoke-Native 'docker' @('compose', '-f', $Compose, '--profile', 'core', 'up', '-d', 'postgres')
+    Wait-PostgresHealthy 60
+    Task-Build
+    & $OpiniExe migrate up
+    if ($LASTEXITCODE -ne 0) { throw 'migrate up gagal' }
+    & $OpiniExe serve --with-worker
+}
+
+function Task-Dev {
+    $logs = Join-Path $env:OPINI_DATA 'logs'
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $procs = @()
+    try {
+        $procs += Start-Process -FilePath 'templ' -ArgumentList @('generate', '--watch') -NoNewWindow -PassThru `
+            -RedirectStandardOutput (Join-Path $logs "dev-templ-$stamp.log") -RedirectStandardError (Join-Path $logs "dev-templ-$stamp.err.log")
+        if (Test-Path $Tailwind) {
+            $procs += Start-Process -FilePath $Tailwind -ArgumentList @('-i', 'web/styles/app.css', '-o', 'web/static/css/app.css', '--watch') -NoNewWindow -PassThru `
+                -RedirectStandardOutput (Join-Path $logs "dev-tailwind-$stamp.log") -RedirectStandardError (Join-Path $logs "dev-tailwind-$stamp.err.log")
+        } else {
+            Write-Host '[!] bin\tailwindcss.exe belum ada: CSS tidak di-watch (jalankan .\tasks.ps1 setup)'
+        }
+        Write-Host "log watcher: $logs\dev-*-$stamp.log  (Ctrl+C untuk berhenti)"
+        $env:OPINI_DEV = '1'
+        & go run ./cmd/opini serve --with-worker --dev
+    } finally {
+        foreach ($p in $procs) {
+            if ($p -and -not $p.HasExited) {
+                & taskkill /PID $p.Id /T /F 2>$null | Out-Null
+            }
+        }
+        Write-Host 'dev dihentikan.'
+    }
+}
+
+function Task-Help {
+    Write-Host @'
+Opini tasks.ps1 - perintah:
+  setup    cek go/templ/staticcheck, unduh tailwindcss (verifikasi sha256), buat rahasia bila belum ada
+  gen      templ generate + tailwind (minify)
+  build    gen lalu go build -> bin\opini.exe (versi dari git describe)
+  up       nyalakan postgres (profil core), tunggu healthy, build, migrate up, serve --with-worker
+  dev      templ --watch + tailwind --watch + go run serve --dev (log di E:\opini-data\logs\dev-*.log)
+  test     go test ./...
+  lint     go vet ./... + staticcheck ./...
+  e2e      bin\opini.exe e2e
+  doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
+  help     tampilkan bantuan ini
+'@
+}
+
+Set-OpiniEnv
+switch ($Task.ToLowerInvariant()) {
+    'setup'  { Task-Setup }
+    'gen'    { Task-Gen }
+    'build'  { Task-Build }
+    'up'     { Task-Up }
+    'dev'    { Task-Dev }
+    'test'   { Invoke-Native 'go' @('test', './...') }
+    'lint'   { Invoke-Native 'go' @('vet', './...'); Invoke-Native 'staticcheck' @('./...') }
+    'e2e'    { if (-not (Test-Path $OpiniExe)) { Task-Build }; Invoke-Native $OpiniExe @('e2e') }
+    'doctor' {
+        if (Test-Path $OpiniExe) { & $OpiniExe doctor } else { & go run ./cmd/opini doctor }
+        exit $LASTEXITCODE
+    }
+    'help'   { Task-Help }
+    default  { Task-Help; Write-Host "perintah tidak dikenal: $Task"; exit 2 }
+}
