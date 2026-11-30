@@ -1,0 +1,250 @@
+# Kamus saran varian kata kunci pencarian isu kebijakan Indonesia. Disusun sendiri oleh tim Opini.
+# Format: kunci<TAB>varian<TAB>jenis. jenis = sinonim | slang | hashtag. Kunci huruf kecil, dicocokkan per kata utuh.
+# sinonim/slang: kunci di kueri diganti varian ("kenaikan ppn" → "kenaikan pajak pertambahan nilai").
+# hashtag: varian disarankan apa adanya. Baris diawali # (tanpa TAB) diabaikan.
+ppn	pajak pertambahan nilai	sinonim
+pajak pertambahan nilai	ppn	sinonim
+ppn	#tolakppn12persen	hashtag
+ppn	#ppn12persen	hashtag
+pajak	pajek	slang
+pajak	#pajakrakyat	hashtag
+kenaikan	naik	sinonim
+naik	kenaikan	sinonim
+kenaikan	naiknya	sinonim
+penurunan	turun	sinonim
+turun	penurunan	sinonim
+harga	hrg	slang
+bbm	bahan bakar minyak	sinonim
+bahan bakar minyak	bbm	sinonim
+bbm	pertalite	sinonim
+bbm	solar	sinonim
+bbm	#bbmnaik	hashtag
+bbm	#tolakkenaikanbbm	hashtag
+pertalite	bbm subsidi	sinonim
+subsidi	bansos	sinonim
+subsidi	#subsiditepatsasaran	hashtag
+bansos	bantuan sosial	sinonim
+bantuan sosial	bansos	sinonim
+bansos	blt	sinonim
+blt	bantuan langsung tunai	sinonim
+bantuan langsung tunai	blt	sinonim
+bansos	#bansos	hashtag
+beras	harga beras	sinonim
+beras	bulog	sinonim
+beras	#berasmahal	hashtag
+minyak goreng	migor	slang
+migor	minyak goreng	sinonim
+minyak goreng	#minyakgorengmahal	hashtag
+gas	elpiji	sinonim
+lpg	elpiji	sinonim
+elpiji	lpg	sinonim
+lpg 3 kg	gas melon	slang
+gas melon	lpg 3 kg	sinonim
+lpg	#gasmelonlangka	hashtag
+listrik	pln	sinonim
+pln	listrik	sinonim
+listrik	tarif listrik	sinonim
+listrik	#listrikmahal	hashtag
+ukt	uang kuliah tunggal	sinonim
+uang kuliah tunggal	ukt	sinonim
+ukt	biaya kuliah	sinonim
+ukt	#uktmahal	hashtag
+ukt	#tolakkenaikanukt	hashtag
+kuliah	kampus	sinonim
+mahasiswa	mhs	slang
+mahasiswa	#mahasiswabergerak	hashtag
+bpjs	bpjs kesehatan	sinonim
+bpjs kesehatan	jkn	sinonim
+jkn	bpjs kesehatan	sinonim
+bpjs	iuran bpjs	sinonim
+bpjs	#bpjs	hashtag
+tapera	tabungan perumahan rakyat	sinonim
+tabungan perumahan rakyat	tapera	sinonim
+tapera	#tolaktapera	hashtag
+ikn	ibu kota nusantara	sinonim
+ibu kota nusantara	ikn	sinonim
+ikn	ibu kota baru	sinonim
+ikn	#ikn	hashtag
+omnibus law	uu cipta kerja	sinonim
+uu cipta kerja	omnibus law	sinonim
+cipta kerja	ciptaker	slang
+ciptaker	cipta kerja	sinonim
+cipta kerja	#tolakomnibuslaw	hashtag
+phk	pemutusan hubungan kerja	sinonim
+pemutusan hubungan kerja	phk	sinonim
+phk	layoff	sinonim
+phk	#phkmassal	hashtag
+umr	upah minimum	sinonim
+ump	upah minimum provinsi	sinonim
+upah minimum	umr	sinonim
+umr	ump	sinonim
+upah	gaji	sinonim
+gaji	upah	sinonim
+buruh	pekerja	sinonim
+pekerja	buruh	sinonim
+buruh	#buruhbergerak	hashtag
+pengangguran	nganggur	slang
+lapangan kerja	lowongan kerja	sinonim
+lowongan kerja	loker	slang
+loker	lowongan kerja	sinonim
+pemilu	pemilihan umum	sinonim
+pemilihan umum	pemilu	sinonim
+pemilu	#pemilu2029	hashtag
+pilkada	pemilihan kepala daerah	sinonim
+pemilihan kepala daerah	pilkada	sinonim
+pilkada	#pilkadaserentak	hashtag
+pilpres	pemilihan presiden	sinonim
+pemilihan presiden	pilpres	sinonim
+caleg	calon legislatif	sinonim
+kpu	komisi pemilihan umum	sinonim
+bawaslu	badan pengawas pemilu	sinonim
+korupsi	rasuah	sinonim
+rasuah	korupsi	sinonim
+korupsi	tipikor	sinonim
+korupsi	koruptor	sinonim
+korupsi	#berantaskorupsi	hashtag
+kpk	komisi pemberantasan korupsi	sinonim
+komisi pemberantasan korupsi	kpk	sinonim
+kpk	#savekpk	hashtag
+dpr	dewan perwakilan rakyat	sinonim
+dewan perwakilan rakyat	dpr	sinonim
+dpr	wakil rakyat	sinonim
+dpr	#dprri	hashtag
+ruu	rancangan undang-undang	sinonim
+rancangan undang-undang	ruu	sinonim
+uu	undang-undang	sinonim
+undang-undang	uu	sinonim
+uu ite	undang-undang informasi dan transaksi elektronik	sinonim
+uu ite	#revisiuuite	hashtag
+kuhp	kitab undang-undang hukum pidana	sinonim
+rkuhp	ruu kuhp	sinonim
+ruu tni	revisi uu tni	sinonim
+ruu tni	#tolakruutni	hashtag
+ruu polri	revisi uu polri	sinonim
+judi online	judol	slang
+judol	judi online	sinonim
+judi online	judi daring	sinonim
+judi online	#berantasjudol	hashtag
+pinjol	pinjaman online	sinonim
+pinjaman online	pinjol	sinonim
+pinjol	pinjaman daring	sinonim
+pinjol	#pinjolilegal	hashtag
+stunting	tengkes	sinonim
+tengkes	stunting	sinonim
+stunting	gizi buruk	sinonim
+stunting	#cegahstunting	hashtag
+makan bergizi gratis	mbg	slang
+mbg	makan bergizi gratis	sinonim
+makan bergizi gratis	makan siang gratis	sinonim
+makan siang gratis	makan bergizi gratis	sinonim
+makan bergizi gratis	#makanbergizigratis	hashtag
+banjir	genangan	sinonim
+banjir	banjir bandang	sinonim
+banjir	#banjir	hashtag
+jakarta	dki	sinonim
+dki	jakarta	sinonim
+jakarta	jkt	slang
+jakarta	#jakarta	hashtag
+polusi	polusi udara	sinonim
+polusi udara	kualitas udara	sinonim
+polusi	#polusijakarta	hashtag
+macet	kemacetan	sinonim
+kemacetan	macet	sinonim
+macet	#macet	hashtag
+krl	commuter line	sinonim
+commuter line	krl	sinonim
+krl	tarif krl	sinonim
+transportasi umum	angkutan umum	sinonim
+angkutan umum	transportasi publik	sinonim
+tol	jalan tol	sinonim
+tarif tol	#tariftolnaik	hashtag
+guru honorer	honorer	sinonim
+honorer	guru honorer	sinonim
+honorer	#guruhonorer	hashtag
+ppdb	penerimaan peserta didik baru	sinonim
+penerimaan peserta didik baru	ppdb	sinonim
+ppdb	zonasi	sinonim
+zonasi	sistem zonasi	sinonim
+ppdb	#ppdbzonasi	hashtag
+kurikulum merdeka	kurmer	slang
+kurikulum	#kurikulummerdeka	hashtag
+sekolah	pendidikan	sinonim
+pendidikan	#pendidikan	hashtag
+asn	aparatur sipil negara	sinonim
+aparatur sipil negara	asn	sinonim
+pns	asn	sinonim
+asn	pns	sinonim
+cpns	seleksi cpns	sinonim
+pppk	p3k	slang
+p3k	pppk	sinonim
+tambang	pertambangan	sinonim
+pertambangan	tambang	sinonim
+nikel	hilirisasi nikel	sinonim
+hilirisasi	#hilirisasi	hashtag
+deforestasi	penggundulan hutan	sinonim
+penggundulan hutan	deforestasi	sinonim
+karhutla	kebakaran hutan dan lahan	sinonim
+kebakaran hutan	karhutla	sinonim
+karhutla	#karhutla	hashtag
+gempa	gempa bumi	sinonim
+bencana	#tanggapbencana	hashtag
+narkoba	narkotika	sinonim
+narkotika	narkoba	sinonim
+polisi	polri	sinonim
+polri	polisi	sinonim
+polisi	aparat	sinonim
+polri	#polri	hashtag
+tni	tentara	sinonim
+tentara	tni	sinonim
+demo	demonstrasi	sinonim
+demonstrasi	demo	sinonim
+demo	unjuk rasa	sinonim
+unjuk rasa	demo	sinonim
+demo	aksi massa	sinonim
+demo	#indonesiagelap	hashtag
+efisiensi anggaran	pemangkasan anggaran	sinonim
+pemangkasan anggaran	efisiensi anggaran	sinonim
+anggaran	apbn	sinonim
+apbn	anggaran negara	sinonim
+utang	utang negara	sinonim
+utang negara	utang pemerintah	sinonim
+inflasi	kenaikan harga	sinonim
+harga pangan	sembako	sinonim
+sembako	sembilan bahan pokok	sinonim
+sembako	kebutuhan pokok	sinonim
+rupiah	kurs rupiah	sinonim
+rupiah	#rupiahanjlok	hashtag
+danantara	bpi danantara	sinonim
+bumn	badan usaha milik negara	sinonim
+badan usaha milik negara	bumn	sinonim
+pertamina	#pertamina	hashtag
+koperasi desa	kopdes merah putih	sinonim
+dana desa	#danadesa	hashtag
+kesehatan	layanan kesehatan	sinonim
+rumah sakit	rs	slang
+obat	harga obat	sinonim
+vaksin	vaksinasi	sinonim
+vaksinasi	imunisasi	sinonim
+perumahan	rumah subsidi	sinonim
+rumah subsidi	kpr subsidi	sinonim
+ojol	ojek online	sinonim
+ojek online	ojol	sinonim
+ojol	driver ojol	sinonim
+ojol	#ojolbergerak	hashtag
+tarif ojol	potongan aplikasi	sinonim
+pemerintah	pemda	sinonim
+presiden	#presidenri	hashtag
+menteri	kementerian	sinonim
+kebijakan	regulasi	sinonim
+regulasi	aturan	sinonim
+aturan	peraturan	sinonim
+peraturan	regulasi	sinonim
+tidak	gak	slang
+tidak	nggak	slang
+tolak	menolak	sinonim
+menolak	tolak	sinonim
+tolak	#tolak	hashtag
+kritik	protes	sinonim
+protes	kritik	sinonim
+viral	trending	sinonim
+trending	viral	sinonim

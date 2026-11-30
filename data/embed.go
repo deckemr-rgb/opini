@@ -12,3 +12,9 @@ var SlangTSV string
 //
 //go:embed stopwords_id.txt
 var StopwordsTXT string
+
+// VarianTSV kamus saran varian kata kunci (kunci<TAB>varian<TAB>jenis), disusun sendiri; dipakai
+// GET /api/varian (internal/search/varian.go) sebagai cadangan sebelum LLM lokal (M5).
+//
+//go:embed varian_id.tsv
+var VarianTSV string

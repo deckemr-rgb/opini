@@ -1,0 +1,36 @@
+package views
+
+// VarianVM satu saran varian kata kunci (chip yang bisa dicentang → field `variants`).
+type VarianVM struct {
+	Teks    string
+	Jenis   string // sinonim|slang|hashtag
+	Checked bool
+}
+
+func varianJenisLabel(j string) string {
+	switch j {
+	case "slang":
+		return "slang"
+	case "hashtag":
+		return "hashtag"
+	}
+	return "sinonim"
+}
+
+// VarianChips isi #variant-chips di hero Pencarian (GET /api/varian, htmx). Kosong → petunjuk.
+templ VarianChips(items []VarianVM, adaQuery bool) {
+	if len(items) == 0 {
+		if adaQuery {
+			<span class="hint">Belum ada saran varian untuk kata kunci ini.</span>
+		} else {
+			<span class="hint">Ketik kata kunci untuk melihat saran sinonim, slang, dan hashtag.</span>
+		}
+	}
+	for _, v := range items {
+		<label class="fchip" title={ "Varian " + varianJenisLabel(v.Jenis) }>
+			<input type="checkbox" name="variants" value={ v.Teks } checked?={ v.Checked }/>
+			{ v.Teks }
+			<span class="sr-only">{ " (" + varianJenisLabel(v.Jenis) + ")" }</span>
+		</label>
+	}
+}
