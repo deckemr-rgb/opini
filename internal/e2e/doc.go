@@ -22,11 +22,18 @@ go build -o bin\opini.exe .\cmd\opini
 .\bin\opini.exe e2e --headful            # tampilkan jendela Chrome
 .\bin\opini.exe e2e --live               # collector nyata (internet), tanpa post XSS
 .\bin\opini.exe e2e --stream 20s --scroll 5s   # putaran cepat saat pengembangan
+.\bin\opini.exe e2e --live --gpu --stream 45s --doc docs/E2E-live.md --out docs/screenshots/live   # + sentimen live (opini-gpu)
 ` + "```" + `
 
 Opsi lain: ` + "`--out DIR`" + ` (screenshot), ` + "`--doc FILE`" + ` (Markdown hasil, kosong = tidak ditulis), ` + "`--query`" + `,
 ` + "`--fixture-delay`" + ` (jeda antar-item fixture, default 400 ms), ` + "`--chrome`" + `, ` + "`--tmp`" + `, ` + "`--testdata`" + `.
 Kode keluar 1 bila ada pemeriksaan gagal.
+
+` + "`--gpu`" + `: setelah Postgres uji siap, container ` + "`opini-gpu`" + ` utama dihentikan sementara (GPU satu pemilik) dan
+` + "`opini-test-gpu-<acak>`" + ` (image ` + "`--gpu-image`" + `, default ` + "`opini-gpu:dev`" + `) dinyalakan pada DB uji yang sama; E2E menunggu log
+"worker gpu berjalan". Pemeriksaan tambahan: dalam ≤ 15 s setelah kartu pertama, ≥ 80% kartu tampil berchip sentimen
+(bukan "sentimen menyusul"), KPI "Sentimen bersih" terisi, dan chart sentimen punya seri bernilai > 0; setelah sesi selesai
+semua post bertekst berlabel di DB (latensi & distribusi dicatat). Container uji dihapus dan ` + "`opini-gpu`" + ` dinyalakan lagi di akhir.
 
 ## Apa yang dilakukan
 
@@ -54,7 +61,7 @@ func WriteDoc(path string, r *Report, o Options) error {
 	fmt.Fprintf(&b, "## Hasil terakhir\n\nDijalankan %s, mode **%s**, durasi %s, kueri %q, stream %s, scroll %s.\n\n",
 		r.Started.Format("2006-01-02 15:04 MST"), r.Mode, r.Duration.Round(time.Second), o.Query, o.StreamFor, o.ScrollFor)
 	b.WriteString(r.Markdown())
-	b.WriteString("\nScreenshot: `docs/screenshots/m1-*.png`.\n")
+	fmt.Fprintf(&b, "\nScreenshot: `%s/m1-*.png`.\n", filepath.ToSlash(o.OutDir))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("buat folder %s: %w", filepath.Dir(path), err)
 	}

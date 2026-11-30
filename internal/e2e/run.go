@@ -29,6 +29,9 @@ import (
 // Options konfigurasi satu kali jalan.
 type Options struct {
 	Live         bool          // pakai collector nyata (internet) alih-alih fixture
+	GPU          bool          // jalankan worker gpu uji (opini-gpu:dev) pada DB uji + cek sentimen live
+	GPUImage     string        // image worker gpu (default opini-gpu:dev)
+	ModelsHost   string        // folder model di host untuk /models (default E:/opini-data/models)
 	Headful      bool          // tampilkan jendela Chrome
 	OutDir       string        // folder screenshot (docs/screenshots)
 	Query        string        // kueri pencarian
@@ -68,6 +71,12 @@ func (o *Options) Defaults() {
 	if o.UserDataDir == "" {
 		o.UserDataDir = filepath.Join(o.TmpRoot, "chrome-e2e")
 	}
+	if o.GPUImage == "" {
+		o.GPUImage = "opini-gpu:dev"
+	}
+	if o.ModelsHost == "" {
+		o.ModelsHost = "E:/opini-data/models"
+	}
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout
 	}
@@ -89,6 +98,7 @@ type env struct {
 	coder  cred
 	report *Report
 	worker bool
+	gpu    *GPUWorker
 }
 
 func (e *env) say(format string, a ...any) {
@@ -101,6 +111,9 @@ func Run(ctx context.Context, opt Options) (*Report, error) {
 	rep := &Report{Started: time.Now(), Mode: "fixture"}
 	if opt.Live {
 		rep.Mode = "live"
+	}
+	if opt.GPU {
+		rep.Mode += "+gpu"
 	}
 	defer func() { rep.Duration = time.Since(rep.Started) }()
 
@@ -142,6 +155,28 @@ func Run(ctx context.Context, opt Options) (*Report, error) {
 	}
 	defer pool.Close()
 	e.pool = pool
+
+	// 2b. Worker gpu uji (opsional) pada DB uji yang sama; opini-gpu utama dihentikan sementara.
+	if opt.GPU {
+		// skema River lebih dulu: container dan worker in-process sama-sama memigrasi (hindari balapan)
+		if err := migrateRiver(ctx, pool, log); err != nil {
+			return rep, fmt.Errorf("migrasi river: %w", err)
+		}
+		e.say("menyalakan worker gpu uji (%s), opini-gpu utama dihentikan sementara…", opt.GPUImage)
+		g, err := StartGPU(ctx, pg.URL, opt.GPUImage, opt.ModelsHost)
+		defer func() {
+			if cerr := g.Close(); cerr != nil {
+				e.say("PERINGATAN: %v", cerr)
+			}
+		}()
+		if err != nil {
+			rep.Add("worker gpu uji siap", false, "", "", err.Error())
+			return rep, err
+		}
+		e.gpu = g
+		rep.Add("worker gpu uji siap", true, fmt.Sprintf("%.1f s", g.Ready.Seconds()), "", g.Name+" (sesi ORT CUDA, DB uji sama)")
+		e.say("worker gpu uji siap: %s (%.1f s)", g.Name, g.Ready.Seconds())
+	}
 
 	// 3. Pengguna e2e dengan kata sandi acak.
 	as := auth.NewService(pool, log)
