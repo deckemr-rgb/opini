@@ -530,3 +530,13 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 /* Rail "Baru masuk": 5 baris bertinggi tetap (judul 2 baris) dipesan sejak awal. */
 .baru-row { height: 48px; overflow: hidden; }
 .baru-list { min-height: calc(5 * 48px + 4 * 6px); }
+/* Strip progres: SATU baris bertinggi tetap. Dulu flex-wrap: chip galat kanal yang memendek saat SSE pertama
+   (pesan panjang → "gagal") membuat strip turun dari 2 baris ke 1 → seluruh isi di bawahnya naik 26 px (CLS 0,30). */
+.progress-strip {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 16px; height: 36px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.progress-strip::-webkit-scrollbar { display: none; }
+.status-chip-sesi { min-width: 5.5rem; justify-content: center; }
+/* Saran varian di hero: tinggi minimum satu baris chip agar hasil fetch tidak mendorong form. */
+#variant-chips { min-height: 34px; }

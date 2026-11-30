@@ -15,6 +15,9 @@
     facebook: 'Facebook', telegram: 'Telegram', kaskus: 'Kaskus', playstore: 'Play Store'
   };
   var HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  // Plugin UMD echarts-wordcloud mendaftarkan diri sebagai window['echarts-wordcloud'].
+  var awanKata = !!window['echarts-wordcloud'];
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var items = {};   // id -> {el, chart, visible, pending}
   var last = null;  // stats terakhir
@@ -152,7 +155,27 @@
       var rows = Object.keys(by).map(function (k) { return [label(k), Number(by[k]) || 0]; }).sort(function (a, b) { return b[1] - a[1]; });
       return { option: barH(rows, 'Hasil'), table: { head: ['Kanal', 'Hasil'], rows: rows.map(function (r) { return [r[0], fmt(r[1])]; }) } };
     },
-    kata: function (s) { var r = pairs(s.top_terms); return { option: barH(r, 'Frekuensi'), table: { head: ['Kata', 'Frekuensi'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
+    // Kata/frasa: word cloud (echarts-wordcloud 2.1.0, teruji dengan ECharts 6.1.0) di kiri + bar n-gram
+    // 10 teratas di kanan. Tanpa plugin → bar saja (lebar penuh).
+    kata: function (s) {
+      var r = pairs(s.top_terms);
+      var tabel = { head: ['Kata', 'Frekuensi'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) };
+      if (!awanKata || !r.length) return { option: barH(r, 'Frekuensi'), table: tabel };
+      var opt = barH(r.slice(0, 10), 'Frekuensi');
+      var c = palette();
+      opt.grid.left = '52%';
+      opt.tooltip = { trigger: 'item', formatter: function (p) { return p.marker + enc(String(p.name)) + ': <b>' + enc(fmt(p.value)) + '</b>'; } };
+      opt.series.push({
+        name: 'Awan kata', type: 'wordCloud', left: 0, top: 0, width: '50%', height: '100%',
+        shape: 'circle', sizeRange: [11, 30], rotationRange: [0, 0], gridSize: 6, drawOutOfBound: false,
+        layoutAnimation: !reduce,
+        textStyle: { fontFamily: getComputedStyle(document.body).fontFamily, fontWeight: 700, color: function (p) { return c[p.dataIndex % c.length]; } },
+        emphasis: { focus: 'self' },
+        // nama digambar di canvas (bukan HTML); tooltip di-escape lewat formatter di atas
+        data: r.slice(0, 60).map(function (x) { return { name: String(x[0]), value: Number(x[1]) || 0 }; })
+      });
+      return { option: opt, table: tabel };
+    },
     hashtag: function (s) { var r = pairs(s.top_hashtags); return { option: barH(r, 'Frekuensi'), table: { head: ['Hashtag', 'Frekuensi'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
     domain: function (s) { var r = pairs(s.top_domains); return { option: barH(r, 'Post'), table: { head: ['Domain', 'Post'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
     jam: function (s) {
@@ -186,6 +209,10 @@
     it.pending = false;
     if (!r) return;
     it.table = r.table;
+    // Data sama dengan render terakhir → lewati setOption (hemat CPU; word cloud tidak ditata ulang).
+    var sig = JSON.stringify(r.table);
+    if (sig === it.sig) return;
+    it.sig = sig;
     it.chart.setOption(r.option, { lazyUpdate: true });
     var wrap = document.querySelector('[data-chart-table-for="' + id + '"]');
     if (wrap && !wrap.hidden) renderTable(wrap, r.table);
@@ -308,6 +335,7 @@
     Object.keys(items).forEach(function (id) {
       var it = items[id];
       it.chart.setTheme(themeName());
+      it.sig = null;
       if (last) { if (it.visible) apply(id); else it.pending = true; }
     });
   });

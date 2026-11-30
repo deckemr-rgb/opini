@@ -90,12 +90,12 @@ templ PencarianForm(p PageVM, f SearchFormVM) {
 					<div class="hero-search">
 						@Icon("search")
 						<label for="q" class="sr-only">Kata kunci pencarian</label>
-						<input id="q" class="hero-input" type="search" name="query" value={ f.Query } placeholder="Cari isu, kebijakan, tokoh… contoh: kenaikan PPN 12%" required autocomplete="off"/>
+						<input id="q" class="hero-input" type="search" name="query" value={ f.Query } placeholder="Cari isu, kebijakan, tokoh… contoh: kenaikan PPN 12%" required autocomplete="off" hx-get="/api/varian" hx-trigger="load, input changed delay:400ms, search" hx-target="#variant-chips" hx-swap="innerHTML" hx-include="#variant-chips" hx-sync="this:replace"/>
 					</div>
 					<fieldset>
 						<legend class="field-label">Saran varian</legend>
 						<div class="chip-row" id="variant-chips">
-							<span class="hint">Saran sinonim, slang, dan hashtag muncul di sini setelah tersedia.</span>
+							@VarianChips(nil, false)
 						</div>
 					</fieldset>
 					<fieldset>

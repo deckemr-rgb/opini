@@ -1,6 +1,9 @@
 package views
 
-import "strconv"
+import (
+	"net/url"
+	"strconv"
+)
 
 // ===== View-model halaman hasil pencarian (milik agen LIVE; di luar kontrak vm.go) =====
 
@@ -169,8 +172,17 @@ func barCSS(found, target int) templ.SafeCSS {
 	return templ.SafeCSS("width:" + pctStr(found, target) + "%")
 }
 
+// channelErrLabel teks pendek chip galat kanal di strip progres; pesan lengkap di title & rail.
+// Harus sama dengan live.js (onChannelError) agar teks tidak berubah lebar saat SSE pertama (CLS).
+func channelErrLabel(status string) string {
+	if status == "ratelimit" {
+		return "batas laju"
+	}
+	return "gagal"
+}
+
 func explorerHref(sid, ch string) string {
-	return "/explorer?sid=" + sid + "&ch=" + ch
+	return "/explorer?sid=" + url.QueryEscape(sid) + "&ch=" + url.QueryEscape(ch)
 }
 
 func channelSub(c HasilChannelVM) string {
@@ -219,14 +231,14 @@ templ HasilPage(p PageVM, vm HasilVM) {
 // hasilTop strip progres per kanal + 4 KPI ringkas (tinggi total ≤120 px).
 templ hasilTop(vm HasilVM) {
 	<div class="hasil-top flex flex-col gap-2">
-		<div class="glass flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-3 py-1.5" role="group" aria-label="Progres per kanal">
+		<div class="glass progress-strip rounded-2xl px-3" role="group" aria-label="Progres per kanal">
 			<span class="flex min-w-0 items-center gap-1.5 text-sm font-bold">
 				@Icon("search")
 				<span class="max-w-[16rem] truncate" title={ vm.Query }>{ vm.Query }</span>
-				<span class="chip" data-search-status>{ vm.StatusLabel }</span>
+				<span class="chip status-chip-sesi" data-search-status>{ vm.StatusLabel }</span>
 			</span>
 			for _, c := range vm.Channels {
-				<span class="flex items-center gap-1.5 text-xs" data-progress={ c.Key }>
+				<span class="flex flex-none items-center gap-1.5 text-xs" data-progress={ c.Key }>
 					@channelBadgeInline(c.Key)
 					<span class="font-semibold">{ platformLabel(c.Key) }</span>
 					<span class="tabular-nums font-bold" data-progress-count={ c.Key }>{ itoa(c.Found) }</span>
@@ -237,7 +249,7 @@ templ hasilTop(vm HasilVM) {
 						<span class="absolute inset-y-0 left-0 rounded-full bg-[var(--primary)]" style={ barCSS(c.Found, c.Target) } data-progress-fill={ c.Key }></span>
 					</span>
 					if c.Error != "" {
-						<span class="chip chip-unavail" data-channel-error={ c.Key } title={ c.Error }>{ c.Error }</span>
+						<span class="chip chip-unavail" data-channel-error={ c.Key } title={ c.Error }>{ channelErrLabel(c.Status) }</span>
 					} else {
 						<span class="chip chip-unavail" data-channel-error={ c.Key } hidden></span>
 					}
@@ -329,12 +341,12 @@ templ hasilGaleriKanal(sid string, c HasilChannelVM) {
 				</div>
 			</div>
 			<div class="flex items-center gap-2">
-				<span class="chip chip-issue invisible" data-baru-pill={ c.Key }>+<span data-baru-n={ c.Key }>0</span> baru</span>
+				<a class="chip chip-issue invisible" href={ templ.SafeURL(explorerHref(sid, c.Key)) } data-baru-pill={ c.Key }>+<span data-baru-n={ c.Key }>0</span> baru<span class="sr-only">{ " " + platformLabel(c.Key) + ", buka di Explorer" }</span></a>
 				<a class="pill-accent" href={ templ.SafeURL(explorerHref(sid, c.Key)) }>Lihat semua (<span data-lihat-count={ c.Key }>{ itoa(c.Total) }</span>)</a>
 			</div>
 		</div>
 		<div class="carousel" role="region" aria-roledescription="carousel" aria-label={ "Hasil " + platformLabel(c.Key) }>
-			<div class="carousel-track" id={ "track-" + c.Key } tabindex="0" sse-swap={ "items-" + c.Key } hx-swap="beforeend" data-max="24">
+			<div class="carousel-track" id={ "track-" + c.Key } tabindex="0" sse-swap={ "items-" + c.Key } hx-swap="afterbegin" data-max="24">
 				@TrackCards(c)
 			</div>
 			<div class="carousel-nav">

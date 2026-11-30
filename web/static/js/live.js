@@ -160,37 +160,78 @@
       // kerangka/keadaan kosong dibuang saat kartu pertama tiba
       var t = e.target;
       if (t && t.querySelectorAll) t.querySelectorAll('[data-track-empty]').forEach(function (x) { x.remove(); });
+      if (!t || !t.id || t.id.indexOf('track-') !== 0) return;
+      var m = String(msg.data || '').match(/id="card-/g);
+      var jumlah = m ? m.length : 0;
       // Track penuh (24 kartu): JANGAN menyisipkan/memangkas (menggeser layout → CLS); cukup hitung
-      // kartu baru di pill "+N baru" (pengguna membuka Explorer untuk semuanya).
-      if (t && t.id && t.id.indexOf('track-') === 0 && t.querySelectorAll('article[id^="card-"]').length >= MAKS_KARTU) {
+      // kartu baru di pill "+N baru" (tautan ke Explorer terfilter).
+      if (t.querySelectorAll('article[id^="card-"]').length >= MAKS_KARTU) {
         e.preventDefault();
-        var m = String(msg.data || '').match(/id="card-/g);
-        tambahBaru(t.id.slice(6), m ? m.length : 0);
+        tambahBaru(t.id.slice(6), jumlah);
+        return;
       }
+      // Kartu baru masuk di AWAL track (hx-swap="afterbegin": terbaru/terbaik di depan, sama dengan snapshot).
+      // Catat posisi visual kartu pertama agar setelah swap scroll dikompensasi: kartu yang sedang dilihat
+      // tidak bergeser (bukan layout shift), kartu baru menunggu di kiri dan dihitung di pill.
+      // Kompensasi butuh ruang scroll: selama track BELUM meluap (slot kosong masih terlihat), kartu diisi
+      // dari belakang (beforeend) — kartu yang sudah tampil tidak bergerak.
+      var pertama = t.querySelector('article[id^="card-"]');
+      var meluap = !!pertama && t.scrollWidth > t.clientWidth + 1;
+      t.setAttribute('hx-swap', meluap ? 'afterbegin' : 'beforeend');
+      t.__jangkar = meluap ? { el: pertama, x: pertama.getBoundingClientRect().left, n: jumlah } : null;
     }
   });
 
-  // Pangkas track carousel: maksimal 24 kartu di DOM (yang tertua dibuang) + pill "+N baru".
+  // Setelah swap kartu inkremen: kompensasi scroll lalu pangkas ekor track (maks 24 kartu di DOM).
+  function kompensasi(track) {
+    var j = track.__jangkar;
+    track.__jangkar = null;
+    if (!j || !j.el.isConnected) return;
+    // Posisi VISUAL jangkar: scroll-snap mandatory Chrome sudah menjaga elemen yang di-snap di tempatnya
+    // (re-snap saat layout); kompensasi hanya sisa pergeseran agar tidak dobel.
+    var dx = j.el.getBoundingClientRect().left - j.x;
+    if (Math.abs(dx) > 1) track.scrollTo({ left: track.scrollLeft + dx, behavior: 'instant' });
+    if (track.scrollLeft > 8) {
+      track.__kiri = (track.__kiri || 0) + j.n;
+      tambahBaru(track.id.slice(6), j.n);
+    }
+  }
+  // Pangkas track carousel: maksimal 24 kartu; yang dibuang kartu di EKOR (terlama/peringkat terbawah).
   function pangkas(track) {
     if (!track || !track.id || track.id.indexOf('track-') !== 0) return;
-    var ch = cssEsc(track.id.slice(6));
-    var buang = 0;
-    while (track.children.length > MAKS_KARTU) { track.removeChild(track.firstElementChild); buang++; }
-    tambahBaru(ch, buang);
+    while (track.children.length > MAKS_KARTU) track.removeChild(track.lastElementChild);
   }
+  // Pill "+N baru": kartu baru yang belum terlihat (menunggu di kiri track, atau tidak disisipkan karena penuh).
   function tambahBaru(ch, jumlah) {
     if (!jumlah) return;
     var pill = q('[data-baru-pill="' + cssEsc(ch) + '"]');
     var n = q('[data-baru-n="' + cssEsc(ch) + '"]');
     if (pill && n) {
-      n.textContent = String((Number(n.textContent) || 0) + jumlah);
-      pill.classList.remove('invisible');
+      var v = Math.max(0, (Number(n.textContent) || 0) + jumlah);
+      n.textContent = String(v);
+      pill.classList.toggle('invisible', v === 0);
     }
   }
   document.addEventListener('htmx:sseMessage', function (e) {
     var t = e.target;
-    if (t && t.id && t.id.indexOf('track-') === 0) pangkas(t);
+    if (t && t.id && t.id.indexOf('track-') === 0) { kompensasi(t); pangkas(t); return; }
+    // Snapshot (sambung/sambung ulang) mengganti isi track: hitungan pill dimulai ulang.
+    var ty = e.detail && e.detail.type;
+    if (ty && ty.indexOf('snapshot-') === 0) {
+      var ch = cssEsc(ty.slice(9));
+      var tr = document.getElementById('track-' + ch);
+      if (tr) tr.__kiri = 0;
+      var n = q('[data-baru-n="' + ch + '"]');
+      if (n) tambahBaru(ch, -(Number(n.textContent) || 0));
+    }
   });
+  // Pengguna menggeser track sampai awal → kartu baru di kiri sudah terlihat; kurangi pill.
+  document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    if (!t || !t.id || t.id.indexOf('track-') !== 0 || !t.__kiri || t.scrollLeft > 8) return;
+    tambahBaru(t.id.slice(6), -t.__kiri);
+    t.__kiri = 0;
+  }, true);
 
   // 501 (fitur menyusul, mis. Simpan sebagai Survei) tetap ditampilkan pesannya.
   document.addEventListener('htmx:beforeSwap', function (e) {
@@ -243,5 +284,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
 
-  window.OpiniLive = { pangkas: pangkas, MAKS_KARTU: MAKS_KARTU };
+  window.OpiniLive = { pangkas: pangkas, tambahBaru: tambahBaru, MAKS_KARTU: MAKS_KARTU };
 })();
