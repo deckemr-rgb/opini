@@ -253,6 +253,7 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	slices.Sort(names)
 	log.Info("worker river berjalan", "antrean", strings.Join(names, ","), "collector", strings.Join(collect.Registered(), ","))
 	go deps.sweepLoop(ctx)
+	go RunHeartbeat(ctx, pool, "worker", log)
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

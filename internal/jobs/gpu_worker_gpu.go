@@ -183,6 +183,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		return fmt.Errorf("start river gpu: %w", err)
 	}
 	log.Info("worker gpu berjalan", "antrean", QueueGPU, "model", model, "device", dev)
+	go RunHeartbeat(ctx, pool, "gpu", log)
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

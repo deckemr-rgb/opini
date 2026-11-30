@@ -106,12 +106,40 @@ func (s *Server) dbOK(ctx context.Context) bool {
 	return s.DB.Ping(ctx) == nil
 }
 
+// sysStatus chip DB/GPU/WORKER di header: DB = ping; WORKER/GPU = detak worker_heartbeat < 45 s
+// (ditulis jobs.RunHeartbeat oleh opini worker / serve --with-worker dan container opini-gpu).
+func (s *Server) sysStatus(ctx context.Context) views.SystemStatusVM {
+	st := views.SystemStatusVM{DB: s.dbOK(ctx)}
+	if !st.DB {
+		return st
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	rows, err := s.DB.Query(ctx, `SELECT name FROM worker_heartbeat WHERE seen_at > now() - interval '45 seconds'`)
+	if err != nil {
+		return st // tabel belum ada (migrasi lama) → anggap mati
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			switch n {
+			case "worker":
+				st.Worker = true
+			case "gpu":
+				st.GPU = true
+			}
+		}
+	}
+	return st
+}
+
 // Page mengisi PageVM bersama dari sesi request.
 func (s *Server) Page(r *http.Request, title, subtitle, active string) views.PageVM {
 	p := views.PageVM{
 		Title: title, Subtitle: subtitle, Active: active,
 		Dev: s.Cfg.Dev, Version: config.Version,
-		Status: views.SystemStatusVM{DB: s.dbOK(r.Context())},
+		Status: s.sysStatus(r.Context()),
 	}
 	if ss, ok := auth.SessionFrom(r.Context()); ok {
 		p.User = views.UserVM{Username: ss.User.Username, DisplayName: ss.User.DisplayName, Role: ss.User.Role}
