@@ -37,23 +37,23 @@ Kode keluar 1 bila ada pemeriksaan gagal.
 
 ## Hasil terakhir
 
-Dijalankan 2026-12-01 02:59 +07, mode **live**, durasi 1m12s, kueri "banjir Jakarta", stream 45s, scroll 10s.
+Dijalankan 2026-12-01 03:05 +07, mode **live**, durasi 1m12s, kueri "banjir Jakarta", stream 45s, scroll 10s.
 
 | # | Pemeriksaan | Hasil | Nilai | Batas | Catatan |
 |---|---|---|---|---|---|
 | 1 | worker River in-process | LULUS | aktif |  | server.WorkerStarter dari paket jobs |
 | 2 | login admin | LULUS | ok |  |  |
 | 3 | axe /pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
-| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/1552dbf8-ed81-4458-911f-c874de51e2f3 |  | 0.2 s setelah submit |
-| 5 | time-to-first-card | LULUS | 680 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (collector nyata) |
-| 6 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1321 frame dalam 10s |
-| 7 | total long task (scroll+streaming) | LULUS | 56.0 ms | < 500 ms |  |
+| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/79a1e96d-9389-4347-a05c-dc20327a30c8 |  | 0.1 s setelah submit |
+| 5 | time-to-first-card | LULUS | 710 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (collector nyata) |
+| 6 | frame p95 (scroll+streaming) | LULUS | 7.1 ms | ≤ 20 ms | 1363 frame dalam 10s |
+| 7 | total long task (scroll+streaming) | LULUS | 0.0 ms | < 500 ms |  |
 | 8 | chart live punya ≥1 seri | LULUS | 0.0 s setelah scroll |  |  |
-| 9 | CLS (streaming) | LULUS | 0.0003 | < 0,05 | jendela 45s; total semua shift 0.0005 (6 entri) |
-| 10 | node DOM | LULUS | 2579 | < 4000 | halaman hasil setelah streaming |
-| 11 | heap JS | LULUS | 13.9 MB | < 150 MB | Runtime.getHeapUsage |
+| 9 | CLS (streaming) | LULUS | 0.0003 | < 0,05 | jendela 45s; total semua shift 0.0004 (3 entri) |
+| 10 | node DOM | LULUS | 2542 | < 4000 | halaman hasil setelah streaming |
+| 11 | heap JS | LULUS | 13.8 MB | < 150 MB | Runtime.getHeapUsage |
 | 12 | ChartCard aktif ≥1 seri | LULUS | 7/7 | semua |  |
-| 13 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:gagal(0)[galat] gnews:selesai(45) portal:selesai(115) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(50) |
+| 13 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:gagal(0)[galat] gnews:selesai(37) portal:selesai(115) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(50) |
 | 14 | tautan Buka Sumber/Tonton = URL asli DB | LULUS | 48/48 cocok | semua |  |
 | 15 | XSS judul <img onerror> ter-escape | LULUS | tidak dirender, img[src=x]=false, dialog=0 | dirender, tanpa img[src=x] & dialog | mode --live: post XSS tidak disuntikkan |
 | 16 | axe hasil pencarian (light) | LULUS | 0 | 0 serius/kritis |  |

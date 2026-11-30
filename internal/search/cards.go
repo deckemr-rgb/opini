@@ -157,7 +157,10 @@ func TopCards(ctx context.Context, db *pgxpool.Pool, v Viewer, channel string, l
 WHERE p.post_pk IN (SELECT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
                     WHERE cr.search_session_id = NULLIF($2::text, '')::uuid)
   AND p.platform = $3
-ORDER BY ` + collectorRank + `, p.created_at DESC NULLS LAST, p.post_pk DESC
+ORDER BY EXISTS (SELECT 1 FROM run_items rk JOIN collection_runs ck ON ck.id = rk.run_id
+                WHERE rk.post_pk = p.post_pk AND ck.search_session_id = NULLIF($2::text, '')::uuid
+                  AND rk.match_type = 'keyword_match') DESC,
+  ` + collectorRank + `, p.created_at DESC NULLS LAST, p.post_pk DESC
 LIMIT $4`
 	rows, err := scanCards(ctx, db, sql, scopeOf(v.SID), v.SID, channel, limit)
 	if err != nil {

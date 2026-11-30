@@ -298,6 +298,9 @@ func splitDays(since, until time.Time) [][2]time.Time {
 
 // CreateSession membuat search_sessions + collection_runs + job collect (priority 1 cepat, 3 riset)
 // dalam satu transaksi. userID 0 = tanpa pemilik.
+// PelengkapDelay jeda job collector berita pelengkap (gdelt/gnews) bila collector portal ikut berjalan.
+var PelengkapDelay = 6 * time.Second
+
 func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.Tx], userID int64, req CreateReq) (string, error) {
 	if db == nil || rc == nil {
 		return "", errors.New("db/klien river nil")
@@ -353,7 +356,16 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 		return "", fmt.Errorf("buat sesi: %w", err)
 	}
 	var params []river.InsertManyParams
-	for _, rs := range planRuns(req) {
+	plan := planRuns(req)
+	// ADR-008: kanal news — portal (bergambar, URL asli) mengisi carousel lebih dulu; gdelt/gnews sebagai pelengkap
+	// dijadwalkan sedikit kemudian agar 24 slot carousel tidak terisi kartu tanpa gambar.
+	hasPortal := false
+	for _, rs := range plan {
+		if rs.collector == "portal" && rs.failCode == "" {
+			hasPortal = true
+		}
+	}
+	for _, rs := range plan {
 		var variant any
 		if rs.variant != "" {
 			variant = rs.variant
@@ -371,8 +383,11 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 			return "", fmt.Errorf("buat run: %w", err)
 		}
 		if rs.failCode == "" {
-			params = append(params, river.InsertManyParams{Args: jobs.CollectArgs{RunID: runID},
-				InsertOpts: &river.InsertOpts{Priority: priority}})
+			opts := &river.InsertOpts{Priority: priority}
+			if hasPortal && (rs.collector == "gdelt" || rs.collector == "gnews") {
+				opts.ScheduledAt = time.Now().Add(PelengkapDelay)
+			}
+			params = append(params, river.InsertManyParams{Args: jobs.CollectArgs{RunID: runID}, InsertOpts: opts})
 		}
 	}
 	if len(params) > 0 {

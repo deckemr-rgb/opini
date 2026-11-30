@@ -253,7 +253,7 @@ type freshRow struct {
 }
 
 // freshPKs memetakan pk ke kanal dengan kueri ringan (tanpa membangun kartu), TERBARU DULU
-// (min first_seen_at DESC); pk yang bukan milik sesi dibuang.
+// (min first_seen_at DESC) dengan kecocokan kuat (keyword_match) didahulukan; pk yang bukan milik sesi dibuang.
 func (l *Live) freshPKs(ctx context.Context, sid string, pks []int64) ([]freshRow, error) {
 	rows, err := l.DB.Query(ctx, `
 SELECT ri.post_pk, p.platform FROM run_items ri
@@ -261,7 +261,7 @@ JOIN collection_runs cr ON cr.id = ri.run_id
 JOIN posts p ON p.post_pk = ri.post_pk
 WHERE cr.search_session_id = $1::uuid AND ri.post_pk = ANY($2)
 GROUP BY ri.post_pk, p.platform
-ORDER BY min(ri.first_seen_at) DESC, ri.post_pk DESC`, sid, pks)
+ORDER BY bool_or(ri.match_type = 'keyword_match') DESC, min(ri.first_seen_at) DESC, ri.post_pk DESC`, sid, pks)
 	if err != nil {
 		return nil, fmt.Errorf("kanal pk baru: %w", err)
 	}
