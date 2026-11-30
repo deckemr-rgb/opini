@@ -3,7 +3,9 @@ package server
 import (
 	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -202,7 +204,8 @@ func TestIntegrationLoginFlow(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(body), `"migration":1`) {
+	migs, _ := fs.Glob(store.Migrations, "migrations/*.sql")
+	if resp.StatusCode != 200 || !strings.Contains(string(body), fmt.Sprintf(`"migration":%d`, len(migs))) {
 		t.Fatalf("readyz: %d %s", resp.StatusCode, body)
 	}
 

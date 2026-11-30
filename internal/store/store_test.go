@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -34,8 +35,8 @@ func TestMigrasiNaikTurun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version: %v", err)
 	}
-	if v != 1 {
-		t.Fatalf("versi = %d, mau 1", v)
+	if want := versiTerbaru(t); v != want {
+		t.Fatalf("versi = %d, mau %d", v, want)
 	}
 
 	c, err := pgx.Connect(ctx, url)
@@ -131,4 +132,14 @@ func TestConstraint(t *testing.T) {
 			t.Errorf("native_id sama beda platform seharusnya diterima: %v", err)
 		}
 	})
+}
+
+// versiTerbaru jumlah berkas migrasi ter-embed (nomor urut goose 00001..000NN berurutan).
+func versiTerbaru(t *testing.T) int64 {
+	t.Helper()
+	m, err := fs.Glob(store.Migrations, "migrations/*.sql")
+	if err != nil || len(m) == 0 {
+		t.Fatalf("daftar migrasi: %v", err)
+	}
+	return int64(len(m))
 }
