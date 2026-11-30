@@ -87,7 +87,7 @@ td.v{font-weight:800}
     <tr><th>Tahap</th><th>Isi</th><th>Status</th></tr>
     <tr><td class="v">M0a</td><td>Lingkungan di E:, database, login, kerangka UI, alat diagnosis</td><td><span class="pill ok">Selesai & teruji</span></td></tr>
     <tr><td class="v">M0b</td><td>Uji GPU: sentimen di RTX 4060 (43× lebih cepat dari CPU)</td><td><span class="pill ok">Lulus (uji inti)</span></td></tr>
-    <tr><td class="v">M1</td><td>Pencarian live: berita bergambar + YouTube, grafik live, Explorer</td><td><span class="pill wip">Sebagian besar jalan</span></td></tr>
+    <tr><td class="v">M1</td><td>Pencarian live: berita bergambar + YouTube, grafik & sentimen live, Explorer</td><td><span class="pill wip">Sebagian besar jalan</span></td></tr>
     <tr><td class="v">M2</td><td>Kanal media sosial (X, TikTok, IG, FB, Play Store) + pool akun</td><td><span class="pill todo">Berikutnya</span></td></tr>
     <tr><td class="v">M3–M4</td><td>Sentimen/emosi penuh, peta wilayah, isu (BERTopic), validasi α</td><td><span class="pill todo">Rencana</span></td></tr>
     <tr><td class="v">M5–M6</td><td>LLM lokal (SEA-LION), policy brief bersitasi, ekspor SPSS/Stata, jaringan buzzer</td><td><span class="pill todo">Rencana</span></td></tr>
@@ -98,7 +98,7 @@ td.v{font-weight:800}
 <!-- 4 -->
 <section class="slide">
   <div class="kicker">Demo · Pencarian live</div>
-  <h2 style="margin-bottom:18px">"banjir Jakarta" → 202 hasil, kartu pertama 0,7 detik</h2>
+  <h2 style="margin-bottom:18px">"banjir Jakarta" → 210 hasil · kartu 0,6 s · sentimen 2,7 s</h2>
   <img class="shot" src="../screenshots/live/m1-hasil-1920-light.png" alt="Halaman hasil pencarian banjir Jakarta: strip progres per kanal, KPI, kartu berita bergambar, rail baru masuk">
   <div class="cap">Data nyata dari internet (detik, kompas, antara, republika, sindonews, Google News, YouTube) — 1 Des 2026, 03.00 WIB</div>
   <div class="foot"><span></span><span>4</span></div>
@@ -120,12 +120,12 @@ td.v{font-weight:800}
   <div class="kicker">Bukti</div>
   <h2>Semua angka diukur otomatis, bukan klaim</h2>
   <div class="grid3">
-    <div class="glass kpi"><div class="l">Kartu pertama</div><div class="n">0,7 s</div><div class="s">target &lt; 5 s · sumber nyata</div></div>
+    <div class="glass kpi"><div class="l">Kartu pertama</div><div class="n">0,6 s</div><div class="s">target &lt; 5 s · sumber nyata</div></div>
     <div class="glass kpi"><div class="l">Sentimen di GPU</div><div class="n">1.307/s</div><div class="s">post per detik · 43× CPU</div></div>
-    <div class="glass kpi"><div class="l">Uji otomatis E2E</div><div class="n">24/24</div><div class="s">browser sungguhan · data contoh & live</div></div>
-    <div class="glass kpi"><div class="l">Stabilitas layout</div><div class="n">0,0003</div><div class="s">CLS · target &lt; 0,05</div></div>
+    <div class="glass kpi"><div class="l">Sentimen live</div><div class="n">0,5 s</div><div class="s">post masuk → label GPU (p95) · 210/210 post</div></div>
+    <div class="glass kpi"><div class="l">Stabilitas layout</div><div class="n">0,01</div><div class="s">CLS · target &lt; 0,05</div></div>
     <div class="glass kpi"><div class="l">Kelancaran</div><div class="n">7 ms</div><div class="s">frame p95 saat scroll + data masuk</div></div>
-    <div class="glass kpi"><div class="l">Keamanan</div><div class="n">0</div><div class="s">pelanggaran CSP · XSS & SSRF teruji</div></div>
+    <div class="glass kpi"><div class="l">Uji otomatis E2E</div><div class="n">27/27</div><div class="s">browser sungguhan · live + GPU · 0 CSP/XSS</div></div>
   </div>
   <div class="foot"><span>Sumber: docs/E2E.md, docs/E2E-live.md, docs/BENCH.md</span><span>6</span></div>
 </section>
@@ -195,7 +195,7 @@ Ollama + SEA-LION (lokal) → stance, klaim, brief</div>
     <li><b>GDELT & Google News</b> tidak andal dari jaringan ini (rate-limit, tautan terenkripsi) → berita diambil langsung dari <b>5 portal</b> (100% bergambar, ±2 detik)</li>
     <li><b>Telegram</b> menunggu sesi akun (kode OTP harus diketik sendiri oleh tim)</li>
     <li><b>Media sosial</b> (X, TikTok, IG, FB) butuh <b>akun tumbal</b> — risiko ban diterima</li>
-    <li>Sentimen GPU sudah terbukti cepat; penyambungan ke pencarian live sedang diselesaikan</li>
+    <li>Sentimen memakai model dasar (w11wo IndoRoBERTa) — <b>akurasi belum divalidasi manusia</b>; validasi α & koreksi di M4</li>
     <li>Hasil disebut <b>"wacana online"</b>, bukan opini seluruh rakyat — dilaporkan per kanal</li>
   </ul>
   <div class="foot"><span></span><span>10</span></div>
