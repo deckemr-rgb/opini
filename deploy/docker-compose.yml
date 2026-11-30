@@ -1,0 +1,146 @@
+# Opini — Docker Compose (PROMPT §4, ADR-003). Semua port hanya bind 127.0.0.1.
+# Pakai lewat tasks.ps1 (mis. `.\tasks.ps1 up`) atau:
+#   docker compose -f deploy/docker-compose.yml --profile core up -d postgres
+# Profil: core (Postgres+pgvector), gpu (opini-gpu, M0b), research (4CAT), annotate (Label Studio).
+# DILARANG `down -v` / `volume rm` tanpa persetujuan eksplisit pengguna: data utama di volume opini-pgdata.
+name: opini
+
+services:
+  postgres:
+    profiles: ["core"]
+    image: pgvector/pgvector:pg17
+    container_name: opini-postgres
+    restart: unless-stopped
+    shm_size: 2g
+    mem_limit: 6g
+    env_file: E:/opini-data/secrets/postgres.env
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=48MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - max_connections=100
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - opini-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opini -d opini"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # Worker GPU (antrean River `gpu`, MaxWorkers=1). Dockerfile dibuat di M0b.
+  opini-gpu:
+    profiles: ["gpu"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.gpu
+    image: opini-gpu:dev
+    container_name: opini-gpu
+    restart: unless-stopped
+    gpus: all
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file: E:/opini-data/secrets/opini.env
+    environment:
+      OPINI_DB_URL_HOST: host.docker.internal:5433
+      OPINI_OLLAMA_URL: http://host.docker.internal:11434
+
+  # ===== Profil research: 4CAT (image resmi digitalmethodsinitiative/4cat, dicek 2026-12-01) =====
+  fourcat-db:
+    profiles: ["research"]
+    image: postgres:17
+    container_name: opini-4cat-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fourcat
+      POSTGRES_DB: fourcat
+      POSTGRES_HOST_AUTH_METHOD: trust # hanya jaringan internal compose, tidak dipublikasikan
+    volumes:
+      - opini-4cat-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fourcat"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  fourcat-memcached:
+    profiles: ["research"]
+    image: memcached:alpine
+    container_name: opini-4cat-memcached
+    command: ["-m", "64"]
+
+  fourcat-backend:
+    profiles: ["research"]
+    image: digitalmethodsinitiative/4cat:v1.58
+    container_name: opini-4cat-backend
+    restart: unless-stopped
+    environment: &fourcat-env
+      POSTGRES_USER: fourcat
+      POSTGRES_DB: fourcat
+      POSTGRES_PASSWORD: ""
+      POSTGRES_HOST: fourcat-db
+      POSTGRES_PORT: "5432"
+      SERVER_NAME: localhost
+      PUBLIC_PORT: "8082"
+      API_HOST: fourcat-backend
+    depends_on:
+      fourcat-db:
+        condition: service_healthy
+      fourcat-memcached:
+        condition: service_started
+    volumes:
+      - opini-4cat-data:/usr/src/app/data/
+      - opini-4cat-config:/usr/src/app/config/
+      - opini-4cat-logs:/usr/src/app/logs/
+    entrypoint: docker/docker-entrypoint.sh
+
+  fourcat-frontend:
+    profiles: ["research"]
+    image: digitalmethodsinitiative/4cat:v1.58
+    container_name: opini-4cat-frontend
+    restart: unless-stopped
+    environment: *fourcat-env
+    depends_on:
+      - fourcat-db
+      - fourcat-backend
+    ports:
+      - "127.0.0.1:8082:5000"
+    volumes:
+      - opini-4cat-data:/usr/src/app/data/
+      - opini-4cat-config:/usr/src/app/config/
+      - opini-4cat-logs:/usr/src/app/logs/
+    command: ["sh", "docker/wait-for-backend.sh"]
+
+  # ===== Profil annotate: Label Studio =====
+  label-studio:
+    profiles: ["annotate"]
+    image: heartexlabs/label-studio:1.23.2
+    container_name: opini-label-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - opini-labelstudio:/label-studio/data
+
+volumes:
+  opini-pgdata:
+    name: opini-pgdata
+  opini-4cat-db:
+    name: opini-4cat-db
+  opini-4cat-data:
+    name: opini-4cat-data
+  opini-4cat-config:
+    name: opini-4cat-config
+  opini-4cat-logs:
+    name: opini-4cat-logs
+  opini-labelstudio:
+    name: opini-labelstudio
