@@ -28,3 +28,16 @@ func TestStubButuhGPU(t *testing.T) {
 		t.Fatalf("ingin ErrButuhBuildGPU, dapat %v", err)
 	}
 }
+
+func TestPreCut(t *testing.T) {
+	s := "aéb" // é = 2 byte
+	if got := PreCut(s, 2); got != "a" {
+		t.Fatalf("PreCut memecah rune: %q", got)
+	}
+	if got := PreCut(s, 3); got != "aé" {
+		t.Fatalf("%q", got)
+	}
+	if got := PreCut(s, 10); got != s {
+		t.Fatalf("%q", got)
+	}
+}
