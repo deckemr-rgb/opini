@@ -21,24 +21,20 @@ collect, gpu. Worktree otomatis Workflow gagal (huruf drive `e:` vs `E:`) → wo
 - [MANUAL] Buat admin pertama: `.\bin\opini.exe user add --username <nama> --role admin` (kata sandi diketik sendiri).
 
 ## 4. Bukti verifikasi terakhir
+Gelombang 1 di-merge (7 branch, tanpa konflik) — 2026-12-01 ~01.55 WIB:
 ```
-> powershell -File deploy\setup-e-drive.ps1        (exit=0)
-[OK] GOPATH                    = E:\go                            diset
-[OK] GOMODCACHE                = E:\go\pkg\mod                    diset
-[OK] GOCACHE                   = E:\go\cache                      diset
-[OK] UV_CACHE_DIR              = E:\uv\cache                      diset
-[OK] OLLAMA_MODELS             = E:\opini-data\models\ollama      diset
-[OK] HF_HOME                   = E:\hf                            diset
-[OK] PLAYWRIGHT_BROWSERS_PATH  = E:\.cache\ms-playwright          dipertahankan (sudah di E:, ADR-002)
-[OK] npm_config_cache          = E:\.cache\npm                    dipertahankan (sudah di E:, ADR-002)
-[OK] OPINI_DATA                = E:\opini-data                    diset
-[info] TEMP user tidak diubah: E:\Temp
-[disk] C: 13.3 GB kosong | E: 172 GB kosong
-> icacls E:\opini-data\secrets  → hanya Administrators, SYSTEM, LENOVO (tanpa pewarisan)
+> templ generate; tailwindcss --minify; go build ./... ; go vet ./... ; staticcheck ./...
+BUILD_OK  VET_OK  SC_OK
+> go test -count=1 -p 3 ./...
+ok cmd/opini, auth, bench, collect, collect/news, collect/youtube, doctor, imgproxy, ingest, netsafe,
+   nlp, pseudo, server, store (goose up -> down-to 0 -> up), web, web/views   (16/16 paket lulus)
+> binopini.exe doctor -> 28 OK, 5 peringatan (uv/node/ffmpeg di C: ADR-004; Ollama belum), 1 GAGAL: C: 2,1 GB kosong
+> opini serve --dev ; /healthz 200, /readyz 200, /login 200, / 303 -> /login, CSP persis §5.4C
+> M0b(1) GPU: CUDA 1.307,5 post/dtk vs CPU 30,2 post/dtk = ~43x; log ORT "Node(s) placed on [CUDAExecutionProvider]" -> LULUS (docs/BENCH.md)
+> UI: docs/screenshots/m0a-ui-*.png light/dark 1536x730, 0 error konsol, 0 pelanggaran CSP, axe 0 serius/kritis
 ```
-Lingkungan awal: Docker 29.8.2 (mati; VHDX `E:\DockerDesktopWSL\...\docker_data.vhdx` 96 GB), driver NVIDIA 591.66
-(RTX 4060 Laptop, 8188 MiB), Node v22.23.0, uv 0.12.0, ffmpeg 8.1.1, git 2.54.0; Go, Ollama, yt-dlp belum ada;
-power scheme Balanced; `.wslconfig` lama hanya `nestedVirtualization=true`.
+Penyebab C: turun 13,3 -> 2,0 GB: pagefile.sys membesar ke 30,7 GB (system-managed, tekanan memori agen paralel);
+proses Opini sendiri menulis ~0,1 GB ke C:.
 
 ## 5. Utang teknis
 - `setup-e-drive.ps1 -DryRun` tetap membuat `E:\opini-data\logs` (untuk menulis log) — kecil, dibiarkan.
