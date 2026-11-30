@@ -242,9 +242,38 @@
   }
 
   // update(stats): simpan, terapkan ke chart yang terlihat, tandai sisanya tertunda.
+  // normalisasi bentuk stats backend (w2-kontrak) ke bentuk yang dipakai builder:
+  // - timeline boleh {"series":{"news":[[ts,n]]}} → timeline_by_channel (+ timeline total)
+  // - sentiment boleh hitungan (pos/neu/neg > 1) → pecahan
+  // - hours boleh memakai ISODOW 1..7 (Sen=1) → indeks 0..6
+  function normalize(s) {
+    var out = {};
+    Object.keys(s).forEach(function (k) { out[k] = s[k]; });
+    var tl = s.timeline;
+    if (tl && !Array.isArray(tl) && typeof tl === 'object') {
+      var ser = tl.series && typeof tl.series === 'object' ? tl.series : tl;
+      out.timeline_by_channel = ser;
+      var tot = {};
+      Object.keys(ser).forEach(function (k) { pairs(ser[k]).forEach(function (p) { tot[p[0]] = (tot[p[0]] || 0) + (Number(p[1]) || 0); }); });
+      out.timeline = Object.keys(tot).sort().map(function (t) { return [t, tot[t]]; });
+    }
+    var st = s.sentiment;
+    if (st && typeof st === 'object') {
+      var p = Number(st.pos) || 0, n = Number(st.neu) || 0, g = Number(st.neg) || 0, sum = p + n + g;
+      if (sum > 1.5) out.sentiment = { pos: p / sum, neu: n / sum, neg: g / sum, pending: st.pending };
+    }
+    if (Array.isArray(s.hours) && s.hours.length) {
+      var iso = s.hours.some(function (x) { return Array.isArray(x) && Number(x[0]) === 7; }) ||
+        !s.hours.some(function (x) { return Array.isArray(x) && Number(x[0]) === 0; });
+      if (iso) out.hours = s.hours.map(function (x) { return Array.isArray(x) ? [Number(x[0]) - 1, x[1], x[2]] : x; });
+    }
+    return out;
+  }
+
+  // update(stats): simpan (setelah normalisasi), terapkan ke chart yang terlihat, tandai sisanya tertunda.
   function update(stats) {
     if (!stats || typeof stats !== 'object') return;
-    last = stats;
+    last = normalize(stats);
     if (!ready) return;
     Object.keys(items).forEach(function (id) {
       var it = items[id];
