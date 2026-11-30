@@ -13,18 +13,18 @@ func TestCLSJendelaSesi(t *testing.T) {
 		want float64
 	}{
 		{"kosong", nil, 0},
-		{"satu", []Shift{{100, 0.02}}, 0.02},
-		{"satu jendela", []Shift{{100, 0.01}, {500, 0.02}, {1200, 0.01}}, 0.04},
-		{"jeda >1s memutus", []Shift{{0, 0.03}, {1500, 0.01}, {1700, 0.01}}, 0.03},
-		{"jendela >5s dipotong", []Shift{{0, 0.01}, {900, 0.01}, {1800, 0.01}, {2700, 0.01}, {3600, 0.01}, {4500, 0.01}, {5400, 0.01}}, 0.06},
-		{"tidak terurut", []Shift{{1200, 0.01}, {100, 0.01}, {500, 0.02}}, 0.04},
+		{"satu", []Shift{{T: 100, V: 0.02}}, 0.02},
+		{"satu jendela", []Shift{{T: 100, V: 0.01}, {T: 500, V: 0.02}, {T: 1200, V: 0.01}}, 0.04},
+		{"jeda >1s memutus", []Shift{{T: 0, V: 0.03}, {T: 1500, V: 0.01}, {T: 1700, V: 0.01}}, 0.03},
+		{"jendela >5s dipotong", []Shift{{T: 0, V: 0.01}, {T: 900, V: 0.01}, {T: 1800, V: 0.01}, {T: 2700, V: 0.01}, {T: 3600, V: 0.01}, {T: 4500, V: 0.01}, {T: 5400, V: 0.01}}, 0.06},
+		{"tidak terurut", []Shift{{T: 1200, V: 0.01}, {T: 100, V: 0.01}, {T: 500, V: 0.02}}, 0.04},
 	}
 	for _, c := range cases {
 		if got := CLS(c.in); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s: CLS=%v mau %v", c.name, got, c.want)
 		}
 	}
-	if s := SumShift([]Shift{{0, 0.1}, {5000, 0.2}}); math.Abs(s-0.3) > 1e-9 {
+	if s := SumShift([]Shift{{T: 0, V: 0.1}, {T: 5000, V: 0.2}}); math.Abs(s-0.3) > 1e-9 {
 		t.Errorf("SumShift=%v", s)
 	}
 }

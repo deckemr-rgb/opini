@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,11 +22,14 @@ var (
 	StatsEvery     = 2 * time.Second
 )
 
-// sseConn status satu koneksi: set post_pk terkirim (per koneksi, tanpa Last-Event-ID).
+// sseConn status satu koneksi: set post_pk yang sudah diketahui (per koneksi, tanpa Last-Event-ID).
 type sseConn struct {
 	w         http.ResponseWriter
 	rc        *http.ResponseController
-	sent      map[int64]struct{}
+	sent      map[int64]struct{} // semua pk yang sudah diproses koneksi (kartu penuh atau hanya dihitung)
+	shown     map[int64]struct{} // pk yang kartunya benar-benar dikirim ke track (target card-update)
+	perCh     map[string]int     // jumlah kartu di track per kanal (snapshot + inkremen; maks MaxTrack)
+	rec       runItemKey         // kursor rekonsiliasi koneksi (keyset run_items)
 	lastStats []byte
 	lastProg  []byte
 	doneSent  bool
@@ -94,6 +99,7 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	shutdown := l.Hub.ShutdownSignal(r) // Shutdown server → koneksi panjang ini berakhir segera
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{}) // tanpa batas tulis untuk koneksi panjang
 	h := w.Header()
@@ -106,7 +112,8 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 	sub := l.Hub.Subscribe(s.ID)
 	defer l.Hub.Unsubscribe(sub)
 	connStart := time.Now()
-	c := &sseConn{w: w, rc: rc, sent: map[int64]struct{}{}, errSent: map[string]bool{}}
+	c := &sseConn{w: w, rc: rc, sent: map[int64]struct{}{}, shown: map[int64]struct{}{}, perCh: map[string]int{},
+		rec: runItemKey{At: connStart.Add(-5 * time.Second), PK: -1}, errSent: map[string]bool{}}
 	v := l.viewer(r, s.ID, s.terms())
 
 	// 1) snapshot per kanal → 2) stats lengkap → 3) progress (+ done bila sudah selesai) → inkremen.
@@ -122,7 +129,9 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, cr := range rows {
 			c.sent[cr.PK] = struct{}{}
+			c.shown[cr.PK] = struct{}{}
 		}
+		c.perCh[ch] = len(rows)
 		html, err := renderHTML(ctx, views.TrackCards(channelVM(ch, pm, 0, cards)))
 		if err != nil {
 			l.Log.Error("sse: render snapshot", "err", err)
@@ -132,7 +141,7 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := l.sendStats(ctx, c, s.ID); err != nil {
+	if _, err := l.sendStats(ctx, c, s.ID, false); err != nil {
 		return
 	}
 	if err := l.sendProgress(ctx, c, s, true); err != nil {
@@ -148,27 +157,30 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-shutdown:
+			return
 		case <-hb.C:
 			if err := c.comment("hb"); err != nil {
 				return
 			}
 		case <-st.C:
 			if statsDirty {
-				statsDirty = false
-				if err := l.sendStats(ctx, c, s.ID); err != nil {
+				stale, err := l.sendStats(ctx, c, s.ID, false)
+				if err != nil {
 					return
 				}
+				statsDirty = stale // cache hub masih kotor (throttle) → coba lagi tick berikut
 			}
 		case <-sub.C:
 			p := sub.Take()
 			if p.Reconcile {
-				pks, err := SessionPKsSince(ctx, l.DB, s.ID, connStart.Add(-5*time.Second), 500)
+				pks, err := l.reconcilePKs(ctx, c, s.ID)
 				if err != nil {
 					l.Log.Warn("sse: rekonsiliasi", "err", err)
 				}
 				p.New = append(p.New, pks...)
 			}
-			n, err := l.sendNew(ctx, c, v, p.New)
+			n, err := l.sendNew(ctx, c, v, s.ID, p.New)
 			if err != nil {
 				return
 			}
@@ -178,30 +190,111 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			u, err := l.sendUpdates(ctx, c, v, p.Updated)
+			upd := p.Updated
+			if p.RefreshAll {
+				upd = make([]int64, 0, len(c.shown))
+				for pk := range c.shown {
+					upd = append(upd, pk)
+				}
+			}
+			u, err := l.sendUpdates(ctx, c, v, upd)
 			if err != nil {
 				return
 			}
 			if u > 0 {
 				statsDirty = true
 			}
+			wasDone := c.doneSent
 			if p.Progress || p.Done || p.Reconcile {
 				if !c.doneSent || p.Done {
 					if err := l.sendProgress(ctx, c, s, false); err != nil {
 						return
 					}
 				}
-				if p.Done || p.Reconcile {
+				if p.Reconcile {
 					statsDirty = true
 				}
+			}
+			if p.Done || (!wasDone && c.doneSent) {
+				// stats akhir segera setelah done (tanpa throttle 2 s), bukan menunggu tick/rekonsiliasi
+				stale, err := l.sendStats(ctx, c, s.ID, true)
+				if err != nil {
+					return
+				}
+				statsDirty = statsDirty || stale
 			}
 		}
 	}
 }
 
-// sendNew mengirim kartu baru yang belum terkirim, dikelompokkan per kanal (`items-<kanal>`).
-// Per kanal maksimal MaxTrack kartu terbaru per event; sisanya ditandai terkirim (track dipangkas).
-func (l *Live) sendNew(ctx context.Context, c *sseConn, v Viewer, pks []int64) (int, error) {
+// reconcilePKs pk sesi sejak kursor rekonsiliasi koneksi (tumpang-tindih 10 s, berhalaman keyset —
+// tidak berhenti di 500) yang belum diproses koneksi ini. Kursor maju ke baris terakhir yang diproses.
+func (l *Live) reconcilePKs(ctx context.Context, c *sseConn, sid string) ([]int64, error) {
+	var out []int64
+	seen := map[int64]bool{}
+	from := runItemKey{At: c.rec.At.Add(-pollOverlap), PK: -1}
+	last, err := scanRunItems(ctx, l.DB, sid, from, func(k runItemKey) {
+		if _, ok := c.sent[k.PK]; ok || seen[k.PK] {
+			return
+		}
+		seen[k.PK] = true
+		out = append(out, k.PK)
+	})
+	if last.after(c.rec) {
+		c.rec = last
+	}
+	return out, err
+}
+
+// freshRow pk baru + kanalnya.
+type freshRow struct {
+	PK       int64
+	Platform string
+}
+
+// freshPKs memetakan pk ke kanal dengan kueri ringan (tanpa membangun kartu), TERBARU DULU
+// (min first_seen_at DESC); pk yang bukan milik sesi dibuang.
+func (l *Live) freshPKs(ctx context.Context, sid string, pks []int64) ([]freshRow, error) {
+	rows, err := l.DB.Query(ctx, `
+SELECT ri.post_pk, p.platform FROM run_items ri
+JOIN collection_runs cr ON cr.id = ri.run_id
+JOIN posts p ON p.post_pk = ri.post_pk
+WHERE cr.search_session_id = $1::uuid AND ri.post_pk = ANY($2)
+GROUP BY ri.post_pk, p.platform
+ORDER BY min(ri.first_seen_at) DESC, ri.post_pk DESC`, sid, pks)
+	if err != nil {
+		return nil, fmt.Errorf("kanal pk baru: %w", err)
+	}
+	defer rows.Close()
+	var out []freshRow
+	for rows.Next() {
+		var f freshRow
+		if err := rows.Scan(&f.PK, &f.Platform); err != nil {
+			return nil, fmt.Errorf("scan pk baru: %w", err)
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// countStubs penanda kartu yang tidak dikirim karena track kanal sudah penuh: elemen <template>
+// kosong ber-id card-{pk} (tidak dirender browser). live.js tidak menyisipkan apa pun ke track
+// penuh dan hanya menghitung `id="card-` di pill "+N baru" — tanpa query kartu/dekripsi di server.
+func countStubs(pks []int64) []byte {
+	var b bytes.Buffer
+	for _, pk := range pks {
+		b.WriteString(`<template id="card-`)
+		b.WriteString(strconv.FormatInt(pk, 10))
+		b.WriteString(`" data-count-only></template>`)
+	}
+	return b.Bytes()
+}
+
+// sendNew mengirim kartu baru yang belum diproses, per kanal (`items-<kanal>`), TERBARU DULU (cocok
+// dengan hx-swap="afterbegin": kartu terbaru di awal track). Hanya pk yang masih muat di track
+// (MaxTrack − kartu yang sudah ada di kanal itu) yang diambil kartunya dan dirender; sisanya dikirim
+// sebagai penanda hitung (countStubs). Mengembalikan jumlah pk baru (kartu + penanda).
+func (l *Live) sendNew(ctx context.Context, c *sseConn, v Viewer, sid string, pks []int64) (int, error) {
 	var fresh []int64
 	seen := map[int64]bool{}
 	for _, pk := range pks {
@@ -215,39 +308,79 @@ func (l *Live) sendNew(ctx context.Context, c *sseConn, v Viewer, pks []int64) (
 		return 0, nil
 	}
 	sort.Slice(fresh, func(i, j int) bool { return fresh[i] < fresh[j] })
-	cards, rows, err := CardsByPK(ctx, l.DB, v, fresh)
+	frs, err := l.freshPKs(ctx, sid, fresh)
 	if err != nil {
 		l.Log.Warn("sse: kartu baru", "err", err)
 		return 0, nil
 	}
-	by := map[string][]templ.Component{}
+	for _, pk := range fresh { // pk di luar sesi pun tidak diproses ulang
+		c.sent[pk] = struct{}{}
+	}
+	type chBatch struct{ full, count []int64 }
+	by := map[string]*chBatch{}
 	var order []string
-	for i, cr := range rows {
-		c.sent[cr.PK] = struct{}{}
-		ch := cr.Platform
+	for _, f := range frs {
+		ch := f.Platform
 		if len(cleanChannels([]string{ch})) == 0 {
 			continue
 		}
-		if _, ok := by[ch]; !ok {
+		b := by[ch]
+		if b == nil {
+			b = &chBatch{}
+			by[ch] = b
 			order = append(order, ch)
 		}
-		by[ch] = append(by[ch], views.MediaCard(cards[i]))
+		if c.perCh[ch]+len(b.full) < MaxTrack {
+			b.full = append(b.full, f.PK)
+		} else {
+			b.count = append(b.count, f.PK)
+		}
+	}
+	var want []int64
+	for _, ch := range order {
+		want = append(want, by[ch].full...)
+	}
+	cardsByPK := map[int64]views.CardVM{}
+	if len(want) > 0 {
+		cards, rows, err := CardsByPK(ctx, l.DB, v, want)
+		if err != nil {
+			l.Log.Warn("sse: kartu baru", "err", err)
+		}
+		for i, cr := range rows {
+			cardsByPK[cr.PK] = cards[i]
+		}
 	}
 	sent := 0
 	for _, ch := range order {
-		comps := by[ch]
-		if len(comps) > MaxTrack {
-			comps = comps[len(comps)-MaxTrack:]
+		b := by[ch]
+		var comps []templ.Component
+		var pksShown []int64
+		for _, pk := range b.full {
+			if cd, ok := cardsByPK[pk]; ok {
+				comps = append(comps, views.MediaCard(cd))
+				pksShown = append(pksShown, pk)
+			}
 		}
-		html, err := renderHTML(ctx, comps...)
-		if err != nil {
-			l.Log.Error("sse: render kartu", "err", err)
-			continue
+		if len(comps) > 0 {
+			html, err := renderHTML(ctx, comps...)
+			if err != nil {
+				l.Log.Error("sse: render kartu", "err", err)
+			} else {
+				if err := c.writeEvent("items-"+ch, html); err != nil {
+					return sent, err
+				}
+				c.perCh[ch] += len(comps)
+				for _, pk := range pksShown {
+					c.shown[pk] = struct{}{}
+				}
+			}
 		}
-		if err := c.writeEvent("items-"+ch, html); err != nil {
-			return sent, err
+		if len(b.count) > 0 {
+			if err := c.writeEvent("items-"+ch, countStubs(b.count)); err != nil {
+				return sent, err
+			}
 		}
-		sent += len(comps)
+		sent += len(b.full) + len(b.count)
 	}
 	return sent, nil
 }
@@ -257,11 +390,11 @@ func oobAttr(html []byte) []byte {
 	return bytes.Replace(html, []byte("<article "), []byte(`<article hx-swap-oob="outerHTML" `), 1)
 }
 
-// sendUpdates mengirim `card-update` untuk post yang sudah terkirim di koneksi ini.
+// sendUpdates mengirim `card-update` untuk post yang kartunya tampil di koneksi ini.
 func (l *Live) sendUpdates(ctx context.Context, c *sseConn, v Viewer, pks []int64) (int, error) {
 	var mine []int64
 	for _, pk := range pks {
-		if _, ok := c.sent[pk]; ok {
+		if _, ok := c.shown[pk]; ok {
 			mine = append(mine, pk)
 		}
 	}
@@ -287,18 +420,19 @@ func (l *Live) sendUpdates(ctx context.Context, c *sseConn, v Viewer, pks []int6
 	return len(cards), c.writeEvent("card-update", all)
 }
 
-// sendStats mengirim stats (cache hub) bila berubah sejak kiriman terakhir.
-func (l *Live) sendStats(ctx context.Context, c *sseConn, sid string) error {
-	b, err := l.statsJSON(ctx, sid)
+// sendStats mengirim stats (cache hub) bila berubah sejak kiriman terakhir. force melewati throttle
+// hub (dipakai saat done). stale = cache yang dipakai masih kotor (perlu dicoba lagi).
+func (l *Live) sendStats(ctx context.Context, c *sseConn, sid string, force bool) (bool, error) {
+	b, stale, err := l.statsJSON(ctx, sid, force)
 	if err != nil {
 		l.Log.Warn("sse: stats", "err", err)
-		return nil
+		return true, nil
 	}
 	if bytes.Equal(b, c.lastStats) {
-		return nil
+		return stale, nil
 	}
 	c.lastStats = b
-	return c.writeEvent("stats", b)
+	return stale, c.writeEvent("stats", b)
 }
 
 // sendBaru memperbarui rail "Baru masuk".

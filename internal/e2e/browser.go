@@ -227,11 +227,14 @@ func (t *tab) axe() ([]string, error) {
 }
 
 type cardInfo struct {
-	ID    string `json:"id"`
-	Href  string `json:"href"`
-	Label string `json:"label"`
-	Text  string `json:"text"`
-	HTML  string `json:"html"`
+	ID       string `json:"id"`
+	Platform string `json:"platform"` // data-platform kartu
+	Author   string `json:"author"`   // teks .author-name (nama sumber)
+	Title    string `json:"title"`    // teks .mtitle
+	Href     string `json:"href"`
+	Label    string `json:"label"`
+	Text     string `json:"text"`
+	HTML     string `json:"html"`
 }
 
 func (c cardInfo) pk() (int64, bool) {
@@ -380,10 +383,8 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 	resultsURL := e.base + loc
 
 	// --- time-to-first-card ---
+	// Batas sama untuk fixture & --live (collector nyata): hasil live dicatat apa adanya terhadap 5 s.
 	limit := MaxTTFC
-	if o.Live {
-		limit = 60 * time.Second
-	}
 	if _, err := waitJS(adm.ctx, `!!document.querySelector('article[id^="card-"]')`, 90*time.Second); err != nil {
 		r.Add("time-to-first-card", false, "tidak ada kartu", "≤ "+limit.String(), err.Error())
 	} else {
@@ -393,7 +394,7 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 				ttfc = d
 			}
 		}
-		r.Add("time-to-first-card", ttfc <= limit, fmt.Sprintf("%d ms", ttfc.Milliseconds()), "≤ "+limit.String(), "submit → elemen [id^=card-] pertama di DOM")
+		r.Add("time-to-first-card", ttfc <= limit, fmt.Sprintf("%d ms", ttfc.Milliseconds()), "≤ "+limit.String(), "submit → elemen [id^=card-] pertama di DOM ("+boolStr(o.Live, "collector nyata", "fixture")+")")
 		e.say("kartu pertama: %d ms", ttfc.Milliseconds())
 	}
 
@@ -635,27 +636,36 @@ func (e *env) checkAdminCards(ctx context.Context, t *tab) {
 	r.Add("tautan Buka Sumber/Tonton = URL asli DB", checked > 0 && len(bad) == 0,
 		fmt.Sprintf("%d/%d cocok", checked-len(bad), checked), "semua", strings.Join(first(bad, 3), "; "))
 
-	// XSS: tidak ada <img src=x> hasil injeksi, judul tampil sebagai teks bila kartunya ada di DOM.
+	// XSS: post XSS (fixture: satu-satunya item portal → prioritas & tanggal teratas) HARUS dirender di
+	// DOM — kartu track (judul literal terlihat sebagai teks) dan rail "Baru masuk" — lalu dipastikan
+	// tidak ada <img src=x> hasil injeksi dan tidak ada dialog JS. Tidak dirender = GAGAL (bukan lulus hampa).
 	var xssPK int64
 	_ = e.pool.QueryRow(ctx, `SELECT post_pk FROM posts WHERE native_id=$1`, fixture.XSSNativeID).Scan(&xssPK)
 	injected, _ := evalJS[bool](t.ctx, `!!document.querySelector('img[src="x"]')`, 3*time.Second, false)
-	note, visible := "post XSS tidak ada di DB", false
+	inRail, _ := evalJS[bool](t.ctx, `(function(){var b=document.getElementById('baru-masuk');return !!b && (b.textContent||'').indexOf(`+
+		strconv.Quote(fixture.XSSTitle)+`)>=0;})()`, 3*time.Second, false)
+	_, dialogs, _ := t.snapshot()
+	note, visible, literal := "post XSS tidak ada di DB", false, false
 	if xssPK > 0 {
-		note = fmt.Sprintf("post_pk %d tidak di DOM (bukan 24 teratas)", xssPK)
+		note = fmt.Sprintf("post_pk %d TIDAK dirender di track", xssPK)
 		for _, c := range cards {
 			if c.ID == fmt.Sprintf("card-%d", xssPK) {
 				visible = true
-				note = "kartu tampil; judul ter-escape"
-				if !strings.Contains(c.Text, fixture.XSSTitle) {
-					note = "kartu tampil tetapi judul literal tidak ditemukan"
-				}
+				literal = strings.Contains(c.Title, fixture.XSSTitle)
+				note = boolStr(literal, "kartu tampil; judul literal sebagai teks", "kartu tampil tetapi judul literal tidak ditemukan")
 			}
 		}
+		note += "; rail Baru masuk " + boolStr(inRail, "memuat judul literal", "tidak memuat judul")
 	}
+	pass := !injected && len(dialogs) == 0
 	if e.opt.Live {
 		note = "mode --live: post XSS tidak disuntikkan"
+	} else {
+		pass = pass && visible && literal
 	}
-	r.Add("XSS judul <img onerror> ter-escape", !injected, boolStr(visible, "terlihat", "tidak terlihat"), "tanpa img[src=x]", note)
+	r.Add("XSS judul <img onerror> ter-escape", pass,
+		fmt.Sprintf("%s, img[src=x]=%v, dialog=%d", boolStr(visible, "dirender", "tidak dirender"), injected, len(dialogs)),
+		"dirender, tanpa img[src=x] & dialog", note)
 }
 
 func (e *env) checkMenu(t *tab) {
@@ -712,7 +722,7 @@ func (e *env) checkCoder(ctx context.Context, t *tab, resultsURL string) {
 		e.log.Warn("nama asli tidak terbaca", "err", err)
 	}
 	var bad []string
-	var differ int
+	var differ, checkedNames int
 	for _, c := range cards {
 		pk, ok := c.pk()
 		if !ok {
@@ -728,15 +738,26 @@ func (e *env) checkCoder(ctx context.Context, t *tab, resultsURL string) {
 				bad = append(bad, c.ID+" memuat source_url")
 			}
 		}
+		// Nama asli hanya dicek pada elemen nama sumber (.author-name): judul/teks konten publik boleh
+		// memuat nama lembaga (mis. "... | Liputan6"). Kartu berita dikecualikan: sumbernya outlet
+		// (lembaga media publik, posts.outlet), bukan identitas pribadi.
+		if c.Platform == "news" {
+			continue
+		}
+		checkedNames++
 		for _, n := range names {
-			if strings.Contains(c.Text, n) {
-				bad = append(bad, fmt.Sprintf("%s memuat nama asli %q", c.ID, n))
+			if strings.Contains(c.Author, n) {
+				bad = append(bad, fmt.Sprintf("%s nama sumber memuat nama asli %q", c.ID, n))
 				break
 			}
 		}
+		if !strings.HasPrefix(c.Author, "Akun #") && c.Author != "Kanal YouTube" && c.Author != "Akun anonim" {
+			bad = append(bad, fmt.Sprintf("%s nama sumber bukan pseudonim (%q)", c.ID, c.Author))
+		}
 	}
 	r.Add("coder: kartu tanpa source_url/nama asli", len(cards) > 0 && len(bad) == 0,
-		fmt.Sprintf("%d kartu, %d dgn source_url≠url_public, %d nama dicek", len(cards), differ, len(names)), "0 bocor", strings.Join(first(bad, 3), "; "))
+		fmt.Sprintf("%d kartu (%d non-berita dicek nama sumbernya), %d dgn source_url≠url_public, %d nama asli dicari", len(cards), checkedNames, differ, len(names)),
+		"0 bocor", strings.Join(first(bad, 3), "; "))
 }
 
 // realNames nama tampilan & handle asli penulis non-berita (dari fixture; berita memakai outlet).

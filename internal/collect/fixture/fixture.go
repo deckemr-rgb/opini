@@ -81,8 +81,10 @@ func FindDir(start string) (string, error) {
 	}
 }
 
-// Load memuat ketiga collector fixture (gdelt, gnews, ytdlp) dari dir testdata. Tanggal digeser sehingga
-// item terbaru = now-1 jam (urutan relatif dipertahankan). Satu post XSS disisipkan di urutan ke-2 gdelt.
+// Load memuat collector fixture (gdelt, gnews, ytdlp) dari dir testdata. Tanggal digeser sehingga
+// item terbaru = now-1 jam (urutan relatif dipertahankan). Post XSS menjadi satu-satunya item collector
+// "portal": prioritas tampilan tertinggi (portal › GDELT › Google News) dan tanggal terbaru, sehingga
+// kartunya PASTI dirender di track berita (24 teratas) dan rail — uji XSS E2E tidak lulus secara hampa.
 func Load(dir string, now time.Time, delay time.Duration) ([]*Collector, error) {
 	read := func(rel string) ([]byte, error) {
 		b, err := os.ReadFile(filepath.Join(dir, rel))
@@ -99,7 +101,7 @@ func Load(dir string, now time.Time, delay time.Duration) ([]*Collector, error) 
 	if err != nil {
 		return nil, fmt.Errorf("parse fixture gdelt: %w", err)
 	}
-	gd = insertAt(gd, 1, XSSItem())
+	pt := []collect.RawItem{XSSItem()}
 	if b, err = read(filepath.Join("gnews", "banjir_jakarta.xml")); err != nil {
 		return nil, err
 	}
@@ -114,18 +116,19 @@ func Load(dir string, now time.Time, delay time.Duration) ([]*Collector, error) 
 	if err != nil {
 		return nil, fmt.Errorf("parse fixture youtube: %w", err)
 	}
-	for _, l := range [][]collect.RawItem{gd, gn, yt} {
+	for _, l := range [][]collect.RawItem{gd, gn, yt, pt} {
 		Rebase(l, now)
 	}
 	setCollector(gd, "gdelt")
 	setCollector(gn, "gnews")
 	setCollector(yt, "ytdlp")
+	setCollector(pt, "portal")
 	return []*Collector{
 		{PlatformKey: collect.News, NameKey: "gdelt", Items: gd, Delay: delay},
 		{PlatformKey: collect.News, NameKey: "gnews", Items: gn, Delay: delay},
 		{PlatformKey: collect.YouTube, NameKey: "ytdlp", Items: yt, Delay: delay},
-		// portal: kosong agar collector portal asli (bila ter-merge) tidak menyentuh internet saat E2E.
-		{PlatformKey: collect.News, NameKey: "portal", Delay: delay},
+		// portal: hanya post XSS (collector portal asli tidak menyentuh internet saat E2E).
+		{PlatformKey: collect.News, NameKey: "portal", Items: pt, Delay: delay},
 	}, nil
 }
 
@@ -140,19 +143,9 @@ func XSSItem() collect.RawItem {
 		Text:               XSSTitle + " banjir Jakarta (post uji XSS E2E)",
 		TextOrigin:         "article",
 		Lang:               "id",
-		Collector:          "gdelt",
+		Collector:          "portal",
 		CreatedAtPrecision: "exact",
 	}
-}
-
-func insertAt(l []collect.RawItem, i int, it collect.RawItem) []collect.RawItem {
-	if i > len(l) {
-		i = len(l)
-	}
-	l = append(l, collect.RawItem{})
-	copy(l[i+1:], l[i:])
-	l[i] = it
-	return l
 }
 
 func setCollector(l []collect.RawItem, name string) {
