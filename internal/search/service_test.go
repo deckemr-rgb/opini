@@ -358,7 +358,22 @@ func TestSessionEndToEnd(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `SELECT id FROM collection_runs WHERE search_session_id = $1::uuid AND collector='gdelt'`, sid).Scan(&gdRun); err != nil {
 		t.Fatal(err)
 	}
+	// R2: run yang sudah 'selesai' tidak boleh dihidupkan kembali → job dibatalkan, collector tidak dipanggil.
 	res, err := rc.Insert(ctx, jobs.CollectArgs{RunID: gdRun}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForDB(t, 30*time.Second, "job run selesai dibatalkan", func() bool {
+		return count(t, e.pool, `SELECT count(*) FROM river_job WHERE id = $1 AND state = 'cancelled'`, res.Job.ID) == 1
+	})
+	if gd.calls != 1 {
+		t.Fatalf("collector gdelt dipanggil ulang untuk run selesai (%d)", gd.calls)
+	}
+	// Ulang setelah crash (run masih terbuka) → ingest idempoten, tanpa duplikat.
+	if _, err := e.pool.Exec(ctx, `UPDATE collection_runs SET status = 'berjalan' WHERE id = $1`, gdRun); err != nil {
+		t.Fatal(err)
+	}
+	res, err = rc.Insert(ctx, jobs.CollectArgs{RunID: gdRun}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

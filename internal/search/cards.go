@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,14 +23,35 @@ const MaxTrack = 24
 // Viewer konteks penampil: peran menentukan apakah URL asli & nama penulis boleh terlihat.
 type Viewer struct {
 	Role  string       // admin|peneliti|coder
-	Keys  *pseudo.Keys // nil → nama asli tidak bisa didekripsi (pakai pseudonim)
+	Keys  *pseudo.Keys // nil → nama asli tidak bisa didekripsi (pakai pseudonim); hanya diisi untuk admin
 	Terms []string     // kata kunci sesi untuk highlight
 	SID   string       // sesi (untuk scope author_hash & match_type); "" = lintas sesi
 	Now   time.Time
+
+	// audit dipanggil SEKALI per Viewer (= satu permintaan halaman / satu koneksi SSE) saat identitas
+	// asli penulis pertama kali berhasil didekripsi. nil → tidak dicatat (mis. test unit).
+	audit *identityAudit
 }
 
-// canSeeIdentity hanya admin/peneliti yang melihat source_url & nama asli penulis.
-func (v Viewer) canSeeIdentity() bool { return v.Role == "admin" || v.Role == "peneliti" }
+// identityAudit pencatat audit_log 'lihat_identitas' satu kali per permintaan/koneksi.
+type identityAudit struct {
+	once sync.Once
+	fn   func()
+}
+
+func (a *identityAudit) note() {
+	if a == nil || a.fn == nil {
+		return
+	}
+	a.once.Do(a.fn)
+}
+
+// canSeeSourceURL admin & peneliti boleh melihat source_url (KONSEP-GO §peran); coder hanya url_public.
+func (v Viewer) canSeeSourceURL() bool { return v.Role == "admin" || v.Role == "peneliti" }
+
+// canSeeAuthorIdentity hanya admin yang boleh melihat nama/handle asli hasil dekripsi authors_private
+// (PROMPT §2.6: "Identitas asli dienkripsi dan hanya bisa dilihat admin").
+func (v Viewer) canSeeAuthorIdentity() bool { return v.Role == "admin" }
 
 // cardRow kolom mentah satu post untuk kartu.
 type cardRow struct {
@@ -57,7 +79,10 @@ type cardRow struct {
 	FirstSeenAt *time.Time
 }
 
-// cardSelect kolom + join bersama. $1 = scope_id ("session:<sid>" atau kosong), $2 = sid (kosong = tanpa sesi).
+// cardSelect kolom + join bersama. $1 = scope_id ("session:<sid>" atau kosong), $2 = sid sebagai TEXT
+// (kosong = tanpa sesi). Filter sesi: kolom uuid dibandingkan dengan NULLIF($2::text, <teks kosong>)::uuid (cast di sisi
+// parameter agar indeks collection_runs_session_idx terpakai); kueri lain yang menyambung cardSelect dan
+// memakai $2 harus memakai bentuk yang sama (tipe $2 = text) agar tidak terjadi "inconsistent types deduced".
 const cardSelect = `
 SELECT p.post_pk, p.platform, p.native_id, p.source_url, p.url_public, p.outlet, p.title, p.text, p.created_at,
   p.image_hash, ic.status, p.duration_s, p.metrics, p.collector, p.availability,
@@ -66,9 +91,9 @@ SELECT p.post_pk, p.platform, p.native_id, p.source_url, p.url_public, p.outlet,
   p.author_pk,
   (SELECT l.label FROM labels l WHERE l.post_pk = p.post_pk AND l.task = 'sentiment' ORDER BY l.created_at DESC LIMIT 1),
   COALESCE((SELECT bool_and(ri.match_type = 'weak_match') FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
-            WHERE ri.post_pk = p.post_pk AND cr.search_session_id::text = $2), false),
+            WHERE ri.post_pk = p.post_pk AND cr.search_session_id = NULLIF($2::text, '')::uuid), false),
   (SELECT min(ri.first_seen_at) FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
-            WHERE ri.post_pk = p.post_pk AND cr.search_session_id::text = $2)
+            WHERE ri.post_pk = p.post_pk AND cr.search_session_id = NULLIF($2::text, '')::uuid)
 FROM posts p
 LEFT JOIN authors_private ap ON ap.author_pk = p.author_pk
 LEFT JOIN img_cache ic ON ic.hash = p.image_hash`
@@ -130,7 +155,7 @@ const collectorRank = `CASE WHEN p.collector LIKE 'portal%' THEN 0 WHEN p.collec
 func TopCards(ctx context.Context, db *pgxpool.Pool, v Viewer, channel string, limit int) ([]views.CardVM, []cardRow, error) {
 	sql := cardSelect + `
 WHERE p.post_pk IN (SELECT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
-                    WHERE cr.search_session_id::text = $2)
+                    WHERE cr.search_session_id = NULLIF($2::text, '')::uuid)
   AND p.platform = $3
 ORDER BY ` + collectorRank + `, p.created_at DESC NULLS LAST, p.post_pk DESC
 LIMIT $4`
@@ -194,8 +219,9 @@ func metricsOf(b []byte) map[string]int64 {
 	return m
 }
 
-// SourceName nama sumber sesuai peran: berita = outlet; lainnya = nama asli (admin/peneliti, bila
-// kunci instans tersedia) atau pseudonim "Akun #<8 hex author_hash>".
+// SourceName nama sumber sesuai peran: berita = outlet; lainnya = nama asli (HANYA admin, bila kunci
+// instans tersedia; dekripsi pertama per permintaan dicatat ke audit_log) atau pseudonim
+// "Akun #<8 hex author_hash>".
 func (v Viewer) SourceName(r cardRow) string {
 	if r.Platform == "news" {
 		if o := deref(r.Outlet); o != "" {
@@ -203,12 +229,13 @@ func (v Viewer) SourceName(r cardRow) string {
 		}
 		return ingest.DomainOf(r.SourceURL)
 	}
-	if v.canSeeIdentity() && v.Keys != nil {
+	if v.canSeeAuthorIdentity() && v.Keys != nil {
 		for _, enc := range [][]byte{r.NameEnc, r.HandleEnc} {
 			if len(enc) == 0 {
 				continue
 			}
 			if b, err := v.Keys.Open(enc); err == nil && strings.TrimSpace(string(b)) != "" {
+				v.audit.note()
 				return strings.TrimSpace(string(b))
 			}
 		}
@@ -226,9 +253,9 @@ func pseudonym(r cardRow) string {
 	return "Akun anonim"
 }
 
-// LinkURL URL tujuan tombol: coder hanya url_public.
+// LinkURL URL tujuan tombol: admin/peneliti source_url; coder hanya url_public.
 func (v Viewer) LinkURL(r cardRow) string {
-	if v.canSeeIdentity() && r.SourceURL != "" {
+	if v.canSeeSourceURL() && r.SourceURL != "" {
 		return r.SourceURL
 	}
 	return r.URLPublic
