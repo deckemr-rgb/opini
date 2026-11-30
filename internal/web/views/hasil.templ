@@ -1,0 +1,589 @@
+package views
+
+import "strconv"
+
+// ===== View-model halaman hasil pencarian (milik agen LIVE; di luar kontrak vm.go) =====
+
+// HasilVM halaman /pencarian/{id}.
+type HasilVM struct {
+	ID          string
+	Query       string
+	Variants    []string
+	Mode        string
+	Status      string // berjalan|selesai|gagal|dibatalkan
+	StatusLabel string
+	CreatedAt   string
+	Channels    []HasilChannelVM
+	KPI         HasilKPIVM
+	Stats       any // stats awal (JSON ke #stats-awal)
+	Baru        []BaruVM
+	Notifs      []NotifVM
+}
+
+// HasilChannelVM satu kanal: strip progres + carousel galeri.
+type HasilChannelVM struct {
+	Key    string
+	Label  string
+	Status string // berjalan|selesai|gagal|ratelimit|antri|jeda
+	Found  int
+	Target int
+	Total  int // jumlah post kanal di sesi (Lihat semua)
+	Error  string
+	Cards  []CardVM
+}
+
+// HasilKPIVM 4 KPI live (sudah diformat).
+type HasilKPIVM struct {
+	Total      string
+	Sources    string
+	Engagement string
+	SentNet    string // "+12" / "menyusul"
+	Pos        int    // persen
+	Neu        int
+	Neg        int
+}
+
+// BaruVM satu baris rail "Baru masuk".
+type BaruVM struct {
+	PostPK   int64
+	Platform string
+	Title    string
+	Source   string
+	When     string
+	URL      string
+}
+
+// ListRowVM satu baris Daftar padat / Explorer.
+type ListRowVM struct {
+	PostPK     int64
+	Platform   string
+	Title      []Seg
+	Source     string
+	Date       string
+	URL        string
+	Sentiment  string
+	Engagement string
+	Weak       bool
+}
+
+// ListPageVM satu halaman keyset (100 baris) + tautan "Muat lagi".
+type ListPageVM struct {
+	Rows     []ListRowVM
+	NextURL  string // "" = habis
+	Capped   bool   // batas 500 baris DOM tercapai
+	MoreHref string // Explorer terfilter saat dibatasi
+}
+
+// LinksVM tab Tautan & Media.
+type LinksVM struct {
+	Links  []LinkVM
+	Videos []VideoVM
+	Images []ImageVM
+}
+
+// LinkVM tautan paling banyak dibagikan.
+type LinkVM struct {
+	URL      string
+	Title    string
+	Domain   string
+	Img      string
+	Shares   int
+	Channels []string
+}
+
+// VideoVM video YouTube paling banyak dirujuk.
+type VideoVM struct {
+	ID    string
+	Title string
+	URL   string
+	Img   string
+	Refs  int
+}
+
+// ImageVM satu gambar di galeri.
+type ImageVM struct {
+	PostPK int64
+	Img    string
+	Title  string
+	URL    string
+}
+
+// TimelineDayVM satu hari di tab Timeline.
+type TimelineDayVM struct {
+	Label string
+	Rows  []ListRowVM
+}
+
+func hasilStatusIcon(s string) string {
+	switch s {
+	case "selesai":
+		return "✓"
+	case "gagal":
+		return "⚠"
+	case "ratelimit", "jeda":
+		return "⏸"
+	}
+	return "⏳"
+}
+
+func hasilStatusText(s string) string {
+	switch s {
+	case "selesai":
+		return "selesai"
+	case "gagal":
+		return "gagal"
+	case "ratelimit":
+		return "batas laju"
+	case "jeda":
+		return "dijeda"
+	case "antri":
+		return "antre"
+	}
+	return "berjalan"
+}
+
+func pctOf(found, target int) int {
+	if target <= 0 {
+		return 0
+	}
+	p := found * 100 / target
+	if p > 100 {
+		p = 100
+	}
+	return p
+}
+
+func pctStr(found, target int) string { return strconv.Itoa(pctOf(found, target)) }
+
+func donutCSS(k HasilKPIVM) templ.SafeCSS {
+	a := k.Pos
+	b := k.Pos + k.Neu
+	c := k.Pos + k.Neu + k.Neg
+	if c == 0 {
+		return templ.SafeCSS("background:conic-gradient(var(--muted) 0 100%)")
+	}
+	return templ.SafeCSS("background:conic-gradient(var(--pos) 0 " + strconv.Itoa(a) + "%,var(--neu) 0 " + strconv.Itoa(b) + "%,var(--neg) 0 " + strconv.Itoa(c) + "%,var(--muted) 0 100%)")
+}
+
+func barCSS(found, target int) templ.SafeCSS {
+	return templ.SafeCSS("width:" + pctStr(found, target) + "%")
+}
+
+func explorerHref(sid, ch string) string {
+	return "/explorer?sid=" + sid + "&ch=" + ch
+}
+
+func channelSub(c HasilChannelVM) string {
+	switch c.Key {
+	case "news":
+		return "Artikel berita bergambar, prioritas portal › GDELT › Google News"
+	case "youtube":
+		return "Video dengan thumbnail, durasi, dan jumlah tayangan"
+	}
+	return "Hasil terbaru kanal " + platformLabel(c.Key)
+}
+
+// HasilPage halaman hasil pencarian live (PROMPT §5.4B). Render awal lengkap dari DB; SSE melanjutkan.
+templ HasilPage(p PageVM, vm HasilVM) {
+	@LayoutCharts(p) {
+		@templ.JSONScript("stats-awal", vm.Stats)
+		<div class="hasil" hx-ext="sse" sse-connect={ "/api/search/" + vm.ID + "/stream" } data-sid={ vm.ID }>
+			<div id="stats-sink" sse-swap="stats,progress,channel_error,done,card-update" hx-swap="none" hidden></div>
+			for _, c := range vm.Channels {
+				<div hidden sse-swap={ "snapshot-" + c.Key } hx-target={ "#track-" + c.Key } hx-swap="innerHTML"></div>
+			}
+			<div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+			@hasilTop(vm)
+			<div class="layout-grid mt-3">
+				<div class="col-main">
+					@hasilTabs(vm)
+					<div class="chart-grid">
+						@ChartCard("volume", "Volume per waktu", "Area bertumpuk per kanal (WIB)", true)
+						@ChartCard("sentimen", "Sentimen", "Donut + bar per kanal", true)
+						@ChartCard("kanal", "Hasil per kanal", "", true)
+						@ChartCard("kata", "Kata/frasa teratas", "Dari teks ternormalisasi, tanpa stopword", true)
+						@ChartCard("hashtag", "Hashtag teratas", "", true)
+						@ChartCard("domain", "Domain & tautan teratas", "Domain berita + tautan yang dibagikan", true)
+						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
+						@ChartCard("peta", "Peta provinsi", "Tersedia setelah pengayaan lokasi", false)
+						@ChartCard("entitas", "Entitas teratas", "Aktif setelah M3", false)
+						@ChartCard("klaster", "Klaster isu awal", "Pratinjau, aktif setelah M4", false)
+					</div>
+				</div>
+				@hasilRail(vm)
+			</div>
+		</div>
+	}
+}
+
+// hasilTop strip progres per kanal + 4 KPI ringkas (tinggi total ≤120 px).
+templ hasilTop(vm HasilVM) {
+	<div class="hasil-top flex flex-col gap-2">
+		<div class="glass flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-3 py-1.5" role="group" aria-label="Progres per kanal">
+			<span class="flex min-w-0 items-center gap-1.5 text-sm font-bold">
+				@Icon("search")
+				<span class="max-w-[16rem] truncate" title={ vm.Query }>{ vm.Query }</span>
+				<span class="chip" data-search-status>{ vm.StatusLabel }</span>
+			</span>
+			for _, c := range vm.Channels {
+				<span class="flex items-center gap-1.5 text-xs" data-progress={ c.Key }>
+					@channelBadgeInline(c.Key)
+					<span class="font-semibold">{ platformLabel(c.Key) }</span>
+					<span class="tabular-nums font-bold" data-progress-count={ c.Key }>{ itoa(c.Found) }</span>
+					<span class="text-muted-foreground">/ <span data-progress-target={ c.Key }>{ itoa(c.Target) }</span></span>
+					<span data-progress-icon={ c.Key } aria-hidden="true">{ hasilStatusIcon(c.Status) }</span>
+					<span class="sr-only" data-progress-status={ c.Key }>{ hasilStatusText(c.Status) }</span>
+					<span class="relative h-1.5 w-16 overflow-hidden rounded-full bg-[var(--muted)]" role="progressbar" aria-label={ "Progres " + platformLabel(c.Key) } aria-valuemin="0" aria-valuemax="100" aria-valuenow={ pctStr(c.Found, c.Target) } data-progress-bar={ c.Key }>
+						<span class="absolute inset-y-0 left-0 rounded-full bg-[var(--primary)]" style={ barCSS(c.Found, c.Target) } data-progress-fill={ c.Key }></span>
+					</span>
+					if c.Error != "" {
+						<span class="chip chip-unavail" data-channel-error={ c.Key } title={ c.Error }>{ c.Error }</span>
+					} else {
+						<span class="chip chip-unavail" data-channel-error={ c.Key } hidden></span>
+					}
+				</span>
+			}
+		</div>
+		<div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+			@kpiMini("kpi-total", "layers", "red", "Total hasil", vm.KPI.Total)
+			@kpiMini("kpi-sources", "users", "blue", "Sumber unik", vm.KPI.Sources)
+			<div class="surface flex items-center gap-2 rounded-2xl px-3 py-2">
+				<span class="kpi-donut size-9 flex-none rounded-full" style={ donutCSS(vm.KPI) } data-kpi-donut aria-hidden="true"></span>
+				<div class="min-w-0">
+					<div class="kpi-label">Sentimen bersih</div>
+					<div class="text-xl font-extrabold tabular-nums leading-tight" id="kpi-sent">{ vm.KPI.SentNet }</div>
+				</div>
+			</div>
+			@kpiMini("kpi-eng", "heart", "pink", "Engagement total", vm.KPI.Engagement)
+		</div>
+	</div>
+}
+
+templ kpiMini(id, icon, tone, label, value string) {
+	<div class="surface flex items-center gap-2 rounded-2xl px-3 py-2">
+		<span class={ kpiTone(tone) }>
+			@Icon(icon)
+		</span>
+		<div class="min-w-0">
+			<div class="kpi-label">{ label }</div>
+			<div class="text-xl font-extrabold tabular-nums leading-tight" id={ id }>{ value }</div>
+		</div>
+	</div>
+}
+
+// hasilTabs tab Galeri / Tautan & Media / Daftar padat / Timeline. Panel selain Galeri dimuat sekali via htmx.
+templ hasilTabs(vm HasilVM) {
+	<div class="flex flex-col gap-3">
+		<div class="chip-row" role="tablist" aria-label="Tampilan hasil">
+			<button type="button" class="fchip tab-btn" role="tab" id="tabbtn-galeri" aria-controls="tab-galeri" aria-selected="true" data-tab="galeri">
+				@Icon("layout-grid")
+				Galeri
+			</button>
+			<button type="button" class="fchip tab-btn" role="tab" id="tabbtn-tautan" aria-controls="tab-tautan" aria-selected="false" data-tab="tautan" hx-get={ "/api/search/" + vm.ID + "/links" } hx-target="#tab-tautan" hx-trigger="click once">
+				@Icon("link")
+				Tautan &amp; Media
+			</button>
+			<button type="button" class="fchip tab-btn" role="tab" id="tabbtn-daftar" aria-controls="tab-daftar" aria-selected="false" data-tab="daftar" hx-get={ "/api/search/" + vm.ID + "/list" } hx-target="#tab-daftar-body" hx-trigger="click once">
+				@Icon("list")
+				Daftar padat
+			</button>
+			<button type="button" class="fchip tab-btn" role="tab" id="tabbtn-timeline" aria-controls="tab-timeline" aria-selected="false" data-tab="timeline" hx-get={ "/api/search/" + vm.ID + "/timeline" } hx-target="#tab-timeline" hx-trigger="click once">
+				@Icon("calendar")
+				Timeline
+			</button>
+		</div>
+		<div id="tab-galeri" role="tabpanel" aria-labelledby="tabbtn-galeri" class="flex flex-col gap-3">
+			for _, c := range vm.Channels {
+				@hasilGaleriKanal(vm.ID, c)
+			}
+		</div>
+		<div id="tab-tautan" role="tabpanel" aria-labelledby="tabbtn-tautan" hidden>
+			@SkeletonChart()
+		</div>
+		<div id="tab-daftar" role="tabpanel" aria-labelledby="tabbtn-daftar" hidden>
+			<section class="section-card glass">
+				<div class="overflow-x-auto">
+					<table class="chart-table list-table">
+						<thead>
+							<tr><th scope="col">Kanal</th><th scope="col">Judul / teks</th><th scope="col">Sumber</th><th scope="col">Tanggal</th><th scope="col">Sentimen</th><th scope="col">Engagement</th><th scope="col"><span class="sr-only">Tautan</span></th></tr>
+						</thead>
+						<tbody id="tab-daftar-body"></tbody>
+					</table>
+				</div>
+			</section>
+		</div>
+		<div id="tab-timeline" role="tabpanel" aria-labelledby="tabbtn-timeline" hidden>
+			@SkeletonChart()
+		</div>
+	</div>
+}
+
+templ hasilGaleriKanal(sid string, c HasilChannelVM) {
+	<section class="section-card glass" data-galeri={ c.Key }>
+		<div class="section-head">
+			<div class="flex items-center gap-2">
+				@channelBadgeInline(c.Key)
+				<div>
+					<h2 class="section-title">{ platformLabel(c.Key) }</h2>
+					<p class="section-sub">{ channelSub(c) }</p>
+				</div>
+			</div>
+			<div class="flex items-center gap-2">
+				<span class="chip chip-issue" data-baru-pill={ c.Key } hidden>+<span data-baru-n={ c.Key }>0</span> baru</span>
+				<a class="pill-accent" href={ templ.SafeURL(explorerHref(sid, c.Key)) }>Lihat semua (<span data-lihat-count={ c.Key }>{ itoa(c.Total) }</span>)</a>
+			</div>
+		</div>
+		<div class="carousel" role="region" aria-roledescription="carousel" aria-label={ "Hasil " + platformLabel(c.Key) }>
+			<div class="carousel-track" id={ "track-" + c.Key } tabindex="0" sse-swap={ "items-" + c.Key } hx-swap="beforeend" data-max="24">
+				@TrackCards(c)
+			</div>
+			<div class="carousel-nav">
+				<button type="button" class="arrow-btn" data-carousel-prev={ "track-" + c.Key } aria-label={ "Geser " + platformLabel(c.Key) + " ke kiri" }>
+					@Icon("chevron-left")
+				</button>
+				<button type="button" class="arrow-btn" data-carousel-next={ "track-" + c.Key } aria-label={ "Geser " + platformLabel(c.Key) + " ke kanan" }>
+					@Icon("chevron-right")
+				</button>
+			</div>
+		</div>
+	</section>
+}
+
+templ hasilRail(vm HasilVM) {
+	<div class="col-rail">
+		@RailSection("Baru masuk", "", "Lima hasil terbaru di semua kanal.") {
+			<ul class="flex flex-col gap-1.5" id="baru-masuk" sse-swap="baru" hx-swap="innerHTML">
+				@BaruList(vm.Baru)
+			</ul>
+		}
+		@RailSection("Notifikasi kanal", "", "") {
+			<div class="notif-stack" id="notif-kanal">
+				for _, n := range vm.Notifs {
+					@NotifCard(n)
+				}
+				if len(vm.Notifs) == 0 {
+					<p class="hint">Belum ada notifikasi.</p>
+				}
+			</div>
+		}
+		@RailSection("Tindakan", "", "") {
+			<div class="flex flex-col gap-2">
+				<button type="button" class="btn btn-primary" hx-post={ "/api/search/" + vm.ID + "/promote" } hx-target="#aksi-pesan" hx-swap="innerHTML">
+					@Icon("clipboard-list")
+					Simpan sebagai Survei
+				</button>
+				<a class="btn btn-secondary" href={ templ.SafeURL("/api/search/" + vm.ID + "/export.csv") } download>
+					@Icon("download")
+					Ekspor cepat CSV
+				</a>
+				<button type="button" class="btn btn-secondary" disabled title="Aktif mulai M5">
+					@Icon("sparkles")
+					Buat ringkasan AI (aktif mulai M5)
+				</button>
+				<p id="aksi-pesan" class="hint" role="status"></p>
+			</div>
+		}
+	</div>
+}
+
+// BaruList isi rail "Baru masuk" (juga dikirim lewat SSE event `baru`).
+templ BaruList(items []BaruVM) {
+	if len(items) == 0 {
+		<li class="hint">Menunggu hasil pertama…</li>
+	}
+	for _, b := range items {
+		<li class="surface flex items-center gap-2 rounded-xl px-2 py-1.5">
+			@channelBadgeInline(b.Platform)
+			<a class="min-w-0 flex-1 text-xs font-semibold leading-snug hover:underline" href={ templ.URL(b.URL) } target="_blank" rel="noopener noreferrer">
+				<span class="line-clamp-2">{ b.Title }</span>
+				<span class="sr-only">(tab baru)</span>
+			</a>
+			<span class="flex-none text-[11px] text-muted-foreground">{ b.When }</span>
+		</li>
+	}
+}
+
+// ListRows baris Daftar padat / Explorer + sentinel "Muat lagi" (hx-trigger revealed).
+templ ListRows(lp ListPageVM) {
+	for _, r := range lp.Rows {
+		<tr id={ "row-" + itoa64(r.PostPK) }>
+			<td>
+				@channelBadgeInline(r.Platform)
+			</td>
+			<td class="max-w-[28rem]">
+				<span class="line-clamp-2">
+					@segs(r.Title)
+				</span>
+				if r.Weak {
+					<span class="chip chip-weak">kecocokan lemah</span>
+				}
+			</td>
+			<td class="whitespace-nowrap">{ r.Source }</td>
+			<td class="whitespace-nowrap">{ r.Date }</td>
+			<td>
+				@SentimentChip(r.Sentiment)
+			</td>
+			<td class="tabular-nums">{ r.Engagement }</td>
+			<td>
+				if r.URL != "" {
+					<a class="pill-btn" href={ templ.URL(r.URL) } target="_blank" rel="noopener noreferrer">
+						@Icon("external-link")
+						Buka
+						<span class="sr-only">(tab baru)</span>
+					</a>
+				}
+			</td>
+		</tr>
+	}
+	if lp.NextURL != "" {
+		<tr class="load-more" hx-get={ lp.NextURL } hx-trigger="revealed" hx-swap="outerHTML">
+			<td colspan="7" class="hint">Muat lagi…</td>
+		</tr>
+	} else if lp.Capped {
+		<tr>
+			<td colspan="7" class="hint">
+				Batas 500 baris tercapai. <a class="underline" href={ templ.SafeURL(lp.MoreHref) }>Lanjutkan di Explorer</a>
+			</td>
+		</tr>
+	} else if len(lp.Rows) == 0 {
+		<tr><td colspan="7" class="hint">Belum ada hasil.</td></tr>
+	}
+}
+
+// HasilLinks tab Tautan & Media.
+templ HasilLinks(l LinksVM) {
+	<div class="flex flex-col gap-3">
+		@SectionCard("Tautan paling banyak dibagikan", "Jumlah post yang membagikan tautan yang sama", len(l.Links), "") {
+			if len(l.Links) == 0 {
+				@EmptyState("Belum ada tautan", "Tautan muncul saat hasil berita dan post sosial masuk.")
+			} else {
+				<div class="media-grid">
+					for _, k := range l.Links {
+						<article class="mcard surface">
+							<div class="thumb">
+								if k.Img != "" {
+									<img src={ k.Img } width="480" height="270" alt="" loading="lazy" decoding="async"/>
+								} else {
+									<div class="thumb-ph ph-news" aria-hidden="true">
+										@Icon("link")
+									</div>
+								}
+							</div>
+							<div class="mbody">
+								<div class="author"><span class="author-name">{ k.Domain }</span></div>
+								<h3 class="mtitle">{ k.Title }</h3>
+								<div class="metrics">
+									<span title="Dibagikan">
+										@Icon("share-2")
+										{ itoa(k.Shares) } post
+									</span>
+								</div>
+								<div class="mactions">
+									<a class="btn btn-primary" href={ templ.URL(k.URL) } target="_blank" rel="noopener noreferrer">
+										@Icon("external-link")
+										Buka Sumber
+										<span class="sr-only">(tab baru)</span>
+									</a>
+								</div>
+							</div>
+						</article>
+					}
+				</div>
+			}
+		}
+		@SectionCard("Video YouTube paling banyak dirujuk", "", len(l.Videos), "") {
+			if len(l.Videos) == 0 {
+				@EmptyState("Belum ada video", "")
+			} else {
+				<div class="media-grid">
+					for _, v := range l.Videos {
+						<article class="mcard surface">
+							<div class="thumb">
+								if v.Img != "" {
+									<img src={ v.Img } width="480" height="270" alt="" loading="lazy" decoding="async"/>
+								} else {
+									<div class="thumb-ph ph-youtube" aria-hidden="true">
+										@Icon("play")
+									</div>
+								}
+							</div>
+							<div class="mbody">
+								<h3 class="mtitle">{ v.Title }</h3>
+								<div class="metrics"><span>{ itoa(v.Refs) } rujukan</span></div>
+								<div class="mactions">
+									<a class="btn btn-primary" href={ templ.URL(v.URL) } target="_blank" rel="noopener noreferrer" data-yt-id={ v.ID }>
+										@Icon("play")
+										Tonton
+										<span class="sr-only">(tab baru)</span>
+									</a>
+								</div>
+							</div>
+						</article>
+					}
+				</div>
+			}
+		}
+		@SectionCard("Galeri gambar", "Klik gambar untuk membuka post asal", len(l.Images), "") {
+			if len(l.Images) == 0 {
+				@EmptyState("Belum ada gambar", "")
+			} else {
+				<div class="columns-2 gap-2 md:columns-4">
+					for _, im := range l.Images {
+						<a class="mb-2 block overflow-hidden rounded-xl" href={ templ.URL(im.URL) } target="_blank" rel="noopener noreferrer" title={ im.Title }>
+							<img class="w-full" src={ im.Img } width="480" height="270" alt={ "Gambar: " + im.Title } loading="lazy" decoding="async"/>
+						</a>
+					}
+				</div>
+			}
+		}
+	</div>
+}
+
+// HasilTimeline tab Timeline: hasil per hari (WIB), terbaru dulu.
+templ HasilTimeline(days []TimelineDayVM) {
+	<section class="section-card glass">
+		if len(days) == 0 {
+			@EmptyState("Belum ada hasil bertanggal", "")
+		}
+		<ol class="flex flex-col gap-4">
+			for _, d := range days {
+				<li>
+					<h3 class="mb-1 border-l-[3px] border-[var(--primary)] pl-2 text-sm font-bold">{ d.Label }</h3>
+					<ul class="flex flex-col gap-1">
+						for _, r := range d.Rows {
+							<li class="flex items-center gap-2 text-sm">
+								<span class="w-12 flex-none text-xs tabular-nums text-muted-foreground">{ r.Date }</span>
+								@channelBadgeInline(r.Platform)
+								<a class="min-w-0 flex-1 truncate hover:underline" href={ templ.URL(r.URL) } target="_blank" rel="noopener noreferrer">
+									@segs(r.Title)
+								</a>
+								<span class="flex-none text-xs text-muted-foreground">{ r.Source }</span>
+							</li>
+						}
+					</ul>
+				</li>
+			}
+		</ol>
+	</section>
+}
+
+// TrackCards isi track carousel (render awal & SSE snapshot): kartu, atau kerangka/keadaan gagal.
+templ TrackCards(c HasilChannelVM) {
+	if len(c.Cards) == 0 {
+		if c.Status == "gagal" {
+			<div class="empty" data-track-empty>
+				<div class="empty-title">Kanal belum tersedia</div>
+				<p>{ c.Error }</p>
+			</div>
+		} else {
+			for i := 0; i < 4; i++ {
+				<div data-track-empty>
+					@SkeletonCard()
+				</div>
+			}
+		}
+	}
+	for _, card := range c.Cards {
+		@MediaCard(card)
+	}
+}

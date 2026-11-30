@@ -1,0 +1,369 @@
+package search
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/opini-riset/opini/internal/web/views"
+)
+
+// Interval SSE (variabel agar test bisa mempercepat).
+var (
+	HeartbeatEvery = 15 * time.Second
+	StatsEvery     = 2 * time.Second
+)
+
+// sseConn status satu koneksi: set post_pk terkirim (per koneksi, tanpa Last-Event-ID).
+type sseConn struct {
+	w         http.ResponseWriter
+	rc        *http.ResponseController
+	sent      map[int64]struct{}
+	lastStats []byte
+	lastProg  []byte
+	doneSent  bool
+	errSent   map[string]bool
+}
+
+// writeEvent menulis satu event SSE; data multi-baris → tiap baris diawali "data: ". Flush tiap event.
+func (c *sseConn) writeEvent(name string, data []byte) error {
+	var b bytes.Buffer
+	b.WriteString("event: ")
+	b.WriteString(name)
+	b.WriteByte('\n')
+	s := strings.ReplaceAll(string(data), "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	for _, line := range strings.Split(s, "\n") {
+		b.WriteString("data: ")
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	b.WriteByte('\n')
+	if _, err := c.w.Write(b.Bytes()); err != nil {
+		return err
+	}
+	return c.rc.Flush()
+}
+
+func (c *sseConn) comment(txt string) error {
+	if _, err := c.w.Write([]byte(": " + txt + "\n\n")); err != nil {
+		return err
+	}
+	return c.rc.Flush()
+}
+
+func renderHTML(ctx context.Context, comps ...templ.Component) ([]byte, error) {
+	var b bytes.Buffer
+	for _, c := range comps {
+		if err := c.Render(ctx, &b); err != nil {
+			return nil, err
+		}
+	}
+	return b.Bytes(), nil
+}
+
+// progressJSON bentuk event `progress` (dibaca live.js).
+type progressJSON struct {
+	Status   string         `json:"status"`
+	Label    string         `json:"label"`
+	Channels []progChanJSON `json:"channels"`
+}
+
+type progChanJSON struct {
+	Channel string `json:"channel"`
+	Count   int    `json:"count"`
+	Target  int    `json:"target"`
+	Status  string `json:"status"`
+	Error   string `json:"error,omitempty"`
+}
+
+// handleStream GET /api/search/{id}/stream — SSE (PROMPT §5.4C, w2-kontrak).
+func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
+	s, ok := l.session(w, r)
+	if !ok {
+		return
+	}
+	if l.Hub == nil {
+		l.renderErr(w, r, http.StatusServiceUnavailable, "Stream tidak tersedia.")
+		return
+	}
+	ctx := r.Context()
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{}) // tanpa batas tulis untuk koneksi panjang
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("X-Accel-Buffering", "no")
+	h.Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+
+	sub := l.Hub.Subscribe(s.ID)
+	defer l.Hub.Unsubscribe(sub)
+	connStart := time.Now()
+	c := &sseConn{w: w, rc: rc, sent: map[int64]struct{}{}, errSent: map[string]bool{}}
+	v := l.viewer(r, s.ID, s.terms())
+
+	// 1) snapshot per kanal → 2) stats lengkap → 3) progress (+ done bila sudah selesai) → inkremen.
+	pm, _, err := l.progressMap(ctx, s.ID)
+	if err != nil {
+		l.Log.Warn("sse: progres awal", "err", err)
+		pm = map[string]ChannelProgress{}
+	}
+	for _, ch := range s.Channels {
+		cards, rows, err := TopCards(ctx, l.DB, v, ch, MaxTrack)
+		if err != nil {
+			l.Log.Warn("sse: snapshot", "kanal", ch, "err", err)
+		}
+		for _, cr := range rows {
+			c.sent[cr.PK] = struct{}{}
+		}
+		html, err := renderHTML(ctx, views.TrackCards(channelVM(ch, pm, 0, cards)))
+		if err != nil {
+			l.Log.Error("sse: render snapshot", "err", err)
+			return
+		}
+		if err := c.writeEvent("snapshot-"+ch, html); err != nil {
+			return
+		}
+	}
+	if err := l.sendStats(ctx, c, s.ID); err != nil {
+		return
+	}
+	if err := l.sendProgress(ctx, c, s, true); err != nil {
+		return
+	}
+
+	hb := time.NewTicker(HeartbeatEvery)
+	defer hb.Stop()
+	st := time.NewTicker(StatsEvery)
+	defer st.Stop()
+	statsDirty := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-hb.C:
+			if err := c.comment("hb"); err != nil {
+				return
+			}
+		case <-st.C:
+			if statsDirty {
+				statsDirty = false
+				if err := l.sendStats(ctx, c, s.ID); err != nil {
+					return
+				}
+			}
+		case <-sub.C:
+			p := sub.Take()
+			if p.Reconcile {
+				pks, err := SessionPKsSince(ctx, l.DB, s.ID, connStart.Add(-5*time.Second), 500)
+				if err != nil {
+					l.Log.Warn("sse: rekonsiliasi", "err", err)
+				}
+				p.New = append(p.New, pks...)
+			}
+			n, err := l.sendNew(ctx, c, v, p.New)
+			if err != nil {
+				return
+			}
+			if n > 0 {
+				statsDirty = true
+				if err := l.sendBaru(ctx, c, v); err != nil {
+					return
+				}
+			}
+			u, err := l.sendUpdates(ctx, c, v, p.Updated)
+			if err != nil {
+				return
+			}
+			if u > 0 {
+				statsDirty = true
+			}
+			if p.Progress || p.Done || p.Reconcile {
+				if !c.doneSent || p.Done {
+					if err := l.sendProgress(ctx, c, s, false); err != nil {
+						return
+					}
+				}
+				if p.Done || p.Reconcile {
+					statsDirty = true
+				}
+			}
+		}
+	}
+}
+
+// sendNew mengirim kartu baru yang belum terkirim, dikelompokkan per kanal (`items-<kanal>`).
+// Per kanal maksimal MaxTrack kartu terbaru per event; sisanya ditandai terkirim (track dipangkas).
+func (l *Live) sendNew(ctx context.Context, c *sseConn, v Viewer, pks []int64) (int, error) {
+	var fresh []int64
+	seen := map[int64]bool{}
+	for _, pk := range pks {
+		if _, ok := c.sent[pk]; ok || seen[pk] {
+			continue
+		}
+		seen[pk] = true
+		fresh = append(fresh, pk)
+	}
+	if len(fresh) == 0 {
+		return 0, nil
+	}
+	sort.Slice(fresh, func(i, j int) bool { return fresh[i] < fresh[j] })
+	cards, rows, err := CardsByPK(ctx, l.DB, v, fresh)
+	if err != nil {
+		l.Log.Warn("sse: kartu baru", "err", err)
+		return 0, nil
+	}
+	by := map[string][]templ.Component{}
+	var order []string
+	for i, cr := range rows {
+		c.sent[cr.PK] = struct{}{}
+		ch := cr.Platform
+		if len(cleanChannels([]string{ch})) == 0 {
+			continue
+		}
+		if _, ok := by[ch]; !ok {
+			order = append(order, ch)
+		}
+		by[ch] = append(by[ch], views.MediaCard(cards[i]))
+	}
+	sent := 0
+	for _, ch := range order {
+		comps := by[ch]
+		if len(comps) > MaxTrack {
+			comps = comps[len(comps)-MaxTrack:]
+		}
+		html, err := renderHTML(ctx, comps...)
+		if err != nil {
+			l.Log.Error("sse: render kartu", "err", err)
+			continue
+		}
+		if err := c.writeEvent("items-"+ch, html); err != nil {
+			return sent, err
+		}
+		sent += len(comps)
+	}
+	return sent, nil
+}
+
+// oobAttr menandai kartu sebagai swap out-of-band (outerHTML berdasarkan id card-{pk}).
+func oobAttr(html []byte) []byte {
+	return bytes.Replace(html, []byte("<article "), []byte(`<article hx-swap-oob="outerHTML" `), 1)
+}
+
+// sendUpdates mengirim `card-update` untuk post yang sudah terkirim di koneksi ini.
+func (l *Live) sendUpdates(ctx context.Context, c *sseConn, v Viewer, pks []int64) (int, error) {
+	var mine []int64
+	for _, pk := range pks {
+		if _, ok := c.sent[pk]; ok {
+			mine = append(mine, pk)
+		}
+	}
+	if len(mine) == 0 {
+		return 0, nil
+	}
+	cards, _, err := CardsByPK(ctx, l.DB, v, mine)
+	if err != nil {
+		l.Log.Warn("sse: kartu diperbarui", "err", err)
+		return 0, nil
+	}
+	var all []byte
+	for _, cd := range cards {
+		html, err := renderHTML(ctx, views.MediaCard(cd))
+		if err != nil {
+			continue
+		}
+		all = append(all, oobAttr(html)...)
+	}
+	if len(all) == 0 {
+		return 0, nil
+	}
+	return len(cards), c.writeEvent("card-update", all)
+}
+
+// sendStats mengirim stats (cache hub) bila berubah sejak kiriman terakhir.
+func (l *Live) sendStats(ctx context.Context, c *sseConn, sid string) error {
+	b, err := l.statsJSON(ctx, sid)
+	if err != nil {
+		l.Log.Warn("sse: stats", "err", err)
+		return nil
+	}
+	if bytes.Equal(b, c.lastStats) {
+		return nil
+	}
+	c.lastStats = b
+	return c.writeEvent("stats", b)
+}
+
+// sendBaru memperbarui rail "Baru masuk".
+func (l *Live) sendBaru(ctx context.Context, c *sseConn, v Viewer) error {
+	items, err := l.recent(ctx, v)
+	if err != nil {
+		l.Log.Warn("sse: baru masuk", "err", err)
+		return nil
+	}
+	html, err := renderHTML(ctx, views.BaruList(items))
+	if err != nil {
+		return nil
+	}
+	return c.writeEvent("baru", html)
+}
+
+// sendProgress mengirim `progress` (bila berubah), `channel_error` (sekali per kanal), dan `done`.
+func (l *Live) sendProgress(ctx context.Context, c *sseConn, s sessionRow, force bool) error {
+	pm, status, err := l.progressMap(ctx, s.ID)
+	if err != nil {
+		l.Log.Warn("sse: progres", "err", err)
+		return nil
+	}
+	pj := progressJSON{Status: status, Label: statusLabel(status)}
+	for _, ch := range s.Channels {
+		p := pm[ch]
+		st := p.Status
+		if st == "" {
+			st = "antri"
+		}
+		pj.Channels = append(pj.Channels, progChanJSON{Channel: ch, Count: p.Found, Target: p.Target, Status: st, Error: p.Error})
+	}
+	b, err := json.Marshal(pj)
+	if err != nil {
+		return nil
+	}
+	if force || !bytes.Equal(b, c.lastProg) {
+		c.lastProg = b
+		if err := c.writeEvent("progress", b); err != nil {
+			return err
+		}
+	}
+	for _, ch := range pj.Channels {
+		if (ch.Status == "gagal" || ch.Status == "ratelimit") && !c.errSent[ch.Channel+ch.Status] {
+			c.errSent[ch.Channel+ch.Status] = true
+			msg := ch.Error
+			if msg == "" {
+				msg = "Kanal " + channelLabel(ch.Channel) + " " + map[string]string{"gagal": "gagal", "ratelimit": "terkena batas laju"}[ch.Status]
+			}
+			eb, _ := json.Marshal(map[string]string{"channel": ch.Channel, "status": ch.Status, "message": msg, "title": "Kanal " + channelLabel(ch.Channel)})
+			if err := c.writeEvent("channel_error", eb); err != nil {
+				return err
+			}
+		}
+	}
+	if status != "berjalan" && !c.doneSent {
+		c.doneSent = true
+		var total int64
+		if k, err := sessionKPI(ctx, l.DB, s.ID); err == nil {
+			total = k.Total
+		}
+		db, _ := json.Marshal(map[string]any{"status": status, "total": total})
+		if err := c.writeEvent("done", db); err != nil {
+			return err
+		}
+	}
+	return nil
+}
