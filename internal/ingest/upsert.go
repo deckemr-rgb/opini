@@ -1,0 +1,376 @@
+package ingest
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/pseudo"
+)
+
+// Result hasil Upsert satu item.
+type Result struct {
+	PostPK int64
+	IsNew  bool
+}
+
+// ErrInvalidItem item ditolak validasi (native_id/url kosong, platform tak dikenal).
+var ErrInvalidItem = errors.New("item tidak valid")
+
+var knownPlatforms = map[string]bool{
+	collect.News: true, collect.YouTube: true, collect.X: true, collect.TikTok: true,
+	collect.Instagram: true, collect.Facebook: true, collect.Telegram: true, collect.Kaskus: true,
+	collect.PlayStore: true, collect.Threads: true,
+}
+
+var textOrigins = map[string]bool{"post": true, "article": true, "transcript": true, "subtitle": true, "review": true, "comment": true}
+var precisions = map[string]bool{"exact": true, "relative": true, "day": true, "unknown": true}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func sha(s string) []byte {
+	h := sha256.Sum256([]byte(s))
+	return h[:]
+}
+
+// ImageHash = hex sha256(url), kunci img_cache / imgproxy.
+func ImageHash(u string) string {
+	if u == "" {
+		return ""
+	}
+	return hex.EncodeToString(sha(u))
+}
+
+// FollowersBucket mengelompokkan jumlah pengikut (tidak menyimpan angka persis).
+func FollowersBucket(n int64) string {
+	switch {
+	case n <= 0:
+		return ""
+	case n < 100:
+		return "<100"
+	case n < 1000:
+		return "100-1rb"
+	case n < 10000:
+		return "1rb-10rb"
+	case n < 100000:
+		return "10rb-100rb"
+	case n < 1000000:
+		return "100rb-1jt"
+	default:
+		return ">1jt"
+	}
+}
+
+// stripHandle membuang segmen path yang berupa @handle atau sama dengan handle penulis, plus query &
+// fragmen (yang bisa memuat pelacak/identitas). URL tak valid dikembalikan apa adanya.
+func stripHandle(raw, handle string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	h := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
+	parts := strings.Split(u.Path, "/")
+	kept := parts[:0]
+	for _, p := range parts {
+		lp := strings.ToLower(p)
+		if strings.HasPrefix(p, "@") || (h != "" && (lp == h || lp == "@"+h)) {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	u.Path = strings.Join(kept, "/")
+	u.RawPath = ""
+	u.Fragment = ""
+	u.RawFragment = ""
+	if h != "" && strings.Contains(strings.ToLower(u.RawQuery), h) {
+		u.RawQuery = ""
+	}
+	u.Host = strings.ToLower(u.Host)
+	return u.String()
+}
+
+// PublicURL URL tanpa handle untuk coder/ekspor: X → https://x.com/i/status/<id>, YouTube →
+// https://www.youtube.com/watch?v=<id>, berita → URL artikel kanonik, lainnya → URL tanpa segmen handle.
+func PublicURL(it collect.RawItem) string {
+	switch it.Platform {
+	case collect.X:
+		return "https://x.com/i/status/" + url.PathEscape(it.NativeID)
+	case collect.YouTube:
+		id := YouTubeID(it.URL)
+		if id == "" {
+			id = it.NativeID
+		}
+		return "https://www.youtube.com/watch?v=" + url.QueryEscape(id)
+	case collect.News:
+		return Canonicalize(it.URL)
+	}
+	if it.URLPublic != "" {
+		return stripHandle(it.URLPublic, it.Author.Handle)
+	}
+	return stripHandle(Canonicalize(it.URL), it.Author.Handle)
+}
+
+func imageOf(it collect.RawItem) string {
+	if it.ImageURL != "" {
+		return it.ImageURL
+	}
+	for _, m := range it.Media {
+		if (m.Type == "image" || m.Type == "thumbnail") && m.URL != "" {
+			return m.URL
+		}
+	}
+	return ""
+}
+
+func accountCreated(s string) any {
+	s = strings.TrimSpace(s)
+	if len(s) >= 10 {
+		if t, err := time.Parse("2006-01-02", s[:10]); err == nil {
+			return t
+		}
+	}
+	return nil
+}
+
+// upsertAuthor menyimpan identitas terenkripsi dan mengembalikan author_pk (0 bila tanpa handle).
+func upsertAuthor(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, it collect.RawItem) (int64, error) {
+	a := it.Author
+	handle := strings.TrimPrefix(strings.TrimSpace(a.Handle), "@")
+	if handle == "" {
+		return 0, nil
+	}
+	handleEnc, err := keys.SealString(handle)
+	if err != nil {
+		return 0, fmt.Errorf("enkripsi handle: %w", err)
+	}
+	nameEnc, err := keys.SealString(a.Name)
+	if err != nil {
+		return 0, fmt.Errorf("enkripsi nama: %w", err)
+	}
+	avatarEnc, err := keys.SealString(a.AvatarURL)
+	if err != nil {
+		return 0, fmt.Errorf("enkripsi avatar: %w", err)
+	}
+	profileEnc, err := keys.SealString(a.URL)
+	if err != nil {
+		return 0, fmt.Errorf("enkripsi url profil: %w", err)
+	}
+	locEnc, err := keys.SealString(a.Location)
+	if err != nil {
+		return 0, fmt.Errorf("enkripsi lokasi: %w", err)
+	}
+	var verified any
+	if a.Verified {
+		verified = true
+	}
+	var pk int64
+	err = tx.QueryRow(ctx, `
+INSERT INTO authors_private (platform, handle_enc, handle_lookup, profile_url_enc, location_text_enc,
+  display_name_enc, avatar_url_enc, account_created, followers_bucket, verified)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+ON CONFLICT (platform, handle_lookup) DO UPDATE SET
+  last_seen = now(),
+  profile_url_enc = COALESCE(EXCLUDED.profile_url_enc, authors_private.profile_url_enc),
+  location_text_enc = COALESCE(EXCLUDED.location_text_enc, authors_private.location_text_enc),
+  display_name_enc = COALESCE(EXCLUDED.display_name_enc, authors_private.display_name_enc),
+  avatar_url_enc = COALESCE(EXCLUDED.avatar_url_enc, authors_private.avatar_url_enc),
+  account_created = COALESCE(EXCLUDED.account_created, authors_private.account_created),
+  followers_bucket = COALESCE(EXCLUDED.followers_bucket, authors_private.followers_bucket),
+  verified = COALESCE(EXCLUDED.verified, authors_private.verified)
+RETURNING author_pk`,
+		it.Platform, handleEnc, keys.Lookup(it.Platform, handle), profileEnc, locEnc, nameEnc, avatarEnc,
+		accountCreated(a.Created), nullStr(FollowersBucket(a.Followers)), verified).Scan(&pk)
+	if err != nil {
+		return 0, fmt.Errorf("upsert authors_private: %w", err)
+	}
+	if scopeID != "" {
+		sk, err := keys.ScopeKey(ctx, tx, scopeID)
+		if err != nil {
+			return 0, fmt.Errorf("kunci scope: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO survey_authors (scope_id, author_pk, author_hash) VALUES ($1,$2,$3)
+			ON CONFLICT DO NOTHING`, scopeID, pk, pseudo.AuthorHash(sk, it.Platform, handle)); err != nil {
+			return 0, fmt.Errorf("upsert survey_authors: %w", err)
+		}
+	}
+	return pk, nil
+}
+
+// Upsert memasukkan satu RawItem secara idempoten dalam transaksi tx: penulis terenkripsi + hash scope,
+// posts (UPSERT per platform+native_id), post_versions (bila teks berubah), post_metrics (bila metrik
+// berubah), post_links, dan run_items (bila runID > 0).
+func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, it collect.RawItem,
+	runID int64, rank int, matchedVariant string, terms []string) (Result, error) {
+	var res Result
+	it.NativeID = strings.TrimSpace(it.NativeID)
+	it.URL = strings.TrimSpace(it.URL)
+	if it.NativeID == "" || it.URL == "" {
+		return res, fmt.Errorf("%w: native_id dan url wajib", ErrInvalidItem)
+	}
+	if !knownPlatforms[it.Platform] {
+		return res, fmt.Errorf("%w: platform %q tidak dikenal", ErrInvalidItem, it.Platform)
+	}
+	if keys == nil {
+		return res, errors.New("kunci instans belum dimuat")
+	}
+
+	authorPK, err := upsertAuthor(ctx, tx, keys, scopeID, it)
+	if err != nil {
+		return res, err
+	}
+
+	var createdAt any
+	precision := it.CreatedAtPrecision
+	if !precisions[precision] {
+		precision = "exact"
+	}
+	if it.CreatedAt.IsZero() {
+		precision = "unknown"
+	} else {
+		createdAt = it.CreatedAt
+	}
+	origin := it.TextOrigin
+	if !textOrigins[origin] {
+		origin = "post"
+	}
+	resolved := true
+	if it.URLResolved != nil {
+		resolved = *it.URLResolved
+	}
+	handle := it.Author.Handle
+	textNorm := NormalizeText(it.Text)
+	var contentHash []byte
+	var minhash []int64
+	if textNorm != "" {
+		contentHash = sha(textNorm)
+		minhash = Signature(textNorm)
+	}
+	outlet := it.Outlet
+	if outlet == "" && it.Platform == collect.News {
+		outlet = DomainOf(it.URL)
+	}
+	publicURL := PublicURL(it)
+	sourceURL := it.URL
+	canonical := Canonicalize(it.URL)
+	if it.Platform != collect.News {
+		// URL sumber sosial sering memuat handle; simpan versi tanpa handle (identitas asli hanya terenkripsi).
+		if it.Platform == collect.X {
+			sourceURL, canonical = publicURL, publicURL
+		} else {
+			sourceURL = stripHandle(it.URL, handle)
+			canonical = stripHandle(canonical, handle)
+		}
+	}
+	img := imageOf(it)
+	metrics := []byte("{}")
+	if len(it.Metrics) > 0 {
+		if metrics, err = json.Marshal(it.Metrics); err != nil {
+			return res, fmt.Errorf("marshal metrik: %w", err)
+		}
+	}
+	var authorArg, durArg any
+	if authorPK > 0 {
+		authorArg = authorPK
+	}
+	if it.DurationS > 0 {
+		durArg = it.DurationS
+	}
+
+	err = tx.QueryRow(ctx, `
+INSERT INTO posts (platform, native_id, source_url, url_public, canonical_url, url_resolved, author_pk, outlet,
+  title, text, text_norm, text_origin, lang, created_at, created_at_precision, parent_pk, content_hash, minhash,
+  image_url, image_hash, duration_s, metrics, collector)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
+  (SELECT p.post_pk FROM posts p WHERE p.platform = $1 AND p.native_id = $16 AND $16 <> ''),
+  $17,$18,$19,$20,$21,$22::jsonb,$23)
+ON CONFLICT (platform, native_id) DO UPDATE SET
+  title = COALESCE(EXCLUDED.title, posts.title),
+  text = CASE WHEN EXCLUDED.text <> '' THEN EXCLUDED.text ELSE posts.text END,
+  text_norm = CASE WHEN EXCLUDED.text <> '' THEN EXCLUDED.text_norm ELSE posts.text_norm END,
+  content_hash = COALESCE(EXCLUDED.content_hash, posts.content_hash),
+  minhash = COALESCE(EXCLUDED.minhash, posts.minhash),
+  metrics = CASE WHEN EXCLUDED.metrics <> '{}'::jsonb THEN EXCLUDED.metrics ELSE posts.metrics END,
+  image_url = COALESCE(EXCLUDED.image_url, posts.image_url),
+  image_hash = COALESCE(EXCLUDED.image_hash, posts.image_hash),
+  duration_s = COALESCE(EXCLUDED.duration_s, posts.duration_s),
+  author_pk = COALESCE(posts.author_pk, EXCLUDED.author_pk),
+  parent_pk = COALESCE(posts.parent_pk, EXCLUDED.parent_pk),
+  lang = COALESCE(posts.lang, EXCLUDED.lang),
+  outlet = COALESCE(posts.outlet, EXCLUDED.outlet),
+  created_at = COALESCE(posts.created_at, EXCLUDED.created_at),
+  created_at_precision = CASE WHEN posts.created_at IS NULL THEN EXCLUDED.created_at_precision ELSE posts.created_at_precision END
+RETURNING post_pk, (xmax = 0)`,
+		it.Platform, it.NativeID, sourceURL, publicURL, nullStr(canonical), resolved, authorArg, nullStr(outlet),
+		nullStr(strings.TrimSpace(it.Title)), it.Text, textNorm, origin, nullStr(it.Lang), createdAt, precision,
+		strings.TrimSpace(it.ParentID), contentHash, minhash, nullStr(img), nullStr(ImageHash(img)), durArg,
+		string(metrics), it.Collector).Scan(&res.PostPK, &res.IsNew)
+	if err != nil {
+		return res, fmt.Errorf("upsert posts %s/%s: %w", it.Platform, it.NativeID, err)
+	}
+
+	if it.Text != "" {
+		if _, err := tx.Exec(ctx, `INSERT INTO post_versions (post_pk, text_hash, text, run_id) VALUES ($1,$2,$3,$4)
+			ON CONFLICT (post_pk, text_hash) DO NOTHING`, res.PostPK, sha(it.Text), it.Text, nullRun(runID)); err != nil {
+			return res, fmt.Errorf("post_versions: %w", err)
+		}
+	}
+	if len(it.Metrics) > 0 {
+		if _, err := tx.Exec(ctx, `
+INSERT INTO post_metrics (post_pk, observed_at, metrics)
+SELECT $1, clock_timestamp(), $2::jsonb
+WHERE NOT EXISTS (
+  SELECT 1 FROM (SELECT metrics FROM post_metrics WHERE post_pk = $1 ORDER BY observed_at DESC LIMIT 1) last
+  WHERE last.metrics = $2::jsonb)
+ON CONFLICT DO NOTHING`, res.PostPK, string(metrics)); err != nil {
+			return res, fmt.Errorf("post_metrics: %w", err)
+		}
+	}
+	for _, l := range ExtractLinks(it.Text) {
+		if _, err := tx.Exec(ctx, `INSERT INTO post_links (post_pk, url, canonical_url, domain, kind, video_id, resolved)
+			VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (post_pk, url) DO NOTHING`,
+			res.PostPK, l.URL, nullStr(l.Canonical), l.Domain, l.Kind, nullStr(l.VideoID), l.Resolved); err != nil {
+			return res, fmt.Errorf("post_links: %w", err)
+		}
+	}
+	if runID > 0 {
+		mt := "keyword_match"
+		switch {
+		case it.MatchType == "reply_context":
+			mt = "reply_context"
+		case WeakMatch(it.Text, it.Title, terms):
+			mt = "weak_match"
+		case it.MatchType == "keyword_match" || it.MatchType == "weak_match":
+			mt = it.MatchType
+		}
+		var rankArg any
+		if rank > 0 {
+			rankArg = rank
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO run_items (run_id, post_pk, rank, match_type, matched_variant)
+			VALUES ($1,$2,$3,$4,$5) ON CONFLICT (run_id, post_pk) DO NOTHING`,
+			runID, res.PostPK, rankArg, mt, nullStr(matchedVariant)); err != nil {
+			return res, fmt.Errorf("run_items: %w", err)
+		}
+	}
+	return res, nil
+}
+
+func nullRun(id int64) any {
+	if id <= 0 {
+		return nil
+	}
+	return id
+}
