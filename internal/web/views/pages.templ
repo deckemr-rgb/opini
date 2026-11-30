@@ -1,0 +1,324 @@
+package views
+
+import "github.com/opini-riset/opini/web/static"
+
+// LoginPage halaman /login (di luar kerangka): kartu kaca di tengah.
+templ LoginPage(vm LoginVM) {
+	<!DOCTYPE html>
+	<html lang="id">
+		@head("Masuk · Opini", false)
+		<body>
+			<div class="mesh-bg" aria-hidden="true"></div>
+			<main class="login-wrap">
+				<form class="login-card glass" method="post" action="/login">
+					<div class="flex items-center gap-3">
+						<img src={ static.URL("img/logo.svg") } width="44" height="44" alt="Logo Opini"/>
+						<div>
+							<h1 class="text-xl font-extrabold leading-tight">Opini</h1>
+							<p class="text-xs text-muted-foreground">Riset Opini Publik</p>
+						</div>
+					</div>
+					<p class="text-sm text-muted-foreground">Masuk untuk melanjutkan.</p>
+					if vm.Error != "" {
+						<div class="alert" role="alert">{ vm.Error }</div>
+					}
+					<input type="hidden" name="csrf" value={ vm.CSRF }/>
+					<input type="hidden" name="next" value={ vm.Next }/>
+					<label>
+						Nama pengguna
+						<input class="input" type="text" name="username" autocomplete="username" required autofocus/>
+					</label>
+					<label>
+						Kata sandi
+						<input class="input" type="password" name="password" autocomplete="current-password" required/>
+					</label>
+					<button type="submit" class="btn btn-primary btn-lg w-full">
+						@Icon("log-in")
+						Masuk
+					</button>
+					<p class="text-center text-xs text-muted-foreground">{ versionText(vm.Version) }</p>
+				</form>
+			</main>
+		</body>
+	</html>
+}
+
+// Beranda: KPI global, carousel "Survei terbaru", rail notifikasi + kesehatan sistem.
+templ Beranda(p PageVM) {
+	@Layout(p) {
+		<div class="flex flex-col gap-4">
+			<div class="kpi-row">
+				for _, k := range berandaKPI() {
+					@KpiCard(k)
+				}
+			</div>
+			<div class="layout-grid">
+				<div class="col-main">
+					@SectionCard("Survei terbaru", "Survei yang sedang mengumpulkan data", 0, "/survei") {
+						@Carousel("survei", "Survei terbaru") {
+							<div class="full">
+								@EmptyState("Belum ada survei", "Jalankan pencarian lalu simpan sebagai Survei untuk pemantauan berkala.")
+							</div>
+						}
+					}
+					@SectionCard("Isu yang sedang naik", "Klaster isu dengan volume tumbuh tercepat", 0, "") {
+						@EmptyState("Belum ada isu", "Isu muncul setelah data terkumpul dan diperkaya.")
+					}
+				</div>
+				<div class="col-rail">
+					<div class="notif-stack">
+						for _, n := range berandaNotif() {
+							@NotifCard(n)
+						}
+					</div>
+					@RailSection("Kesehatan sistem", "", "Status layanan inti Opini.") {
+						@HealthPanel(berandaHealth(p.Status))
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// PencarianForm hero pencarian §5.4A + daftar pencarian terakhir.
+templ PencarianForm(p PageVM, f SearchFormVM) {
+	@Layout(p) {
+		<div class="layout-grid">
+			<div class="col-main">
+				<form class="hero glass" method="post" action="/api/search" aria-label="Pencarian baru">
+					<input type="hidden" name="csrf" value={ p.CSRF }/>
+					<div class="hero-search">
+						@Icon("search")
+						<label for="q" class="sr-only">Kata kunci pencarian</label>
+						<input id="q" class="hero-input" type="search" name="query" value={ f.Query } placeholder="Cari isu, kebijakan, tokoh… contoh: kenaikan PPN 12%" required autocomplete="off"/>
+					</div>
+					<fieldset>
+						<legend class="field-label">Saran varian</legend>
+						<div class="chip-row" id="variant-chips">
+							<span class="hint">Saran sinonim, slang, dan hashtag muncul di sini setelah tersedia.</span>
+						</div>
+					</fieldset>
+					<fieldset>
+						<legend class="field-label">Kanal</legend>
+						<div class="chip-row">
+							for _, c := range f.Channels {
+								if c.Enabled {
+									<label class="fchip">
+										<input type="checkbox" name="channels" value={ c.Key } checked?={ c.Checked }/>
+										@Icon(platformIcon(c.Key))
+										{ c.Label }
+									</label>
+								} else {
+									<label class="fchip" title="Tersedia di M2">
+										<input type="checkbox" name="channels" value={ c.Key } disabled/>
+										@Icon(platformIcon(c.Key))
+										{ c.Label }
+									</label>
+								}
+							}
+						</div>
+					</fieldset>
+					<fieldset x-data="rentangTanggal">
+						<legend class="field-label">Rentang waktu</legend>
+						<div class="chip-row">
+							<label class="fchip"><input type="radio" name="range" value="24h" x-on:change="pilih"/>24 jam</label>
+							<label class="fchip"><input type="radio" name="range" value="7d" checked x-on:change="pilih"/>7 hari</label>
+							<label class="fchip"><input type="radio" name="range" value="30d" x-on:change="pilih"/>30 hari</label>
+							<label class="fchip"><input type="radio" name="range" value="custom" x-on:change="pilih"/>Kustom</label>
+							<span class="chip-row" data-range-custom hidden>
+								<label class="hint">Dari <input class="date-input" type="date" name="since"/></label>
+								<label class="hint">Sampai <input class="date-input" type="date" name="until"/></label>
+							</span>
+						</div>
+					</fieldset>
+					<fieldset>
+						<legend class="field-label">Target per kanal</legend>
+						<div class="target-grid">
+							for _, c := range f.Channels {
+								if c.Enabled {
+									<label class="target-item">
+										<span>{ c.Label } <output data-for={ "target_" + c.Key }>{ itoa(c.Default) }</output></span>
+										<input type="range" name={ "target_" + c.Key } min="10" max="2000" step="10" value={ itoa(c.Default) }/>
+									</label>
+								} else {
+									<label class="target-item disabled" title="Tersedia di M2">
+										<span>{ c.Label } <output>{ itoa(c.Default) }</output></span>
+										<input type="range" name={ "target_" + c.Key } min="10" max="2000" step="10" value={ itoa(c.Default) } disabled/>
+									</label>
+								}
+							}
+						</div>
+					</fieldset>
+					<div class="form-foot">
+						<fieldset>
+							<legend class="field-label">Mode</legend>
+							<div class="chip-row">
+								<label class="fchip" title="Sekitar 50–200 hasil per kanal, hasil dalam hitungan detik">
+									<input type="radio" name="mode" value="cepat" checked/>
+									@Icon("zap")
+									Cepat
+								</label>
+								<label class="fchip" title="Fan-out ribuan hasil di latar belakang, lalu menjadi Survei">
+									<input type="radio" name="mode" value="riset"/>
+									@Icon("layers")
+									Riset
+								</label>
+							</div>
+						</fieldset>
+						<button type="submit" class="btn btn-primary btn-lg">
+							@Icon("search")
+							Mulai Cari
+						</button>
+					</div>
+				</form>
+				@SectionCard("Pencarian terakhir", "Buka ulang untuk memulihkan hasil", len(f.Recent), "") {
+					if len(f.Recent) == 0 {
+						@EmptyState("Belum ada pencarian", "Pencarian yang Anda jalankan akan muncul di sini.")
+					} else {
+						<div class="recent-list">
+							for _, r := range f.Recent {
+								<a class="recent-row surface" href={ templ.SafeURL("/pencarian/" + r.ID) }>
+									@Icon("search")
+									<span class="recent-q">{ r.Query }</span>
+									<span class="recent-meta">{ r.Total } hasil</span>
+									<span class="chip">{ r.Status }</span>
+									<span class="recent-meta">{ r.When }</span>
+								</a>
+							}
+						</div>
+					}
+				}
+			</div>
+			<div class="col-rail">
+				@RailSection("Cara kerja", "", "Hasil masuk langsung per kanal saat pencarian berjalan.") {
+					<div class="notif-stack">
+						@NotifCard(NotifVM{ID: "tip-1", Title: "Mode Cepat", Body: "Kartu pertama biasanya muncul dalam beberapa detik. Cocok untuk memantau isu yang sedang ramai.", Meta: "Panduan"})
+						@NotifCard(NotifVM{ID: "tip-2", Title: "Mode Riset", Body: "Mengumpulkan ribuan post di latar belakang, lalu dapat disimpan sebagai Survei untuk analisis lanjutan.", Meta: "Panduan"})
+					</div>
+				}
+			</div>
+		</div>
+	}
+}
+
+// Placeholder halaman yang belum dibangun.
+templ Placeholder(p PageVM) {
+	@Layout(p) {
+		<section class="glass section-card">
+			<div class="empty">
+				<img class="empty-ill" src={ static.URL("img/kosong.svg") } width="160" height="120" alt=""/>
+				<div class="empty-title">Halaman ini dibangun di milestone berikutnya</div>
+				<p>Sementara itu, mulai dari Pencarian untuk mengumpulkan data.</p>
+				<a class="btn btn-primary" href="/pencarian">
+					@Icon("search")
+					Ke Pencarian
+				</a>
+			</div>
+		</section>
+	}
+}
+
+// ErrorPage halaman galat (404, 500, …). msg ditampilkan apa adanya (di-escape).
+templ ErrorPage(p PageVM, code int, msg string) {
+	@Layout(p) {
+		<section class="glass section-card">
+			<div class="empty">
+				<div class="text-5xl font-extrabold text-primary">{ itoa(code) }</div>
+				<div class="empty-title">{ msg }</div>
+				<a class="btn btn-primary" href="/">
+					@Icon("house")
+					Kembali ke Beranda
+				</a>
+			</div>
+		</section>
+	}
+}
+
+// DevKomponen etalase semua komponen dengan data contoh (/dev/komponen, mode dev).
+templ DevKomponen(p PageVM) {
+	@LayoutCharts(p) {
+		@templ.JSONScript("stats-awal", devStats())
+		<div class="flex flex-col gap-4">
+			<h2 class="dev-h">KPI</h2>
+			<div class="kpi-row">
+				for _, k := range devKPI() {
+					@KpiCard(k)
+				}
+			</div>
+			<div class="layout-grid">
+				<div class="col-main">
+					<h2 class="dev-h">FilterBar</h2>
+					@FilterBar("/dev/komponen", devFilter())
+					<h2 class="dev-h">SectionCard + Carousel</h2>
+					@SectionCard("Hasil berita & video", "Contoh MediaCard semua varian", 8, "/explorer") {
+						@Carousel("dev", "contoh") {
+							for _, c := range devCards() {
+								@MediaCard(c)
+							}
+						}
+					}
+					<h2 class="dev-h">Grid MediaCard</h2>
+					<div class="media-grid">
+						for _, c := range devCards()[:4] {
+							@MediaCard(c)
+						}
+					</div>
+					<h2 class="dev-h">ChartCard</h2>
+					<div class="chart-grid">
+						@ChartCard("volume", "Volume per waktu", "Area bertumpuk per kanal", true)
+						@ChartCard("sentimen", "Sentimen", "Donut + bar per kanal", true)
+						@ChartCard("kanal", "Hasil per kanal", "", true)
+						@ChartCard("kata", "Kata teratas", "Tanpa stopword", true)
+						@ChartCard("hashtag", "Hashtag teratas", "", true)
+						@ChartCard("domain", "Domain teratas", "", true)
+						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
+						@ChartCard("peta", "Peta provinsi", "", false)
+						@ChartCard("entitas", "Entitas teratas", "Aktif setelah M3", false)
+						@ChartCard("klaster", "Klaster isu", "Pratinjau, aktif setelah M4", false)
+					</div>
+					<h2 class="dev-h">Skeleton</h2>
+					<div class="media-grid">
+						@SkeletonCard()
+						@SkeletonCard()
+						@SkeletonCard()
+					</div>
+					@SkeletonChart()
+					<h2 class="dev-h">Empty state</h2>
+					<section class="glass section-card">
+						@EmptyState("Belum ada hasil", "Coba kata kunci lain atau perluas rentang waktu.")
+					</section>
+				</div>
+				<div class="col-rail">
+					<div class="notif-stack">
+						@NotifCard(NotifVM{ID: "dev-1", Title: "Kanal YouTube selesai", Body: "421 video terkumpul untuk “PPN 12%”. Komentar dan subtitle diambil di job lanjutan.", Meta: "Worker 2 · 17.10"})
+						@NotifCard(NotifVM{ID: "dev-2", Title: "Batas laju GDELT", Body: "Permintaan ditunda 5 detik sesuai batas laju; pencarian tetap berjalan.", Meta: "Worker 1 · 17.08"})
+					</div>
+					@RailSection("Sumber teratas", "12 sumber", "Ketuk lingkaran untuk melihat semua post dari sumber itu.") {
+						<div class="avatar-panel glass">
+							@AvatarGrid(devAvatars())
+							@Pagination(1, 14, "/dev/komponen?hal=")
+						</div>
+					}
+					@RailSection("Chip & badge", "", "") {
+						<div class="chip-row">
+							@SentimentChip("pos")
+							@SentimentChip("neu")
+							@SentimentChip("neg")
+							@SentimentChip("pending")
+							<span class="chip chip-issue">PPN 12%</span>
+							<span class="chip chip-weak">kecocokan lemah</span>
+						</div>
+						<div class="chip-row mt-3">
+							for _, k := range []string{"news","youtube","x","tiktok","instagram","facebook","telegram","kaskus","playstore","threads"} {
+								@channelBadgeInline(k)
+							}
+						</div>
+					}
+					@RailSection("Kesehatan sistem", "", "") {
+						@HealthPanel(berandaHealth(p.Status))
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
