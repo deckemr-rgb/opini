@@ -9,7 +9,7 @@ document.addEventListener('securitypolicyviolation', function (e) {
   M.csp.push((e.violatedDirective || '') + ' ' + (e.blockedURI || '') + ' ' + (e.sourceFile || '') + ':' + (e.lineNumber || 0));
 }, true);
 try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) {
-  if (!e.hadRecentInput) M.shifts.push({t: e.startTime, v: e.value}); }); }).observe({type: 'layout-shift', buffered: true}); } catch (_) {}
+  if (!e.hadRecentInput) M.shifts.push({t: e.startTime, v: e.value, s: (e.sources || []).map(function (x) { var n = x.node; if (!n || !n.tagName) return "?"; return n.tagName.toLowerCase() + (n.id ? "#" + n.id : "") + (typeof n.className === "string" && n.className ? "." + n.className.trim().split(/s+/).slice(0, 3).join(".") : "") + " dy=" + Math.round(x.currentRect.y - x.previousRect.y) + " dh=" + Math.round(x.currentRect.height - x.previousRect.height); }).join(" | ")}); }); }).observe({type: 'layout-shift', buffered: true}); } catch (_) {}
 try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) {
   M.tasks.push({t: e.startTime, d: e.duration}); }); }).observe({type: 'longtask', buffered: true}); } catch (_) {}
 var mo = new MutationObserver(function () {

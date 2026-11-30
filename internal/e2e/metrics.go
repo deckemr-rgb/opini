@@ -25,6 +25,7 @@ const (
 type Shift struct {
 	T float64 `json:"t"`
 	V float64 `json:"v"`
+	S string  `json:"s,omitempty"` // sumber elemen yang bergeser (diagnosis)
 }
 
 // CLS menghitung Cumulative Layout Shift definisi web-vitals: jendela sesi terbesar (jeda <1 s, maks 5 s).

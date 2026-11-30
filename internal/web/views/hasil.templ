@@ -329,7 +329,7 @@ templ hasilGaleriKanal(sid string, c HasilChannelVM) {
 				</div>
 			</div>
 			<div class="flex items-center gap-2">
-				<span class="chip chip-issue" data-baru-pill={ c.Key } hidden>+<span data-baru-n={ c.Key }>0</span> baru</span>
+				<span class="chip chip-issue invisible" data-baru-pill={ c.Key }>+<span data-baru-n={ c.Key }>0</span> baru</span>
 				<a class="pill-accent" href={ templ.SafeURL(explorerHref(sid, c.Key)) }>Lihat semua (<span data-lihat-count={ c.Key }>{ itoa(c.Total) }</span>)</a>
 			</div>
 		</div>
@@ -352,7 +352,7 @@ templ hasilGaleriKanal(sid string, c HasilChannelVM) {
 templ hasilRail(vm HasilVM) {
 	<div class="col-rail">
 		@RailSection("Baru masuk", "", "Lima hasil terbaru di semua kanal.") {
-			<ul class="flex flex-col gap-1.5" id="baru-masuk" sse-swap="baru" hx-swap="innerHTML">
+			<ul class="baru-list flex flex-col gap-1.5" id="baru-masuk" sse-swap="baru" hx-swap="innerHTML">
 				@BaruList(vm.Baru)
 			</ul>
 		}
@@ -392,7 +392,7 @@ templ BaruList(items []BaruVM) {
 		<li class="hint">Menunggu hasil pertama…</li>
 	}
 	for _, b := range items {
-		<li class="surface flex items-center gap-2 rounded-xl px-2 py-1.5">
+		<li class="baru-row surface flex items-center gap-2 rounded-xl px-2 py-1.5">
 			@channelBadgeInline(b.Platform)
 			<a class="min-w-0 flex-1 text-xs font-semibold leading-snug hover:underline" href={ templ.URL(b.URL) } target="_blank" rel="noopener noreferrer">
 				<span class="line-clamp-2">{ b.Title }</span>

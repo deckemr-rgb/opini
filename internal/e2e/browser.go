@@ -433,6 +433,11 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 		r.Add("CLS (streaming)", false, "", "< 0,05", err.Error())
 	} else {
 		cls := CLS(shifts)
+		for _, s := range shifts {
+			if s.V >= 0.005 {
+				e.log.Info("layout-shift", "t_ms", int(s.T), "nilai", s.V, "sumber", s.S)
+			}
+		}
 		r.Add("CLS (streaming)", cls < MaxCLS, fmt.Sprintf("%.4f", cls), "< 0,05",
 			fmt.Sprintf("jendela %s; total semua shift %.4f (%d entri)", o.StreamFor, SumShift(shifts), len(shifts)))
 	}
@@ -751,6 +756,21 @@ func (e *env) realNames(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	seen := map[string]bool{}
+	// Nama outlet berita (mis. channel YouTube "Liputan6" = outlet "Liputan6") adalah nama lembaga
+	// media publik yang memang tampil di kartu berita — bukan identitas pribadi; dikecualikan.
+	for _, c := range cols {
+		if c.Platform() != "news" {
+			continue
+		}
+		for _, it := range c.Items {
+			for _, n := range []string{it.Outlet, it.Author.Name, it.Author.Handle} {
+				if n = strings.TrimSpace(n); n != "" {
+					seen[n] = true
+					seen[strings.ToLower(n)] = true
+				}
+			}
+		}
+	}
 	var out []string
 	for _, c := range cols {
 		if c.Platform() == "news" {
@@ -759,7 +779,7 @@ func (e *env) realNames(ctx context.Context) ([]string, error) {
 		for _, it := range c.Items {
 			for _, n := range []string{it.Author.Name, it.Author.Handle} {
 				n = strings.TrimSpace(n)
-				if len([]rune(n)) >= 4 && !seen[n] {
+				if len([]rune(n)) >= 4 && !seen[n] && !seen[strings.ToLower(n)] {
 					seen[n] = true
 					out = append(out, n)
 				}

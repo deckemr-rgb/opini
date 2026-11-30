@@ -523,3 +523,10 @@ html.glass-lite .sidebar { background: var(--sidebar); }
   .header { flex-direction: column; }
   .avatar-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* --- Stabilitas layout (CLS < 0,05, PROMPT §3.9) --- */
+/* Track carousel memesan tinggi satu baris kartu sehingga skeleton → kartu tidak menggeser isi di bawahnya. */
+.carousel-track { min-height: 380px; }
+/* Rail "Baru masuk": 5 baris bertinggi tetap (judul 2 baris) dipesan sejak awal. */
+.baru-row { height: 48px; overflow: hidden; }
+.baru-list { min-height: calc(5 * 48px + 4 * 6px); }

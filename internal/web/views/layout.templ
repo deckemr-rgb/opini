@@ -16,7 +16,10 @@ templ head(title string, charts bool) {
 		<title>{ title }</title>
 		<script src={ static.URL("js/theme.js") }></script>
 		@templ.Raw(fontFaceCSS())
+		<link rel="preload" href={ static.URL("fonts/plus-jakarta-sans-latin-400-normal.woff2") } as="font" type="font/woff2" crossorigin="anonymous"/>
+		<link rel="preload" href={ static.URL("fonts/plus-jakarta-sans-latin-600-normal.woff2") } as="font" type="font/woff2" crossorigin="anonymous"/>
 		<link rel="preload" href={ static.URL("fonts/plus-jakarta-sans-latin-700-normal.woff2") } as="font" type="font/woff2" crossorigin="anonymous"/>
+		<link rel="preload" href={ static.URL("fonts/plus-jakarta-sans-latin-800-normal.woff2") } as="font" type="font/woff2" crossorigin="anonymous"/>
 		<link rel="stylesheet" href={ static.URL("css/app.css") }/>
 		<link rel="icon" href={ static.URL("img/logo.svg") } type="image/svg+xml"/>
 		<script src={ static.URL("vendor/htmx-2.0.11.min.js") } defer></script>

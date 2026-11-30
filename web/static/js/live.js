@@ -160,6 +160,13 @@
       // kerangka/keadaan kosong dibuang saat kartu pertama tiba
       var t = e.target;
       if (t && t.querySelectorAll) t.querySelectorAll('[data-track-empty]').forEach(function (x) { x.remove(); });
+      // Track penuh (24 kartu): JANGAN menyisipkan/memangkas (menggeser layout → CLS); cukup hitung
+      // kartu baru di pill "+N baru" (pengguna membuka Explorer untuk semuanya).
+      if (t && t.id && t.id.indexOf('track-') === 0 && t.querySelectorAll('article[id^="card-"]').length >= MAKS_KARTU) {
+        e.preventDefault();
+        var m = String(msg.data || '').match(/id="card-/g);
+        tambahBaru(t.id.slice(6), m ? m.length : 0);
+      }
     }
   });
 
@@ -169,11 +176,15 @@
     var ch = cssEsc(track.id.slice(6));
     var buang = 0;
     while (track.children.length > MAKS_KARTU) { track.removeChild(track.firstElementChild); buang++; }
-    var pill = q('[data-baru-pill="' + ch + '"]');
-    var n = q('[data-baru-n="' + ch + '"]');
-    if (buang > 0 && pill && n) {
-      n.textContent = String((Number(n.textContent) || 0) + buang);
-      pill.hidden = false;
+    tambahBaru(ch, buang);
+  }
+  function tambahBaru(ch, jumlah) {
+    if (!jumlah) return;
+    var pill = q('[data-baru-pill="' + cssEsc(ch) + '"]');
+    var n = q('[data-baru-n="' + cssEsc(ch) + '"]');
+    if (pill && n) {
+      n.textContent = String((Number(n.textContent) || 0) + jumlah);
+      pill.classList.remove('invisible');
     }
   }
   document.addEventListener('htmx:sseMessage', function (e) {

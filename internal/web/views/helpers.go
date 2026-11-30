@@ -93,7 +93,7 @@ func fontFaceCSS() string {
 	for _, w := range []string{"400", "500", "600", "700", "800"} {
 		b.WriteString(`@font-face{font-family:"Plus Jakarta Sans";font-style:normal;font-weight:`)
 		b.WriteString(w)
-		b.WriteString(`;font-display:swap;src:url("`)
+		b.WriteString(`;font-display:optional;src:url("`)
 		b.WriteString(static.URL("fonts/plus-jakarta-sans-latin-" + w + "-normal.woff2"))
 		b.WriteString(`") format("woff2");}`)
 	}
