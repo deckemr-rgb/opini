@@ -5,6 +5,7 @@ Semua agen gelombang 2 membaca file ini + `docs/tasks/00-common.md`. Hasil gelom
 paket-paket itu sebelum mulai — JANGAN menulis ulang, gunakan.
 
 ## Alur
+0. CATATAN gelombang 1: GDELT memakai `sourcecountry:indonesia` (IDN ditolak GDELT) dan tidak andal dari IP ini (429); tautan gnews tidak bisa di-resolve (url_resolved=false, tautan tetap mengarah ke news.google.com yang mengalihkan di browser). Kanal news memakai collector `portal` (agen PORTAL, `internal/collect/portal`, `Name()` "portal") + `gdelt` + `gnews`; prioritas tampilan kartu: portal > gdelt > gnews.
 1. `POST /api/search` (form dari `views.PencarianForm` atau JSON `{query, variants[], channels[], since, until,
    mode, targets{}}`) → buat `search_sessions` (uuid), satu `collection_runs` per (kanal × varian; varian kosong =
    query utama) dengan `search_session_id`, lalu insert job River ber-priority 1 ke antrean `collect` →

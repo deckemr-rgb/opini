@@ -33,7 +33,7 @@ River: baca API v0.51.2 di `E:\go\pkg\mod\github.com\riverqueue\river@v0.51.2` (
 worker; dengan `--with-worker` satu client dengan workers.
 
 ## Wajib
-1. Mapping kanal → collector: news → `gdelt` + `gnews` (dua run per varian), youtube → `ytdlp`; telegram → run
+1. Mapping kanal → collector: news → `portal` + `gdelt` + `gnews` (tiga run per varian; collector `portal` dari agen PORTAL — bila belum ter-merge, daftar lewat registry saat runtime, lewati bila tidak ada), youtube → `ytdlp`; telegram → run
    `gagal` `belum_tersedia` (pesan "Telegram butuh sesi akun — opini account add --platform telegram (M1 lanjutan)").
    Target default mode cepat: news 200, youtube 50. Mode riset: fan-out per hari dalam rentang (berita GDELT per
    hari) dengan priority 3 — cukup diimplementasikan untuk news+youtube.
