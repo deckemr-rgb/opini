@@ -1,0 +1,64 @@
+package e2e
+
+// injectJS dipasang lewat Page.addScriptToEvaluateOnNewDocument (CDP, tidak terkena CSP halaman) sehingga
+// aktif sebelum skrip halaman: pelanggaran CSP, layout-shift, long task, waktu kartu pertama, sampler rAF.
+const injectJS = `(function(){
+if (window.__e2e) return;
+var M = window.__e2e = {csp: [], shifts: [], tasks: [], frames: [], sampling: false, firstCard: 0};
+document.addEventListener('securitypolicyviolation', function (e) {
+  M.csp.push((e.violatedDirective || '') + ' ' + (e.blockedURI || '') + ' ' + (e.sourceFile || '') + ':' + (e.lineNumber || 0));
+}, true);
+try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) {
+  if (!e.hadRecentInput) M.shifts.push({t: e.startTime, v: e.value}); }); }).observe({type: 'layout-shift', buffered: true}); } catch (_) {}
+try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) {
+  M.tasks.push({t: e.startTime, d: e.duration}); }); }).observe({type: 'longtask', buffered: true}); } catch (_) {}
+var mo = new MutationObserver(function () {
+  if (!M.firstCard && document.querySelector('article[id^="card-"]')) { M.firstCard = performance.timeOrigin + performance.now(); mo.disconnect(); }
+});
+mo.observe(document, {childList: true, subtree: true});
+M.startFrames = function () { M.frames = []; M.sampling = true; var last = 0;
+  function f(t) { if (!M.sampling) return; if (last) M.frames.push(t - last); last = t; requestAnimationFrame(f); }
+  requestAnimationFrame(f); return performance.now(); };
+M.stopFrames = function () { M.sampling = false; return performance.now(); };
+})();`
+
+// scrollJS menggulir kontainer utama naik-turun selama %d ms sambil mengambil sampel frame.
+const scrollJS = `new Promise(function (ok) {
+  var M = window.__e2e; var from = M.startFrames();
+  var c = [document.scrollingElement].concat([].slice.call(document.querySelectorAll('main, .main, .content, [data-scroll]')));
+  var el = c.filter(function (x) { return x && x.scrollHeight > x.clientHeight + 20; })[0] || document.scrollingElement;
+  var dir = 1, end = performance.now() + %d;
+  function step() {
+    if (performance.now() >= end) { var to = M.stopFrames(); el.scrollTop = 0; ok({from: from, to: to, frames: M.frames.slice(0)}); return; }
+    el.scrollTop += dir * 24;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) dir = -1; else if (el.scrollTop <= 0) dir = 1;
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+})`
+
+// chartsJS daftar ChartCard aktif ([data-chart]) beserta jumlah seri ECharts (-1 = belum diinisialisasi).
+const chartsJS = `(function () { var out = [];
+  document.querySelectorAll('[data-chart]').forEach(function (el) {
+    var n = -1; var c = window.echarts && window.echarts.getInstanceByDom(el);
+    if (c) { var o = c.getOption(); n = (o && o.series) ? o.series.length : 0; }
+    out.push({id: el.getAttribute('data-chart'), n: n}); });
+  return out; })()`
+
+// chartsVisitJS menggulir tiap chart ke viewport (IntersectionObserver menerapkan update tertunda).
+const chartsVisitJS = `new Promise(function (ok) {
+  var els = [].slice.call(document.querySelectorAll('[data-chart]')); var i = 0;
+  (function step() { if (i >= els.length) { window.scrollTo(0, 0); var m = document.querySelector('main'); if (m) m.scrollTop = 0; setTimeout(function () { ok(true); }, 500); return; }
+    els[i++].scrollIntoView({block: 'center'}); setTimeout(step, 300); })(); })`
+
+// cardsJS kartu di DOM: id, tombol utama (href + label), teks, dan HTML luar.
+const cardsJS = `[].slice.call(document.querySelectorAll('article[id^="card-"]')).map(function (a) {
+  var b = null; [].slice.call(a.querySelectorAll('a')).forEach(function (x) {
+    var t = (x.textContent || '').trim(); if (!b && (t.indexOf('Buka Sumber') === 0 || t.indexOf('Tonton') === 0)) b = x; });
+  return {id: a.id, href: b ? b.getAttribute('href') : '', label: b ? (b.textContent || '').replace(/\s+/g, ' ').trim() : '',
+    text: a.textContent || '', html: a.outerHTML}; })`
+
+// axeRunJS menjalankan axe-core (sudah disuntik via CDP) dan mengembalikan pelanggaran serius/kritis.
+const axeRunJS = `axe.run(document, {resultTypes: ['violations']}).then(function (r) {
+  return r.violations.filter(function (v) { return v.impact === 'serious' || v.impact === 'critical'; })
+    .map(function (v) { return v.impact + ':' + v.id + '(' + v.nodes.length + ') ' + v.nodes.slice(0, 2).map(function (n) { return n.target.join(' '); }).join(' | '); }); })`
