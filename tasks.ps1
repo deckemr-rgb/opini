@@ -393,6 +393,55 @@ function Task-Dev {
     }
 }
 
+# --- annotate-up (M4, ADR-M4-label-studio) -----------------------------------------------------------
+# Label Studio LOKAL (profil compose annotate, 127.0.0.1:8081). Saat pertama: tulis secrets\labelstudio.env
+# berisi email admin lokal, sandi acak, dan token API acak (40 hex) - dibaca label-studio saat start pertama
+# untuk membuat admin + token (tanpa akun pihak ketiga). Nilai TIDAK dicetak. Data di E:\opini-data\labelstudio.
+function Write-LabelStudioEnv {
+    $sec = Join-Path $env:OPINI_DATA 'secrets'
+    $lsEnv = Join-Path $sec 'labelstudio.env'
+    if (Test-Path $lsEnv) { Write-Host "[OK] $lsEnv sudah ada (tidak ditimpa)"; return }
+    if (-not (Test-Path $sec)) { throw "$sec belum ada: jalankan .\tasks.ps1 setup" }
+    $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+    $buf = New-Object byte[] 20
+    $rng.GetBytes($buf)
+    $rng.Dispose()
+    $token = -join ($buf | ForEach-Object { $_.ToString('x2') })
+    $pw = New-RandomAlnum 24
+    $content = "# Label Studio lokal (dibuat tasks.ps1 annotate-up). JANGAN di-commit/dibagikan.`n" +
+        "LABEL_STUDIO_USERNAME=admin@opini.local`n" +
+        "LABEL_STUDIO_PASSWORD=" + $pw + "`n" +
+        "LABEL_STUDIO_USER_TOKEN=" + $token + "`n"
+    Write-SecretFile $lsEnv $content
+    $pw = $null; $token = $null; $content = $null
+    Write-Host "[OK] $lsEnv dibuat (admin@opini.local + sandi + token API; nilai tidak ditampilkan)"
+}
+
+function Task-AnnotateUp {
+    $data = Join-Path $env:OPINI_DATA 'labelstudio'
+    if (-not (Test-Path $data)) { New-Item -ItemType Directory -Force $data | Out-Null }
+    Write-LabelStudioEnv
+    Invoke-Native 'docker' @('compose', '-f', $Compose, '--profile', 'annotate', 'up', '-d', 'label-studio')
+    $deadline = (Get-Date).AddSeconds(180)
+    while ((Get-Date) -lt $deadline) {
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $s = & docker inspect -f '{{.State.Health.Status}}' opini-label-studio 2>$null
+        $ErrorActionPreference = $prev
+        if ($s -eq 'healthy') {
+            Write-Host '[OK] Label Studio: http://127.0.0.1:8081 (login admin@opini.local; sandi di secrets\labelstudio.env)'
+            if (Test-Path $OpiniExe) { & $OpiniExe validasi ls-users }
+            return
+        }
+        Start-Sleep -Seconds 3
+    }
+    throw 'Label Studio belum healthy dalam 180 dtk: docker logs opini-label-studio'
+}
+
+# annotate-down menghentikan Label Studio (profil berat; data di E: tetap).
+function Task-AnnotateDown {
+    Invoke-Native 'docker' @('compose', '-f', $Compose, '--profile', 'annotate', 'stop', 'label-studio')
+}
+
 function Task-Help {
     Write-Host @'
 Opini tasks.ps1 - perintah:
@@ -408,6 +457,9 @@ Opini tasks.ps1 - perintah:
   bench-whisper  M0b(4): nyalakan whisper-server CUDA (unduh + cek sha256 bila perlu), ukur klip WAV
            dengan bin\opini.exe bench whisper, lalu matikan. Env: WHISPER_MODEL, WHISPER_PORT (0=acak),
            WHISPER_CLIPS, WHISPER_LIMIT (0=semua), WHISPER_RUNS (1). Log: E:\opini-data\logs\m0b-whisper-*.log
+  annotate-up    Label Studio lokal (profil annotate, 127.0.0.1:8081): buat secrets\labelstudio.env
+           (admin lokal + token API acak, tidak dicetak) bila belum ada, compose up, tunggu healthy
+  annotate-down  hentikan Label Studio (data di E:\opini-data\labelstudio tetap)
   doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
   help     tampilkan bantuan ini
 '@
@@ -421,6 +473,8 @@ switch ($Task.ToLowerInvariant()) {
     'up'     { Task-Up }
     'gpu-up' { Task-GpuUp }
     'bench-whisper' { Task-BenchWhisper }
+    'annotate-up' { Task-AnnotateUp }
+    'annotate-down' { Task-AnnotateDown }
     'dev'    { Task-Dev }
     'test'   { Invoke-Native 'go' @('test', './...') }
     'lint'   { Invoke-Native 'go' @('vet', './...'); Invoke-Native 'staticcheck' @('./...') }

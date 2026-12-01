@@ -212,3 +212,51 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
   Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
   `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
+
+## ADR-M4-sampling-validasi — Desain sampel validasi: SRSWOR prevalensi + SRSWOR per strata kanal × bahasa × kelas (2026-12-02)
+- **Konteks:** PROMPT M4 meminta sampling validasi acak + berstrata (kanal × bahasa × kelas) dengan `inclusion_prob`;
+  KONSEP §7 gerbang "≥ 100–150 per strata kanal, plus sampel acak untuk prevalensi". Skema awal (`validation_samples`)
+  tidak menyimpan desain, seed, atau ringkasan strata, dan tidak punya kunci unik.
+- **Keputusan:**
+  - Tabel baru `validation_batches` (seed, desain + ringkasan strata `{stratum, N, n, prob}` di jsonb, `frame_n`,
+    versi kodebuku, `ls_project_id`, status). `validation_samples` mendapat FK ke batch, CHECK `0 < π ≤ 1`, unik
+    `(batch_id, tujuan, post_pk)`, dan `ls_task_id`. Batch tidak pernah ditimpa (bukti metodologi).
+  - Kerangka = post survei `inclusion_status='masuk'` yang punya teks/judul. Stratum = `platform|lang|kelas`; kelas =
+    label model TERBARU untuk task (opsional dibatasi `model_id`); bahasa kosong → `und`, tanpa label → `tanpa_label`.
+  - Prevalensi: acak sederhana tanpa pengembalian n dari N → π = n/N. Strata: SRSWOR di setiap stratum; alokasi
+    `sama` (n_h = min(m, N_h), bawaan CLI untuk target 100–150 per strata) atau `proporsional` (metode sisa terbesar,
+    Σn_h tepat, opsional minimum per stratum). π_h = n_h/N_h disimpan per baris; bobot analisis = 1/π.
+  - Post yang terpilih di kedua sampel disimpan dua baris (tujuan berbeda, π masing-masing) tetapi dikirim sebagai
+    SATU tugas anotasi.
+  - Deterministik: kerangka diurutkan `post_pk`, RNG PCG(seed, fnv(aliran)); aliran per stratum sehingga stratum baru
+    tidak menggeser sampel stratum lain. Seed bawaan dari crypto/rand, dicetak dan disimpan.
+- **Konsekuensi:** Estimator Horvitz–Thompson tepat (Σ1/π = N_h, diuji). Kelas strata bergantung pada model saat batch
+  dibuat (dicatat lewat `model_id`/waktu batch); label model yang berubah kemudian tidak mengubah batch lama.
+
+## ADR-M4-label-studio — Label Studio lokal: image ter-pin digest, data di E:, token legacy lokal dari setup (2026-12-02)
+- **Konteks:** PROMPT M4 meminta profil `annotate` dengan API impor/ekspor, tanpa login pihak ketiga. Label Studio
+  1.23.2 (source `jwt_auth/models.py`) mematikan token legacy secara bawaan untuk organisasi baru dan menganjurkan
+  Personal Access Token (JWT) yang hanya bisa dibuat lewat UI setelah login.
+- **Keputusan:**
+  - Compose `label-studio`: `heartexlabs/label-studio:1.23.2@sha256:afcc…4e12`, bind `127.0.0.1:8081`, data di
+    `E:\opini-data\labelstudio` (bind mount; SQLite kecil), `mem_limit 1536m`, signup tanpa tautan dimatikan,
+    telemetri dimatikan, healthcheck `/health/`. Volume bernama `opini-labelstudio` (belum pernah dipakai) dihapus
+    dari compose (volume Docker tidak disentuh).
+  - `.\tasks.ps1 annotate-up` menulis `secrets\labelstudio.env` sekali (ACL dikunci, nilai tidak dicetak):
+    `LABEL_STUDIO_USERNAME=admin@opini.local`, sandi acak 24 karakter, `LABEL_STUDIO_USER_TOKEN` 40 hex acak. Start
+    pertama `label-studio start --enable-legacy-api-token` membuat admin + token itu (`server.py _create_user`) dan
+    organisasi dengan token legacy aktif. Klien Go (`internal/labelstudio`) membaca token dari berkas itu
+    (`Authorization: Token …`) dan juga menerima PAT (JWT → `/api/token/refresh/` → Bearer).
+  - Klien hanya mau host loopback (kecuali `AllowRemote`), tidak mengikuti redirect, dan tidak pernah memasukkan
+    token ke pesan galat.
+  - Tugas ke coder: teks dimasking (`pseudo.Mask`) + `@mention` → `@[akun]`, `url_public` tanpa handle, kanal ·
+    bahasa; tanpa `author_pk`/handle. Konfigurasi Choices memakai `alias` sehingga ekspor berisi label kanonis
+    (`pos/neu/neg`). `maximum_annotations` = overlap coder (bawaan 2) untuk α Krippendorff.
+  - Coder: tabel `coders` (user Opini ↔ `ls_user_id`, peran `coder|adjudikator`). Anotasi diambil ke `annotations`
+    (`source='labelstudio'`, `batch_id`, `ls_annotation_id`, `lead_time_s`); adjudikator → `is_adjudicated=true`.
+    Anotasi dari pengguna LS yang belum dipetakan dilewati dan dilaporkan (tidak dibuat pengguna otomatis).
+- **Konsekuensi:** Kredensial LS ada di `env_file` sehingga terlihat lewat `docker inspect` di mesin lokal (sama
+  seperti Postgres). Token legacy berlaku sampai dirotasi dari UI LS; bila dirotasi, perbarui `secrets\labelstudio.env`
+  atau set `OPINI_LABELSTUDIO_TOKEN`. Akun coder di LS dibuat admin dari UI LS (undangan), lalu dipetakan dengan
+  `opini validasi coder --user <nama> --ls-user-id <id>` (`opini validasi ls-users` menampilkan id).
+

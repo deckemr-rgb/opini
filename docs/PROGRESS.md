@@ -22,6 +22,8 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
   karena masuk sleep lalu gagal bangun (Kernel-Power 41, SleepInProgress=5); atur sleep "Never" saat dicolok.
 - [MANUAL] `.	asks.ps1 gpu-up` dengan image `opini-gpu:r2` (container GPU tanpa OPINI_INSTANCE_KEY; kode r2).
 - [MANUAL] (e) Ollama `OllamaSetup.exe /DIR="E:Ollama"` (untuk M0b(3) & M5).
+- [MANUAL, M4] `.\tasks.ps1 annotate-up` (Label Studio lokal 127.0.0.1:8081, token di secrets\labelstudio.env), buat akun
+  coder dari UI LS, petakan `opini validasi coder --user <nama> --ls-user-id <id>`; lalu `opini validasi sampel|kirim|ambil`.
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir

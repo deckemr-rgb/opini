@@ -134,12 +134,20 @@ func TestConstraint(t *testing.T) {
 	})
 }
 
-// versiTerbaru jumlah berkas migrasi ter-embed (nomor urut goose 00001..000NN berurutan).
+// versiTerbaru nomor goose terbesar di antara berkas migrasi ter-embed (awalan angka nama berkas). Tidak
+// mengandalkan penomoran berurutan: cabang paralel memakai nomor sementara (mis. 0090_*) sebelum dinomori ulang.
 func versiTerbaru(t *testing.T) int64 {
 	t.Helper()
 	m, err := fs.Glob(store.Migrations, "migrations/*.sql")
 	if err != nil || len(m) == 0 {
 		t.Fatalf("daftar migrasi: %v", err)
 	}
-	return int64(len(m))
+	v, err := store.LatestVersion()
+	if err != nil {
+		t.Fatalf("LatestVersion: %v", err)
+	}
+	if v < int64(len(m)) {
+		t.Fatalf("LatestVersion %d < jumlah migrasi %d", v, len(m))
+	}
+	return v
 }
