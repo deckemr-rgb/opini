@@ -57,6 +57,9 @@ type Deps struct {
 	Images *imgproxy.Service // nil = tanpa job thumbs
 	HTTP   *http.Client      // klien netsafe untuk enrich/linkresolve
 	Log    *slog.Logger
+	// ModelsDir folder models (config.ModelsDir): bila model multihead terpasang di sana, post berlabel
+	// baseline saja di-enqueue ulang untuk sentimen + emosi (UnlabeledSentimentFor). Kosong = tidak dicek.
+	ModelsDir string
 	// Insert klien River untuk meng-enqueue job lanjutan dari dalam worker (diisi NewClientWith).
 	river *river.Client[pgx.Tx]
 }
@@ -123,7 +126,7 @@ func DepsFromConfig(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*
 	}
 	hc := netsafe.NewClient(netsafe.Options{})
 	img := &imgproxy.Service{DB: pool, Dir: cfg.ThumbsDir, Client: hc, QuotaBytes: cfg.ThumbQuotaBytes, Log: log}
-	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log}, nil
+	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log, ModelsDir: cfg.ModelsDir}, nil
 }
 
 // riverLogger: River cukup bising di level info; teruskan hanya warn+.

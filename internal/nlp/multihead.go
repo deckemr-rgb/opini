@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -266,9 +267,24 @@ var (
 )
 
 // NormalizeTweet normalisasi "indobertweet-v1" (sama persis dengan fungsi normalize_tweet di notebook):
-// URL dan placeholder [URL] → "httpurl", mention dan [USERNAME] → "@user", huruf kecil, spasi dirapatkan.
-// Mengikuti praproses IndoBERTweet (HTTPURL/@USER, model uncased); emoji dibiarkan apa adanya.
+// karakter format/privat/tak-terdefinisi (Cf, Co, Cs, Cn: zero-width, soft hyphen, BOM, penanda arah)
+// dibuang dan pemisah baris/paragraf Unicode (Zl, Zp) menjadi spasi, URL dan placeholder [URL] → "httpurl",
+// mention dan [USERNAME] → "@user", huruf kecil, spasi dirapatkan. Mengikuti praproses IndoBERTweet
+// (HTTPURL/@USER, model uncased); emoji dibiarkan apa adanya.
+//
+// Pembersihan karakter di awal diperlukan karena BertNormalizer Rust (dipakai saat pelatihan) membuang
+// karakter itu, sedangkan tokenizer Go hugot (gomlx hftokenizer) tidak: tanpa ini "tweet<U+200B>dengan"
+// menjadi [UNK] di Go tetapi "tweet ##dengan" di Python.
 func NormalizeTweet(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.In(r, unicode.Zl, unicode.Zp):
+			return ' '
+		case unicode.In(r, unicode.Cf, unicode.Co, unicode.Cs), !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.C):
+			return -1
+		}
+		return r
+	}, s)
 	s = reTweetURL.ReplaceAllString(s, " httpurl ")
 	s = reTweetMention.ReplaceAllString(s, " @user ")
 	s = strings.ToLower(s)

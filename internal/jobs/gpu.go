@@ -107,7 +107,7 @@ func EnqueueSentiment(ctx context.Context, pool *pgxpool.Pool, sid string, pks [
 // untuk model_version kini (dan belum menunggu di job sentiment yang masih berlaku) yang di-enqueue
 // (F/P-3). Galat hanya di-log.
 func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
-	todo, err := UnlabeledSentiment(ctx, d.DB, pks)
+	todo, err := UnlabeledSentimentFor(ctx, d.DB, pks, multiheadInstalled(d.ModelsDir))
 	if err != nil {
 		d.Log.Warn("saring post sentimen", "jumlah", len(pks), "err", err)
 		return
@@ -119,8 +119,16 @@ func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
 
 // UnlabeledSentiment menyaring pks: buang yang sudah punya label sentimen untuk model kini, dan yang
 // sudah ada di job sentiment tertunda yang belum kedaluwarsa (run varian lain melihat post yang sama).
-// Urutan pks dipertahankan.
+// Urutan pks dipertahankan. Setara UnlabeledSentimentFor(..., false).
 func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, error) {
+	return UnlabeledSentimentFor(ctx, db, pks, false)
+}
+
+// UnlabeledSentimentFor seperti UnlabeledSentiment. multihead=true (model multihead terpasang): hanya label
+// multihead (versi apa pun) yang dihitung, sehingga post lama yang baru berlabel baseline w11wo di-enqueue
+// ulang dan mendapat emosi. Tanpa ini status emosi sesi berisi post lama tertahan di "menunggu" selamanya.
+// multihead=false: label baseline versi kini atau label multihead versi apa pun dihitung.
+func UnlabeledSentimentFor(ctx context.Context, db GPUDB, pks []int64, multihead bool) ([]int64, error) {
 	if len(pks) == 0 {
 		return nil, nil
 	}
@@ -128,13 +136,13 @@ func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, er
 SELECT u.pk FROM unnest($1::bigint[]) WITH ORDINALITY AS u(pk, ord)
 WHERE NOT EXISTS (SELECT 1 FROM labels l
                   WHERE l.post_pk = u.pk AND l.task = $2
-                    AND ((l.model_id = $3 AND l.model_version = $4) OR l.model_id = $7))
+                    AND ((NOT $8 AND l.model_id = $3 AND l.model_version = $4) OR l.model_id = $7))
   AND NOT EXISTS (SELECT 1 FROM river_job j
                   WHERE j.kind = $5 AND j.state IN ('available','scheduled','retryable','running','pending')
                     AND j.created_at > now() - make_interval(secs => $6)
                     AND j.args->'post_pks' @> to_jsonb(u.pk))
 ORDER BY u.ord`, pks, SentimentTask, SentimentModelID, SentimentModelVersion,
-		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds(), nlp.MultiheadModelID)
+		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds(), nlp.MultiheadModelID, multihead)
 	if err != nil {
 		return nil, fmt.Errorf("saring post belum berlabel: %w", err)
 	}

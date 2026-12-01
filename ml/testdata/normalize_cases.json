@@ -6,5 +6,10 @@
   {"in": "  Mantap 👍 #BanjirJakarta  ", "out": "mantap 👍 #banjirjakarta"},
   {"in": "email saya a@b.com", "out": "email saya a @user .com"},
   {"in": "HTTP://X.Y/Z [url] [Username]", "out": "httpurl httpurl @user"},
-  {"in": "", "out": ""}
+  {"in": "", "out": ""},
+  {"in": "tweet\u200bdengan zero width", "out": "tweetdengan zero width"},
+  {"in": "\ufeffAwal a\u00adb x\u200cy a\u200eb", "out": "awal ab xy ab"},
+  {"in": "baris\u2028baru\u2029paragraf", "out": "baris baru paragraf"},
+  {"in": "pua\ue000z \u2066iso\u2069", "out": "puaz iso"},
+  {"in": "👨\u200d👩\u200d👧 keluarga", "out": "👨👩👧 keluarga"}
 ]

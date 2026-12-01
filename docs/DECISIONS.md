@@ -228,10 +228,19 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
     `nlp.DetectMultihead` membedakan **tidak ada** (folder/heads.json belum ada → normal) dan **rusak** (berkas
     hilang, id2label tidak urut) → worker WARN lalu tetap memakai baseline w11wo.
   - Label ditulis dengan `model_id = opini/indobertweet-multihead`, `model_version` dari `heads.json`.
-    `UnlabeledSentiment` menganggap post sudah berlabel bila punya label baseline versi kini **atau** label
-    multihead versi apa pun. Post lama berlabel baseline tidak dilabeli ulang otomatis.
-  - Teks dinormalisasi `indobertweet-v1` (URL → `httpurl`, mention → `@user`, huruf kecil) identik di Python dan
-    Go; kasus bersama `ml/testdata/normalize_cases.json`. Emoji tidak di-*demojize* (berbeda dari praproses asli
+    Selama model multihead belum terpasang (dicek opini.exe di `<models>/onnx/indobertweet-multihead`, cache 30 s),
+    `UnlabeledSentimentFor` menganggap post sudah berlabel bila punya label baseline versi kini **atau** label
+    multihead versi apa pun. Setelah terpasang, hanya label multihead yang dihitung: post lama berlabel baseline
+    saja di-enqueue ulang saat muncul lagi di pencarian, sehingga mendapat emosi dan status sesi tidak tertahan di
+    "menunggu". Label terbaru per post yang dibaca stats/kartu. Bila worker dipaksa baseline
+    (`OPINI_MULTIHEAD_MODEL=off`) padahal folder model ada, post itu dilabeli ulang baseline setiap kali muncul
+    (idempoten, hanya biaya GPU): pindahkan folder model bila ingin mematikan multihead sepenuhnya.
+  - Teks dinormalisasi `indobertweet-v1` (karakter Cf/Co/Cs/Cn dibuang dan Zl/Zp → spasi, URL → `httpurl`,
+    mention → `@user`, huruf kecil) identik di Python dan Go; kasus bersama `ml/testdata/normalize_cases.json`.
+    Pembersihan karakter diperlukan karena tokenizer Go hugot (gomlx `hftokenizer` v0.4.41) tidak membuang
+    karakter format seperti BertNormalizer Rust (`tweet<U+200B>dengan` → `[UNK]` di Go, `tweet ##dengan` di
+    Python). Setelah normalisasi, id token Go = Python pada 31 teks uji (emoji, aksen, CJK, Arab, fullwidth,
+    kontrol) dengan `tokenizer.json` revisi `32e28c05`. Emoji tidak di-*demojize* (berbeda dari praproses asli
     IndoBERTweet) agar tidak butuh tabel emoji di Go; pelatihan dan inferensi tetap konsisten.
   - `stats.emotion.status`: `belum_tersedia` (model tidak terdeteksi oleh server, tanpa label), `menunggu` (model
     ada, label belum), `tersedia` (ada label). Kartu Emosi di halaman hasil selalu dirender dan menampilkan

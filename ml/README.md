@@ -119,7 +119,7 @@ Pindahkan folder `E:\opini-data\models\onnx\indobertweet-multihead` ke `E:\opini
 
 Skor per head di Go: hugot menghitung softmax atas 8 logit, lalu `MultiheadSpec.SplitHeads` menormalisasi ulang
 tiap irisan head (hasilnya sama persis dengan softmax per head; dicek juga di sel Verifikasi). Teks dinormalisasi
-`nlp.NormalizeTweet` (URL → `httpurl`, mention → `@user`, huruf kecil), identik dengan `normalize_tweet` di notebook.
+`nlp.NormalizeTweet` (karakter format seperti zero-width dibuang, URL → `httpurl`, mention → `@user`, huruf kecil), identik dengan `normalize_tweet` di notebook.
 
 ## Uji lokal notebook (tanpa GPU)
 

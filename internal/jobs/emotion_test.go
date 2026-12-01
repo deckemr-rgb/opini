@@ -247,4 +247,30 @@ func TestSentimentProcessorMultiheadDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM labels WHERE post_pk = $1 AND task = 'emotion'`, pLain).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("baseline menulis emosi: %d %v", n, err)
 	}
+
+	// post berlabel baseline saja: tidak di-enqueue selama model multihead belum terpasang, di-enqueue
+	// ulang (untuk emosi) setelah terpasang; post berlabel multihead tetap tidak.
+	if todo, err := UnlabeledSentimentFor(ctx, pool, []int64{pLain, pPos}, false); err != nil || len(todo) != 0 {
+		t.Fatalf("tanpa multihead: %v %v", todo, err)
+	}
+	if todo, err := UnlabeledSentimentFor(ctx, pool, []int64{pLain, pPos}, true); err != nil || len(todo) != 1 || todo[0] != pLain {
+		t.Fatalf("dengan multihead: %v %v, ingin [%d]", todo, err, pLain)
+	}
+}
+
+func TestMultiheadInstalled(t *testing.T) {
+	if multiheadInstalled("") {
+		t.Fatal("modelsDir kosong dianggap terpasang")
+	}
+	if multiheadInstalled(t.TempDir()) {
+		t.Fatal("folder tanpa model dianggap terpasang")
+	}
+	models := modelsDenganMultihead(t)
+	if !multiheadInstalled(models) {
+		t.Fatal("fixture lengkap tidak terdeteksi")
+	}
+	// cache per folder: folder lain dicek ulang, bukan memakai hasil folder sebelumnya
+	if multiheadInstalled(t.TempDir()) {
+		t.Fatal("cache bocor antar-folder")
+	}
 }

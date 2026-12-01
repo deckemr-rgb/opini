@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/opini-riset/opini/internal/nlp"
 )
@@ -113,6 +115,32 @@ DO UPDATE SET label = EXCLUDED.label, score = EXCLUDED.score, created_at = now()
 		return 0, counts, fmt.Errorf("upsert labels emosi (%d): %w", len(outPK), err)
 	}
 	return int(tag.RowsAffected()), counts, nil
+}
+
+// multiheadCekTTL jarak minimal antar-deteksi folder model multihead oleh enqueueSentiment.
+const multiheadCekTTL = 30 * time.Second
+
+var multiheadCek struct {
+	sync.Mutex
+	dir string
+	at  time.Time
+	ok  bool
+}
+
+// multiheadInstalled true bila <modelsDir>/onnx/indobertweet-multihead lengkap dan valid (di-cache
+// multiheadCekTTL agar tiap batch collect tidak men-stat berkas). modelsDir kosong = false.
+func multiheadInstalled(modelsDir string) bool {
+	if modelsDir == "" {
+		return false
+	}
+	multiheadCek.Lock()
+	defer multiheadCek.Unlock()
+	if multiheadCek.dir == modelsDir && time.Since(multiheadCek.at) < multiheadCekTTL {
+		return multiheadCek.ok
+	}
+	_, err := nlp.DetectMultihead(nlp.MultiheadDir(modelsDir))
+	multiheadCek.dir, multiheadCek.at, multiheadCek.ok = modelsDir, time.Now(), err == nil
+	return multiheadCek.ok
 }
 
 // SentimentModel pilihan model untuk job sentiment di opini-gpu.
