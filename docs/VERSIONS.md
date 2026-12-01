@@ -74,3 +74,9 @@ diverifikasi lewat `go.sum`).
 
 Catat digest image profil research/annotate (`docker image inspect --format '{{index .RepoDigests 0}}' <image>`)
 saat pertama kali di-pull.
+
+## Tambahan agen TELEGRAM (M1)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | Catatan |
+|---|---|---|---|---|---|
+| github.com/gotd/td | v0.166.1 | 2026-12-01 | https://proxy.golang.org/github.com/gotd/td/@latest → https://github.com/gotd/td/releases/tag/v0.166.1 (commit a45380bc) | MIT | rilis stabil terbaru (v0.167.0-alpha.0 dilewati); transitif via `go get` per paket (tanpa `go mod tidy` agar hugot/tag gpu tidak ikut). Kompilasi paket `tg` butuh RAM besar — bila "out of memory" pakai `GOGC=25 go build -p 1 -gcflags='all=-c=1'` |
