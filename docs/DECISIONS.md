@@ -251,6 +251,8 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
     `passage: ` + judul/teks, semua bahasa (e5 multibahasa). Upsert `ON CONFLICT (post_pk, model_id)` + kolom baru
     `model_version`, `created_at`. Vektor divalidasi (dimensi 384, berhingga, rentang float16). `opini embed backfill`
     meng-enqueue post lama (priority 4). Kind `embed` didaftarkan sebagai stub di opini.exe (rescuer).
+  - Embedding mengikuti teks: upsert yang mengganti teks (versi baru) dan enrich artikel menghapus embedding lama
+    (enrich langsung meng-enqueue ulang); job embed menulis hanya bila `content_hash` post masih sama dengan saat dimuat.
   - `ORTSlot` (kunci GPU proses): sentimen dan embed bergantian memegang satu sesi ORT; saat pemilik berganti, sesi lama
     ditutup dulu (VRAM dibebaskan) lalu VRAM dicek (butuh + 500 MB, sebelum sesi dan sebelum setiap sub-batch) dan
     Ollama di-unload sebelum sesi baru (PROMPT §2.3).

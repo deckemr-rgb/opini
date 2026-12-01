@@ -472,9 +472,17 @@ RETURNING post_pk, (xmax = 0)`,
 	}
 
 	if it.Text != "" {
-		if _, err := tx.Exec(ctx, `INSERT INTO post_versions (post_pk, text_hash, text, run_id) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (post_pk, text_hash) DO NOTHING`, res.PostPK, sha(it.Text), it.Text, nullRun(runID)); err != nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO post_versions (post_pk, text_hash, text, run_id) VALUES ($1,$2,$3,$4)
+			ON CONFLICT (post_pk, text_hash) DO NOTHING`, res.PostPK, sha(it.Text), it.Text, nullRun(runID))
+		if err != nil {
 			return res, fmt.Errorf("post_versions: %w", err)
+		}
+		// teks post lama berganti (versi baru): embedding lama basi → dihapus agar job embed berikutnya
+		// (Unembedded) membuatnya ulang dari teks baru.
+		if !res.IsNew && tag.RowsAffected() > 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM embeddings WHERE post_pk = $1`, res.PostPK); err != nil {
+				return res, fmt.Errorf("hapus embedding basi: %w", err)
+			}
 		}
 	}
 	if len(it.Metrics) > 0 {

@@ -99,4 +99,27 @@ func TestUpsertBahasa(t *testing.T) {
 	if r := get(pID); s(r.lang) != "id" || s(r.method) != "lingua" {
 		t.Fatalf("upsert kosong menghapus bahasa: lang=%s", s(r.lang))
 	}
+
+	// embedding: teks sama/kosong → embedding tetap; teks berganti → embedding basi dihapus (dibuat ulang job embed)
+	nEmb := func(pk int64) int {
+		t.Helper()
+		var n int
+		if err := conn.QueryRow(ctx, `SELECT count(*) FROM embeddings WHERE post_pk = $1`, pk).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO embeddings (post_pk, model_id, vec)
+		SELECT $1, 'e5', array_fill(0.1::real, ARRAY[384])::vector::halfvec(384)`, pID); err != nil {
+		t.Fatal(err)
+	}
+	upsert(item("1", "Harga beras naik lagi gak kuat banget, pemerintah harus segera turun tangan mengatasi ini.", ""))
+	upsert(item("1", "", ""))
+	if n := nEmb(pID); n != 1 {
+		t.Fatalf("teks sama/kosong menghapus embedding: %d", n)
+	}
+	upsert(item("1", "Harga beras sudah turun, terima kasih pemerintah atas operasi pasarnya di banyak kota.", ""))
+	if n := nEmb(pID); n != 0 {
+		t.Fatalf("embedding teks lama tidak dihapus: %d", n)
+	}
 }

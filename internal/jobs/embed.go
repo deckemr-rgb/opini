@@ -274,22 +274,25 @@ func (p *EmbedProcessor) Process(ctx context.Context, args EmbedArgs) (EmbedResu
 	if p.DB == nil {
 		return res, errors.New("DB nil")
 	}
-	rows, err := p.DB.Query(ctx, `SELECT post_pk, COALESCE(title,''), text FROM posts WHERE post_pk = ANY($1) ORDER BY post_pk`, args.PostPKs)
+	rows, err := p.DB.Query(ctx, `SELECT post_pk, COALESCE(title,''), text, content_hash FROM posts WHERE post_pk = ANY($1) ORDER BY post_pk`, args.PostPKs)
 	if err != nil {
 		return res, fmt.Errorf("muat teks post: %w", err)
 	}
 	var pks []int64
 	var texts []string
+	hashOf := map[int64][]byte{}
 	for rows.Next() {
 		var pk int64
 		var title, text string
-		if err := rows.Scan(&pk, &title, &text); err != nil {
+		var ch []byte
+		if err := rows.Scan(&pk, &title, &text, &ch); err != nil {
 			rows.Close()
 			return res, fmt.Errorf("scan teks post: %w", err)
 		}
 		if t := EmbedText(title, text); t != "" {
 			pks = append(pks, pk)
 			texts = append(texts, t)
+			hashOf[pk] = ch
 		}
 	}
 	rows.Close()
@@ -325,6 +328,7 @@ func (p *EmbedProcessor) Process(ctx context.Context, args EmbedArgs) (EmbedResu
 	}
 	outPK := make([]int64, 0, len(pks))
 	outVec := make([]string, 0, len(pks))
+	outHash := make([][]byte, 0, len(pks))
 	for i, v := range vecs {
 		lit, err := HalfvecLiteral(v, nlp.E5SmallDim)
 		if err != nil {
@@ -334,19 +338,22 @@ func (p *EmbedProcessor) Process(ctx context.Context, args EmbedArgs) (EmbedResu
 		}
 		outPK = append(outPK, pks[i])
 		outVec = append(outVec, lit)
+		outHash = append(outHash, hashOf[pks[i]])
 	}
 	if len(outPK) == 0 {
 		return res, nil
 	}
-	// JOIN posts: post yang terhapus di antara muat & tulis dilewati (bukan galat FK).
+	// JOIN posts: post yang terhapus di antara muat & tulis dilewati (bukan galat FK). Penjaga content_hash:
+	// post yang teksnya berganti selama embedding (mis. enrich artikel) dilewati — job berikutnya membuatnya
+	// dari teks baru, vektor teks lama tidak ditulis.
 	tag, err := p.DB.Exec(ctx, `
 INSERT INTO embeddings (post_pk, model_id, model_version, vec)
 SELECT u.pk, $3, $4, u.v::halfvec(384)
-FROM unnest($1::bigint[], $2::text[]) AS u(pk, v)
-JOIN posts ON posts.post_pk = u.pk
+FROM unnest($1::bigint[], $2::text[], $5::bytea[]) AS u(pk, v, ch)
+JOIN posts ON posts.post_pk = u.pk AND posts.content_hash IS NOT DISTINCT FROM u.ch
 ON CONFLICT (post_pk, model_id)
 DO UPDATE SET vec = EXCLUDED.vec, model_version = EXCLUDED.model_version, created_at = now()`,
-		outPK, outVec, EmbedModelID, EmbedModelVersion)
+		outPK, outVec, EmbedModelID, EmbedModelVersion, outHash)
 	if err != nil {
 		return res, fmt.Errorf("upsert embeddings (%d): %w", len(outPK), err)
 	}

@@ -102,7 +102,7 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	changed := false
+	changed, textChanged := false, false
 	newText := strings.TrimSpace(info.Text)
 	if len([]rune(newText)) > len([]rune(text)) {
 		norm := ingest.NormalizeText(newText)
@@ -113,18 +113,24 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 			ch = h[:]
 			mh = ingest.Signature(norm)
 		}
-		// bahasa dideteksi ulang dari teks penuh (prefilter lingua), kecuali sudah diputuskan GlotLID.
+		// bahasa dideteksi ulang dari teks penuh (prefilter lingua). Teksnya berganti, jadi keputusan GlotLID
+		// lama (untuk cuplikan) ikut diganti — sama dengan aturan ingest.Upsert (teks berganti → deteksi ulang).
 		ld := lang.Detect("", newText, "")
 		if _, err := tx.Exec(ctx, `UPDATE posts SET text = $2, text_norm = $3, content_hash = $4, minhash = $5,
 			text_origin = 'article',
-			lang = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $6 ELSE lang END,
-			lang_conf = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $7 ELSE lang_conf END,
-			lang_pending = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $9 ELSE lang_pending END,
-			lang_method = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $8 ELSE lang_method END
+			lang = CASE WHEN $6::text IS NOT NULL THEN $6 ELSE lang END,
+			lang_conf = CASE WHEN $6::text IS NOT NULL THEN $7 ELSE lang_conf END,
+			lang_pending = CASE WHEN $6::text IS NOT NULL THEN $9 ELSE lang_pending END,
+			lang_method = CASE WHEN $6::text IS NOT NULL THEN $8 ELSE lang_method END
 			WHERE post_pk = $1`, job.Args.PostPK, newText, norm, ch, mh,
 			nullIfEmpty(ld.Lang), nullIfZero(ld.Conf), nullIfEmpty(ld.Method), ld.Pending); err != nil {
 			return fmt.Errorf("update teks post: %w", err)
 		}
+		// embedding cuplikan basi: dihapus, dibuat ulang dari teks artikel setelah commit.
+		if _, err := tx.Exec(ctx, `DELETE FROM embeddings WHERE post_pk = $1`, job.Args.PostPK); err != nil {
+			return fmt.Errorf("hapus embedding basi: %w", err)
+		}
+		textChanged = true
 		th := sha256.Sum256([]byte(newText))
 		if _, err := tx.Exec(ctx, `INSERT INTO post_versions (post_pk, text_hash, text) VALUES ($1,$2,$3)
 			ON CONFLICT (post_pk, text_hash) DO NOTHING`, job.Args.PostPK, th[:], newText); err != nil {
@@ -162,6 +168,14 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit enrich: %w", err)
+	}
+	if textChanged {
+		pks := []int64{job.Args.PostPK}
+		// teks artikel ternyata non-Indonesia → label sentimen cuplikan dihapus (KONSEP §7).
+		if _, err := DeleteNonIndonesianSentiment(ctx, d.DB, pks); err != nil {
+			d.Log.Warn("hapus label sentimen non-id", "post", job.Args.PostPK, "err", err)
+		}
+		d.enqueueEmbed(ctx, "", pks)
 	}
 	if newImg != "" && d.Images != nil && d.river != nil {
 		if key, err := d.Images.Enqueue(ctx, newImg, "news"); err == nil {
