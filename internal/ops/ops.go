@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -156,9 +157,11 @@ func (o *Ops) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 // flashFromQuery pesan setelah redirect PRG. Hanya kunci yang dikenal; label di-escape oleh templ.
 func flashFromQuery(q url.Values) (flash, warn string) {
+	// akun dipantulkan dari URL: hanya bentuk "platform/label" (label ≤ 64 tanpa spasi) agar tautan buatan pihak
+	// lain tidak bisa menyisipkan kalimat bebas ke pesan sukses (content spoofing).
 	akun := q.Get("akun")
-	if len(akun) > 140 {
-		akun = akun[:140]
+	if !akunRe.MatchString(akun) {
+		return "", ""
 	}
 	switch q.Get("ok") {
 	case "baru":
@@ -183,6 +186,8 @@ func flashFromQuery(q url.Values) (flash, warn string) {
 	}
 	return flash, warn
 }
+
+var akunRe = regexp.MustCompile(`^[a-z0-9_]{1,32}/\S{1,64}$`)
 
 func cookieNameOK(n string) bool {
 	if n == "" || len(n) > 32 {

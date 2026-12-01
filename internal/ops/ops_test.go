@@ -108,6 +108,41 @@ func TestFlashFromQuery(t *testing.T) {
 	if f, w := flashFromQuery(url.Values{"ok": {"lain"}, "warn": {"ct0"}}); f != "" || w != "" {
 		t.Errorf("kunci tak dikenal harus kosong: %q %q", f, w)
 	}
+	// content spoofing: kalimat bebas di parameter akun ditolak
+	for _, akun := range []string{"x/riset1 dihapus. Hubungi admin di evil.example", "", "riset1", "x/" + strings.Repeat("a", 65)} {
+		if f, _ := flashFromQuery(url.Values{"ok": {"baru"}, "akun": {akun}}); f != "" {
+			t.Errorf("akun %q harus ditolak, flash=%q", akun, f)
+		}
+	}
+	if f, _ := flashFromQuery(url.Values{"ok": {"nonaktif"}, "akun": {"facebook/akun.riset/2"}}); !strings.Contains(f, "facebook/akun.riset/2") {
+		t.Errorf("label bergaris miring ditolak: %q", f)
+	}
+}
+
+func TestScrubSecrets(t *testing.T) {
+	for _, in := range []string{
+		"403 Forbidden; cookies={'sessionid': 'abcd1234efgh'}",
+		`request failed Cookie: auth_token=abcd1234efgh; ct0=zzzz9999yyyy`,
+		`[{"name":"c_user","value":"abcd1234efgh"}]`,
+		"Authorization: Bearer abcd1234efgh",
+		"xs=abcd1234efgh",
+	} {
+		out := scrubSecrets(in)
+		if strings.Contains(out, "abcd1234efgh") || strings.Contains(out, "zzzz9999yyyy") || !strings.Contains(out, "[RAHASIA]") {
+			t.Errorf("scrub(%q) = %q", in, out)
+		}
+	}
+	for _, in := range []string{"skema GraphQL berubah", "rate limit (exit 10): HTTP 429", "token sesi kedaluwarsa"} {
+		if out := scrubSecrets(in); out != in {
+			t.Errorf("pesan biasa diubah: %q → %q", in, out)
+		}
+	}
+	w := deriveWorker(workerInput{Spec: WorkerSpec{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true},
+		Acc: accountStat{Usable: 1, Ready: 1}, Now: t0,
+		Last: &lastRun{Status: "gagal", Code: "galat", Msg: "worker gagal: Cookie: auth_token=abcd1234efgh", At: t0}})
+	if strings.Contains(w.LastError, "abcd1234efgh") {
+		t.Errorf("LastError bocor: %q", w.LastError)
+	}
 }
 
 func TestAccountRow(t *testing.T) {

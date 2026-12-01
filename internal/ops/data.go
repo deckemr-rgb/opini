@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +99,18 @@ type workerInput struct {
 
 const maxErrLen = 160
 
+// secretLike pasangan nama=nilai yang mirip cookie/token sesi di pesan galat worker (stderr/baris error). Runner hanya
+// meredaksi rahasia utuh; nilai cookie tunggal yang dicetak pustaka worker bisa lolos, padahal pesan ini tampil juga
+// untuk peneliti. Pertahanan berlapis: nilainya diganti [RAHASIA] sebelum dirender.
+var secretLike = regexp.MustCompile(`(?i)(\b(?:auth_token|ct0|sessionid(?:_ss)?|sid_tt|sid_guard|c_user|xs|datr|csrftoken|` +
+	`ds_user_id|ttwid|mstoken|cookie|authorization|password|passwd|secret|value)['"]?\s*[:=]\s*['"]?(?:bearer\s+)?|\bbearer\s+)` +
+	`([^\s;,'"}\]]{4,})`)
+
+// scrubSecrets meredaksi nilai mirip rahasia di pesan galat.
+func scrubSecrets(s string) string {
+	return secretLike.ReplaceAllString(s, "${1}[RAHASIA]")
+}
+
 func clip(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if len([]rune(s)) <= n {
@@ -132,7 +145,7 @@ func deriveWorker(in workerInput) views.OpsWorkerVM {
 			if msg == "" {
 				msg = l.Code
 			}
-			w.LastError = clip(msg, maxErrLen)
+			w.LastError = clip(scrubSecrets(msg), maxErrLen)
 		}
 	}
 	set := func(state, label, detail string) { w.State, w.StateLabel, w.Detail = state, label, detail }
