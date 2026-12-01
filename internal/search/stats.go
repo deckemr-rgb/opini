@@ -53,6 +53,8 @@ type Stats struct {
 	ByChannel          map[string]int       `json:"by_channel"`
 	Sentiment          Sentiment            `json:"sentiment"`
 	SentimentByChannel map[string]Sentiment `json:"sentiment_by_channel"`
+	// Emotion distribusi emosi + status ("belum_tersedia" sampai model multihead terpasang, M3).
+	Emotion EmotionStats `json:"emotion"`
 	// Timeline total per jam WIB: [["2026-11-30T08:00", 42], ...].
 	Timeline []Pair `json:"timeline"`
 	// TimelineByChannel per kanal untuk area bertumpuk: {"news": [[ts, n], ...]}.
@@ -296,6 +298,11 @@ func computeStats(ctx context.Context, db *pgxpool.Pool, sid string) (Stats, err
 		if err := statsRingkasan(gctx, db, sid, &s); err != nil {
 			return wrap("ringkasan", err)
 		}
+		e, err := statsEmosi(gctx, db, sid, s.Total)
+		if err != nil {
+			return wrap("emosi", err)
+		}
+		s.Emotion = e
 		return nil
 	})
 	g.Go(func() error {

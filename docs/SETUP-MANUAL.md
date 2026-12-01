@@ -158,3 +158,16 @@ chat — semua diketik sendiri di terminal (input tersembunyi), disimpan terenkr
    - Status `checkpoint`/`banned` → sesi dicabut (mis. logout dari perangkat lain); ulangi langkah 2.
    - Kolom GALAT TERAKHIR kanal berisi `USERNAME_NOT_OCCUPIED`/`CHANNEL_PRIVATE` → username salah/kanal privat.
    - Nonaktifkan sementara: `opini account disable --platform telegram --label riset1` (aktifkan: `account enable`).
+
+## (g) Fine-tune emosi multihead di Kaggle (M3, opsional)
+
+Tujuan: mengaktifkan grafik **Emosi** dan sentimen hasil fine-tune (IndoBERTweet, SmSA + EmoT). Tanpa langkah ini
+Opini tetap berjalan dengan sentimen baseline w11wo dan Emosi berstatus "belum tersedia" (tidak memblokir M4).
+Agen tidak login ke Kaggle; Anda menjalankan notebook dengan akun sendiri.
+
+Langkah klik demi klik: **`ml/README.md` bagian "Fine-tune multihead di Kaggle"** (unggah
+`ml/finetune_multihead.ipynb` → GPU + Internet ON → Run All → unduh `indobertweet-multihead.zip` → ekstrak ke
+`E:\opini-data\models\onnx\` → cek `SHA256SUMS` → `docker restart opini-gpu`).
+
+Verifikasi: `docker logs --since 2m opini-gpu 2>&1 | Select-String "multihead"` menampilkan
+`model multihead dipakai (sentimen + emosi)`.

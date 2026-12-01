@@ -1,0 +1,10 @@
+[
+  {"in": "[USERNAME] [USERNAME] Halo semua", "out": "@user @user halo semua"},
+  {"in": "Cek https://contoh.id/a?b=1 dan www.Contoh.com/x sekarang!", "out": "cek httpurl dan httpurl sekarang!"},
+  {"in": "Huft [URL]", "out": "huft httpurl"},
+  {"in": "@Jokowi_ID   tolong\tperhatikan\n\nbanjir", "out": "@user tolong perhatikan banjir"},
+  {"in": "  Mantap 👍 #BanjirJakarta  ", "out": "mantap 👍 #banjirjakarta"},
+  {"in": "email saya a@b.com", "out": "email saya a @user .com"},
+  {"in": "HTTP://X.Y/Z [url] [Username]", "out": "httpurl httpurl @user"},
+  {"in": "", "out": ""}
+]

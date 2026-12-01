@@ -125,6 +125,7 @@ func devStats() map[string]any {
 		"total":      1834,
 		"by_channel": map[string]int{"news": 912, "youtube": 421, "telegram": 260, "x": 241},
 		"sentiment":  map[string]any{"pos": .21, "neu": .48, "neg": .31, "pending": 120},
+		"emotion":    map[string]any{"status": "belum_tersedia", "counts": map[string]int{}, "share": map[string]float64{}, "labeled": 0, "pending": 0},
 		"sentiment_by_channel": map[string]map[string]float64{
 			"news": {"pos": .2, "neu": .5, "neg": .3}, "youtube": {"pos": .25, "neu": .4, "neg": .35},
 			"telegram": {"pos": .1, "neu": .55, "neg": .35}, "x": {"pos": .3, "neu": .35, "neg": .35},

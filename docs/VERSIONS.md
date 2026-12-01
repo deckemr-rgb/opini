@@ -161,3 +161,49 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M3 fine-tune (multihead sentimen + emosi, 2026-12-02)
+
+Model dan data untuk `ml/finetune_multihead.ipynb` (dijalankan pengguna di Kaggle, [MANUAL]). Hasilnya
+(`E:\opini-data\models\onnx\indobertweet-multihead\`) belum ada; sha256-nya tercatat di `SHA256SUMS` dan
+`heads.json` folder itu setelah dijalankan.
+
+### Model dasar
+
+| Model | Revisi HF (sha) | Tanggal cek | Lisensi | Berkas | sha256 / blob | Catatan |
+|---|---|---|---|---|---|---|
+| indolem/indobertweet-base-uncased | `32e28c05b47e33b6675d2670a1745c50a65e987a` (lastModified 2021-09-18) | 2026-12-02 | Apache-2.0 (kartu model HF, tag `license:apache-2.0`) | `pytorch_model.bin` (444.780.374 B) | `0458da00a6c97795f5ada15c8c430871e33b400d81a72059a5ee2f28ce272202` | diunduh notebook di Kaggle (tidak ada safetensors/ONNX/tokenizer.json resmi) |
+| 〃 | 〃 | 〃 | 〃 | `vocab.txt` (235.395 B) | `1c492f12ad395806f313d89806ab91c5b99938c4eff7f964b1f3a414666a29b6` | WordPiece uncased, vocab 31.923; `tokenizer.json` dibangun transformers dari berkas ini |
+| 〃 | 〃 | 〃 | 〃 | `config.json` (1.101 B) | `aad42ac5e0c6790dec18d3a27ef444834c172499c2e576596e75119fc3d23c19` | BERT-base |
+
+`tokenizer.json` hasil konversi transformers 5.25.0 / tokenizers 0.23.3 (lokal, untuk smoke): sha256
+`068a96671777e643fa986d4791570cb8cdee705624ee62152fc121bb4c05f790` (BertNormalizer lowercase, BertPreTokenizer, WordPiece).
+
+### Dataset (IndoNLU, commit dipin)
+
+Sumber: https://github.com/IndoNLP/indonlu commit `ce728f6926a36174b9923dfe49d6a6839b6e9bb7` (master, dicek
+2026-12-02 via GitHub API). **Lisensi:** berkas `LICENSE` repo = **Apache-2.0** (GitHub API `license.spdx_id`);
+badge README dan kartu dataset HF `indonlp/indonlu` (revisi `939bfb4e87cd0f4f717f4222ec19c55cdc302982`) menyebut
+**MIT**. Keduanya permisif; dicatat apa adanya. Sitasi wajib: Wilie dkk. (AACL-IJCNLP 2020); SmSA (Purwarianti &
+Crisdayanti 2019); EmoT (Saputri dkk. 2018).
+
+| Berkas (`dataset/…`) | Baris | sha256 |
+|---|---|---|
+| `smsa_doc-sentiment-prosa/train_preprocess.tsv` | 11.000 | `50f38ceed9b31521bf1581e126620532cc9b790712938159a2cdcf6906977a9b` |
+| `smsa_doc-sentiment-prosa/valid_preprocess.tsv` | 1.260 | `6ab41ddc9d58a35086f05ebd2e209c74cb03d87d4f51d6abdfba674eafbefa74` |
+| `smsa_doc-sentiment-prosa/test_preprocess.tsv` | 500 | `4e8016daa8e4e1b193f2a28a79d3a7804dd4e3f926a3ab7e8a64264f5f416a6f` |
+| `emot_emotion-twitter/train_preprocess.csv` | 3.521 (+header) | `51bb4e77d989004d0ca49c158f404d7eda956015a18b805401f7dee9b4d85fc1` |
+| `emot_emotion-twitter/valid_preprocess.csv` | 440 (+header) | `3cba3d7b2cc3afa5cdd452a13df2498ff8a32b420f59ed10a48e41a452c98f50` |
+| `emot_emotion-twitter/test_preprocess.csv` | 440 (+header) | `e983b8e4b079a3b76f299cc801305f1098e35281f5b95636432981a2f2a1b461` |
+
+### Pustaka Python (notebook Kaggle + uji lokal `ml/check_notebook.py`, via `uv`, cache `E:\uv\cache`)
+
+| Nama | Versi | Tanggal cek | URL | Lisensi | Catatan |
+|---|---|---|---|---|---|
+| transformers | 5.25.0 | 2026-12-02 | https://pypi.org/project/transformers/ | Apache-2.0 | dipin `%pip` di notebook; diuji lokal (tokenisasi, tanpa torch) |
+| tokenizers | 0.23.3 | 2026-12-02 | https://pypi.org/project/tokenizers/ | Apache-2.0 | 〃 |
+| onnx | 1.23.2 | 2026-12-02 | https://pypi.org/project/onnx/ | Apache-2.0 | `onnx.checker` di sel ekspor; dipakai lokal untuk model ONNX tiruan smoke |
+| onnxruntime | 1.32.0 | 2026-12-02 | https://pypi.org/project/onnxruntime/ | MIT | sel Verifikasi (CPU EP), sama dengan versi ORT di `opini-gpu` |
+| nbformat | 5.11.1 | 2026-12-02 | https://pypi.org/project/nbformat/ | BSD-3-Clause | validasi statis notebook |
+| pandas | 3.1.2 | 2026-12-02 | https://pypi.org/project/pandas/ | BSD-3-Clause | baca TSV/CSV IndoNLU (lokal); di Kaggle memakai bawaan image |
+| torch, scikit-learn, numpy | bawaan image Kaggle | — | — | BSD/Apache | tidak dipin (torch harus cocok dengan CUDA image Kaggle); versi aktual ditulis ke `heads.json` → `training.versions` |

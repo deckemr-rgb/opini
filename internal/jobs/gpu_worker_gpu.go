@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -63,7 +62,7 @@ func (w *sentimentWorker) Work(ctx context.Context, job *river.Job[SentimentArgs
 	}
 	w.log.Info("sentimen dilabeli", "job", job.ID, "sid", job.Args.SessionID, "post", len(job.Args.PostPKs),
 		"berlabel", res.Labeled, "dilewati", res.Skipped, "pos", res.Counts["pos"], "neu", res.Counts["neu"],
-		"neg", res.Counts["neg"], "ms", res.Duration.Milliseconds(),
+		"neg", res.Counts["neg"], "emosi", res.Emotions, "ms", res.Duration.Milliseconds(),
 		"antre_ms", time.Since(job.CreatedAt).Milliseconds())
 	return nil
 }
@@ -145,7 +144,9 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		return err
 	}
 	modelsDir := firstNonEmpty(os.Getenv("OPINI_MODELS_DIR"), cfg.ModelsDir)
-	model := firstNonEmpty(os.Getenv("OPINI_SENTIMENT_MODEL"), filepath.Join(modelsDir, "onnx", "indonesian-roberta-sentiment"))
+	// Model multihead hasil fine-tune (sentimen + emosi) dipakai bila foldernya ada; selain itu baseline.
+	choice := ChooseSentimentModel(modelsDir, os.Getenv("OPINI_MULTIHEAD_MODEL"), os.Getenv("OPINI_SENTIMENT_MODEL"), log)
+	model := choice.Path
 	dev, err := nlp.ParseDevice(firstNonEmpty(os.Getenv("OPINI_GPU_DEVICE"), "cuda"))
 	if err != nil {
 		return err
@@ -156,8 +157,13 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		Log: log,
 		NewClassifier: func(context.Context) (nlp.Classifier, error) {
 			// ctx worker (bukan ctx job): sesi hidup sepanjang proses.
+			if choice.Multihead != nil {
+				return nlp.NewMultihead(ctx, nlp.Options{Device: dev, OrtLibPath: ortLib, MaxTokens: SentimentMaxTokens}, choice.Multihead)
+			}
 			return nlp.New(ctx, nlp.Options{ModelPath: model, Device: dev, OrtLibPath: ortLib, MaxTokens: SentimentMaxTokens})
 		},
+		ModelID:       choice.ModelID,
+		ModelVersion:  choice.ModelVersion,
 		BeforeSession: func(c context.Context) { unloadOllama(c, cfg.OllamaURL, log) },
 		NeedSessionMB: envInt("OPINI_GPU_NEED_SESSION_MB", 1500),
 		NeedBatchMB:   envInt("OPINI_GPU_NEED_BATCH_MB", 300),

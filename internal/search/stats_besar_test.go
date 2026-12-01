@@ -321,6 +321,7 @@ func setupBesar(t testing.TB, n int) (*pgxpool.Pool, string) {
 
 func samaStats(t *testing.T, lama, baru Stats, tahap string) {
 	t.Helper()
+	lama.Emotion = baru.Emotion // emosi (M3) di luar cakupan R20; diuji di stats_emosi_test.go
 	a, _ := json.Marshal(lama)
 	b, _ := json.Marshal(baru)
 	if !reflect.DeepEqual(lama, baru) || string(a) != string(b) {

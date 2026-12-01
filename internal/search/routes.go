@@ -56,6 +56,10 @@ func LiveOf(s *server.Server) *Live {
 // Register memasang semua rute pencarian live ke server (dipanggil lewat server.Extras).
 func Register(s *server.Server) {
 	l := &Live{S: s, DB: s.DB, Log: s.Log}
+	if s.Cfg != nil {
+		// status emosi di stats: model multihead dicari di <models>/onnx/indobertweet-multihead
+		SetEmotionModelsDir(s.Cfg.ModelsDir)
+	}
 	if l.Log == nil {
 		l.Log = slog.Default()
 	}

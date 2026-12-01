@@ -127,13 +127,14 @@ func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, er
 	rows, err := db.Query(ctx, `
 SELECT u.pk FROM unnest($1::bigint[]) WITH ORDINALITY AS u(pk, ord)
 WHERE NOT EXISTS (SELECT 1 FROM labels l
-                  WHERE l.post_pk = u.pk AND l.task = $2 AND l.model_id = $3 AND l.model_version = $4)
+                  WHERE l.post_pk = u.pk AND l.task = $2
+                    AND ((l.model_id = $3 AND l.model_version = $4) OR l.model_id = $7))
   AND NOT EXISTS (SELECT 1 FROM river_job j
                   WHERE j.kind = $5 AND j.state IN ('available','scheduled','retryable','running','pending')
                     AND j.created_at > now() - make_interval(secs => $6)
                     AND j.args->'post_pks' @> to_jsonb(u.pk))
 ORDER BY u.ord`, pks, SentimentTask, SentimentModelID, SentimentModelVersion,
-		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds())
+		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds(), nlp.MultiheadModelID)
 	if err != nil {
 		return nil, fmt.Errorf("saring post belum berlabel: %w", err)
 	}
@@ -245,6 +246,9 @@ type SentimentProcessor struct {
 	// NeedSessionMB kebutuhan VRAM untuk membuat sesi (model + arena), NeedBatchMB untuk satu batch
 	// saat sesi sudah ada. Pengecekan: bebas ≥ butuh + VRAMReserveMB.
 	NeedSessionMB, NeedBatchMB int
+	// ModelID/ModelVersion untuk label yang ditulis; kosong = baseline (SentimentModelID/Version).
+	// Diisi dari heads.json saat model multihead dipakai (emotion.go).
+	ModelID, ModelVersion string
 
 	mu  sync.Mutex
 	cls nlp.Classifier
@@ -252,10 +256,13 @@ type SentimentProcessor struct {
 
 // SentimentResult ringkasan satu pemrosesan.
 type SentimentResult struct {
-	Labeled  int
-	Skipped  int
-	Counts   map[string]int
-	Duration time.Duration
+	Labeled int
+	Skipped int
+	Counts  map[string]int
+	// Emotions label emosi tertulis (0 bila classifier bukan multihead) + hitungan per label.
+	Emotions      int
+	EmotionCounts map[string]int
+	Duration      time.Duration
 }
 
 func (p *SentimentProcessor) log() *slog.Logger {
@@ -369,8 +376,9 @@ func (p *SentimentProcessor) Process(ctx context.Context, args SentimentArgs) (S
 	p.mu.Lock()
 	cls, err := p.classifier(ctx)
 	var labels []nlp.Label
+	var heads []map[string]nlp.Label
 	if err == nil {
-		labels, err = cls.ClassifyBatch(texts)
+		labels, heads, err = classifyAll(cls, texts)
 	}
 	p.mu.Unlock()
 	if err != nil {
@@ -405,11 +413,16 @@ FROM unnest($1::bigint[], $2::text[], $3::real[]) AS u(pk, label, score)
 JOIN posts ON posts.post_pk = u.pk
 ON CONFLICT (post_pk, task, model_id, model_version)
 DO UPDATE SET label = EXCLUDED.label, score = EXCLUDED.score, created_at = now()`,
-		outPK, outLabel, outScore, SentimentTask, SentimentModelID, SentimentModelVersion)
+		outPK, outLabel, outScore, SentimentTask, p.modelID(), p.modelVersion())
 	if err != nil {
 		return res, fmt.Errorf("upsert labels sentimen (%d): %w", len(outPK), err)
 	}
 	res.Labeled = int(tag.RowsAffected())
+	if heads != nil {
+		if res.Emotions, res.EmotionCounts, err = p.upsertEmotion(ctx, pks, heads); err != nil {
+			return res, err
+		}
+	}
 	if err := NotifyPostUpdates(ctx, p.DB, outPK); err != nil {
 		p.log().Warn("notify post_updates sentimen", "err", err)
 	}
