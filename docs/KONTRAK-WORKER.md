@@ -1,6 +1,6 @@
 # Kontrak worker eksternal (JSONL v1)
 
-Dokumen ini wajib dibaca agen yang menulis worker `workers/python/<kanal>.py` atau `workers/node/playstore.mjs`.
+Dokumen ini wajib dibaca agen yang menulis worker `workers/<kanal>/<kanal>.py` (proyek uv per kanal: `pyproject.toml` + `uv.lock`, venv `E:\opini-data\venv\<kanal>`) atau `workers/node/playstore.mjs`.
 Sumbernya KONSEP §5 dan PROMPT §M2. Implementasi runner ada di `internal/collect/external`, dan worker palsu
 acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 
@@ -8,11 +8,11 @@ acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 
 | Kanal | Collector (`collection_runs.collector`) | Program bawaan | Akun |
 |---|---|---|---|
-| x | `twscrape` | `E:\opini-data\venv\x\Scripts\python.exe -I -X utf8 -u workers\python\x.py` | wajib |
-| tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\python\tiktok.py` | wajib |
-| instagram | `instagrapi` | `…\venv\instagram\…\python.exe … workers\python\instagram.py` | wajib |
-| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\python\facebook.py` | wajib |
-| threads | `threads` | `…\venv\threads\…\python.exe … workers\python\threads.py` | wajib |
+| x | `twscrape` | `E:\opini-data\venv\x\Scripts\python.exe -I -X utf8 -u workers\x\x.py` | wajib |
+| tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\tiktok\tiktok.py` | wajib |
+| instagram | `instagrapi` | `…\venv\instagram\…\python.exe … workers\instagram\instagram.py` | wajib |
+| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\facebook\facebook.py` | wajib |
+| threads | `threads` | `…\venv\threads\…\python.exe … workers\threads\threads.py` | wajib |
 | playstore | `gplay` | `node workers\node\playstore.mjs` | tidak |
 
 - Collector hanya didaftarkan bila program **dan** skripnya ada di disk. Kalau belum ada, run kanal itu langsung
@@ -134,6 +134,9 @@ retry atau pindah akun:
 ```json
 {"type":"checkpoint","cursor":"<opaque, mis. token paging>"}
 ```
+
+Bila `limit` tercapai di tengah halaman, checkpoint halaman itu **tidak** dikirim: cursornya akan melompati
+sisa item halaman itu. Lanjutan mengulang halaman tersebut; duplikat tersaring `native_id`.
 
 ### 3.3 `done`
 

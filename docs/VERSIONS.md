@@ -167,3 +167,17 @@ Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat 
 | Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha / integritas | Catatan |
 |---|---|---|---|---|---|---|
 | google-play-scraper (npm) | 10.1.4 (terbaru, terbit 2026-10-17) | 2026-12-01 | https://registry.npmjs.org/google-play-scraper/-/google-play-scraper-10.1.4.tgz | MIT | shasum `c512a3d0fd98aaedb5a01b27d40bda44b049a019`, `sha512-rL+I3Ma5FWyBofGlgxnxsors7QHcG2fnS0272rzIGzF4rM+Kd1aw5XWSWOfRErCcohfnf0QRpovRP2TwTDttkQ==` | di-pin persis (`--save-exact`) di `package.json` + `package-lock.json` (lockfile v3, sha256 `17dacbd4c2995b9ab61a584933b3f41dfa46d8e1e411b3bce099566b2cdd3ccc`). 79 paket transitif: MIT 53, ISC 14, BSD-2-Clause 11, BSD-3-Clause 1 (got 11, cheerio 1.2.0, ramda 0.29, memoizee, tough-cookie 4). Pasang: `npm ci` dengan `npm_config_cache=E:\opini-data\npm-cache`. Skrip postinstall `es5-ext` diblokir npm 12 (tidak dibutuhkan). Endpoint publik tanpa login (`/store/search`, `batchexecute` rpc `oCPfdb`). |
+
+## Tambahan agen M2-X (worker X, `workers/x`, uv)
+
+Semua dependensi Python di-pin di `workers/x/uv.lock` (hash sha256 per wheel/sdist ada di lockfile). Venv:
+`E:\opini-data\venv\x` (`UV_PROJECT_ENVIRONMENT`), cache `E:\uv\cache`, interpreter CPython 3.12.13 milik uv
+(`E:\uv\python\cpython-3.12-windows-x86_64-none`). Pasang: `cd workers/x; uv sync --frozen`.
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha256 / catatan |
+|---|---|---|---|---|---|
+| twscrape | 0.21.1 | 2026-12-01 | https://pypi.org/project/twscrape/0.21.1/ (https://github.com/vladkens/twscrape) | MIT | wheel `twscrape-0.21.1-py3-none-any.whl` = `96d21dd4378ca699072a4bcb58ea1edab37477958f895acbc8b59847b21e267b`. Telemetri PostHog bawaan **dimatikan** (`TWS_TELEMETRY=0`, `DO_NOT_TRACK=1` sebelum impor). |
+| curl-cffi (transitif twscrape) | 0.17.0 | 2026-12-01 | https://pypi.org/project/curl-cffi/ | MIT | wheel `cp310-abi3-win_amd64` = `4c3993c7df155d622869b82a56adb018440587fd3faffeaf8d01cc016d2e1357` |
+| httpx / loguru / aiosqlite / fake-useragent / beautifulsoup4 / pyotp / py-machineid (transitif) | 0.29.0 / 0.8.0 / 0.22.1 / 2.2.0 / 4.15.0 / 2.12.2 / 1.0.0 | 2026-12-01 | PyPI | BSD-3-Clause / MIT / MIT / Apache-2.0 / MIT / MIT / MIT | hash di `uv.lock` |
+| pytest (grup dev) | 8.4.2 | 2026-12-01 | https://pypi.org/project/pytest/8.4.2/ | MIT | wheel = `872f880de3fc3a5bdc88a11b39c9710c3497a547cfa9320bc3c5e62fbf272e79` |
+| Fixture sumber `tests/mocked-data/raw_search.json` (repo twscrape, tag v0.21.1) | v0.21.1 | 2026-12-01 | https://github.com/vladkens/twscrape/blob/v0.21.1/tests/mocked-data/raw_search.json | MIT | sha256 asli = `14abeb93ddef1301f56db0eaaad85723d183abe8b0e0413323c47f9e1f7eda49`; TIDAK disimpan apa adanya — dianonimkan (`workers/x/tools/anonymize_fixture.py`, daftar-izin kunci struktural) menjadi `workers/x/tests/data/search_p{1,2}.json`, lalu diputar ulang lewat worker (`tools/record_fixtures.py`) menjadi `testdata/x/*.jsonl`. |
