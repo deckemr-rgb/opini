@@ -232,6 +232,141 @@ function Task-GpuUp {
     Write-Host '[OK] opini-gpu berjalan. Log: docker logs -f opini-gpu  (atau E:\opini-data\logs\worker-gpu-*.log)'
 }
 
+# --- bench-whisper (M0b(4)) ---------------------------------------------------------------------
+# whisper-server CUDA prebuilt dari rilis resmi whisper.cpp + model GGML dari HF ggerganov/whisper.cpp
+# (revisi di-pin). Semua unduhan ke E:\opini-data, sha256 diverifikasi (docs/VERSIONS.md).
+$WhisperVersion = 'v1.9.2'
+$WhisperAsset = 'whisper-cublas-12.4.0-bin-x64.zip'
+$WhisperZipSha256 = '443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c'
+$WhisperHfRev = '5359861c739e955e79d9a303bcbc70fb988958b1'
+$WhisperModels = @{
+    'ggml-large-v3-turbo-q5_0.bin' = '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2'
+    'ggml-large-v3-turbo-q8_0.bin' = '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1'
+    'ggml-small.bin'               = '1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b'
+}
+
+# Save-Verified mengunduh $Url ke $Dest lewat curl.exe (cepat untuk berkas ratusan MB) lalu cek sha256.
+function Save-Verified([string]$Url, [string]$Dest, [string]$Sha256) {
+    if (Test-Path $Dest) {
+        $got = Get-FileSha256 $Dest
+        if ($got -ne $Sha256) { throw "sha256 $Dest tidak cocok ($got). Hapus berkas lalu ulangi." }
+        return
+    }
+    $tmp = $Dest + '.part'
+    Write-Host "mengunduh $Url ..."
+    Invoke-Native 'curl.exe' @('-sSL', '--retry', '3', '-o', $tmp, $Url)
+    $got = Get-FileSha256 $tmp
+    if ($got -ne $Sha256) { Remove-Item -Force $tmp; throw "sha256 unduhan $Url tidak cocok: dapat $got" }
+    Move-Item -Force $tmp $Dest
+}
+
+function Get-WhisperServer {
+    $dir = Join-Path $env:OPINI_DATA ("tools\whisper\" + $WhisperVersion)
+    $exe = Join-Path $dir 'cublas-12.4.0\Release\whisper-server.exe'
+    if (Test-Path $exe) { return $exe }
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $zip = Join-Path $dir $WhisperAsset
+    Save-Verified ("https://github.com/ggml-org/whisper.cpp/releases/download/" + $WhisperVersion + "/" + $WhisperAsset) $zip $WhisperZipSha256
+    Expand-Archive -Force -Path $zip -DestinationPath (Join-Path $dir 'cublas-12.4.0')
+    if (-not (Test-Path $exe)) { throw "whisper-server.exe tidak ada setelah ekstrak $zip" }
+    return $exe
+}
+
+function Get-WhisperModel([string]$Name) {
+    if (-not $WhisperModels.ContainsKey($Name)) { throw "model whisper tidak dikenal: $Name (pilihan: $($WhisperModels.Keys -join ', '))" }
+    $dir = Join-Path $env:OPINI_DATA 'models\whisper'
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $p = Join-Path $dir $Name
+    Save-Verified ("https://huggingface.co/ggerganov/whisper.cpp/resolve/" + $WhisperHfRev + "/" + $Name) $p $WhisperModels[$Name]
+    return $p
+}
+
+function Write-MachineState([string]$Log, [string]$Label) {
+    $lines = @("## $Label " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    $lines += (& powercfg /getactivescheme | Out-String).Trim()
+    $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue
+    if ($bat) { $lines += ("BatteryStatus=" + $bat.BatteryStatus + " (2=AC) charge=" + $bat.EstimatedChargeRemaining + "%") }
+    $lines += (& nvidia-smi --query-gpu=temperature.gpu,clocks.sm,power.draw,memory.used --format=csv | Out-String).Trim()
+    $lines | Tee-Object -FilePath $Log -Append | Write-Host
+}
+
+# Get-FreePort meminta port TCP bebas acak dari OS (127.0.0.1) lalu melepaskannya.
+function Get-FreePort {
+    $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop()
+    return [string]$p
+}
+
+# Wait-WhisperHealth menunggu GET /health = 200 (model selesai dimuat); kembalikan detik sejak $Sw dimulai.
+function Wait-WhisperHealth([string]$Url, [Diagnostics.Stopwatch]$Sw, $Proc, [int]$TimeoutSec = 180) {
+    while ($Sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
+        if ($Proc.HasExited) { throw "whisper-server berhenti saat memuat (exit $($Proc.ExitCode))" }
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "$Url/health"
+            if ($r.StatusCode -eq 200) { return $Sw.Elapsed.TotalSeconds }
+        } catch { }
+        Start-Sleep -Milliseconds 100
+    }
+    throw "whisper-server tidak sehat dalam $TimeoutSec s"
+}
+
+# bench-whisper: nyalakan whisper-server (127.0.0.1, port acak, bukan 8080), ukur klip WAV, matikan lagi.
+# Juga mencatat waktu muat (start proses -> /health 200) dan VRAM GPU total (nvidia-smi tiap 0,5 s).
+# Env opsional: WHISPER_MODEL (default ggml-large-v3-turbo-q5_0.bin), WHISPER_PORT (0 = acak),
+# WHISPER_CLIPS (E:\opini-data\tmp\whisper-clips), WHISPER_LIMIT (0 = semua), WHISPER_RUNS (1).
+function Task-BenchWhisper {
+    $model = Get-UserEnv 'WHISPER_MODEL' 'ggml-large-v3-turbo-q5_0.bin'
+    $port = Get-UserEnv 'WHISPER_PORT' '0'
+    if ($port -eq '0') { $port = Get-FreePort }
+    $clips = Get-UserEnv 'WHISPER_CLIPS' (Join-Path $env:OPINI_DATA 'tmp\whisper-clips')
+    $limit = Get-UserEnv 'WHISPER_LIMIT' '0'
+    $runs = Get-UserEnv 'WHISPER_RUNS' '1'
+    if ($port -eq '8080') { throw 'WHISPER_PORT 8080 dipakai server opini; pilih port lain' }
+    $exe = Get-WhisperServer
+    $modelPath = Get-WhisperModel $model
+    if (-not (Test-Path $OpiniExe)) {
+        Invoke-Native 'go' @('build', '-p', '1', '-o', $OpiniExe, './cmd/opini')
+    }
+    $logs = Join-Path $env:OPINI_DATA 'logs'
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $tag = [IO.Path]::GetFileNameWithoutExtension($model)
+    $log = Join-Path $logs "m0b-whisper-bench-$tag-$stamp.log"
+    $srvLog = Join-Path $logs "m0b-whisper-server-$tag-$stamp.log"
+    $vramLog = Join-Path $logs "m0b-whisper-vram-$tag-$stamp.csv"
+    Write-MachineState $log 'sebelum'
+    "port=$port" | Tee-Object -FilePath $log -Append | Write-Host
+    # Sampler VRAM total GPU (termasuk opini-gpu + desktop) tiap 500 ms, mulai sebelum server dinyalakan.
+    $smp = Start-Process -FilePath 'nvidia-smi' -ArgumentList @('--query-gpu=timestamp,memory.used', '--format=csv,noheader,nounits', '-lms', '500') `
+        -NoNewWindow -PassThru -RedirectStandardOutput $vramLog
+    Start-Sleep -Seconds 2
+    $srv = $null
+    try {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $srv = Start-Process -FilePath $exe -ArgumentList @('-m', $modelPath, '-l', 'id', '--host', '127.0.0.1', '--port', $port) `
+            -WorkingDirectory (Split-Path $exe) -NoNewWindow -PassThru -RedirectStandardOutput $srvLog -RedirectStandardError ($srvLog + '.err')
+        $loadSec = Wait-WhisperHealth "http://127.0.0.1:$port" $sw $srv
+        ("load_sec={0:N2}" -f $loadSec) | Tee-Object -FilePath $log -Append | Write-Host
+        $argList = @('bench', 'whisper', '--server', "http://127.0.0.1:$port", '--clips', $clips, '--limit', $limit, '--runs', $runs, '--transcript', '--json')
+        $out = & $OpiniExe @argList
+        $code = $LASTEXITCODE
+        $out | Tee-Object -FilePath $log -Append | Write-Host
+        Write-MachineState $log 'sesudah'
+        if ($code -ne 0) { throw "bench whisper gagal (exit $code), log server: $srvLog.err" }
+    } finally {
+        if ($srv -and -not $srv.HasExited) { & taskkill /PID $srv.Id /T /F 2>$null | Out-Null }
+        Start-Sleep -Seconds 2
+        if ($smp -and -not $smp.HasExited) { & taskkill /PID $smp.Id /T /F 2>$null | Out-Null }
+    }
+    $mib = @(Get-Content $vramLog | ForEach-Object { ($_ -split ',')[-1].Trim() } | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+    if ($mib.Count -gt 0) {
+        $base = ($mib | Select-Object -First 3 | Measure-Object -Minimum).Minimum
+        $peak = ($mib | Measure-Object -Maximum).Maximum
+        ("vram_samples={0} vram_baseline_mib={1} vram_peak_mib={2} vram_delta_mib={3}" -f $mib.Count, $base, $peak, ($peak - $base)) |
+            Tee-Object -FilePath $log -Append | Write-Host
+    }
+    Write-Host "[OK] log: $log ; log server: $srvLog.err ; VRAM: $vramLog"
+}
+
 function Task-Dev {
     $logs = Join-Path $env:OPINI_DATA 'logs'
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -270,6 +405,9 @@ Opini tasks.ps1 - perintah:
   lint     go vet ./... + staticcheck ./...
   e2e      bin\opini.exe e2e
   gpu-up   bangun image opini-gpu:dev bila belum ada (latar belakang + log), tulis secrets\opini-gpu.env, lalu compose up -d opini-gpu
+  bench-whisper  M0b(4): nyalakan whisper-server CUDA (unduh + cek sha256 bila perlu), ukur klip WAV
+           dengan bin\opini.exe bench whisper, lalu matikan. Env: WHISPER_MODEL, WHISPER_PORT (0=acak),
+           WHISPER_CLIPS, WHISPER_LIMIT (0=semua), WHISPER_RUNS (1). Log: E:\opini-data\logs\m0b-whisper-*.log
   doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
   help     tampilkan bantuan ini
 '@
@@ -282,6 +420,7 @@ switch ($Task.ToLowerInvariant()) {
     'build'  { Task-Build }
     'up'     { Task-Up }
     'gpu-up' { Task-GpuUp }
+    'bench-whisper' { Task-BenchWhisper }
     'dev'    { Task-Dev }
     'test'   { Invoke-Native 'go' @('test', './...') }
     'lint'   { Invoke-Native 'go' @('vet', './...'); Invoke-Native 'staticcheck' @('./...') }
