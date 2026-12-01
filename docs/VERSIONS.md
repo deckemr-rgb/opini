@@ -161,3 +161,9 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen PLAY STORE (M2, `workers/playstore`, Node)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha / integritas | Catatan |
+|---|---|---|---|---|---|---|
+| google-play-scraper (npm) | 10.1.4 (terbaru, terbit 2026-10-17) | 2026-12-01 | https://registry.npmjs.org/google-play-scraper/-/google-play-scraper-10.1.4.tgz | MIT | shasum `c512a3d0fd98aaedb5a01b27d40bda44b049a019`, `sha512-rL+I3Ma5FWyBofGlgxnxsors7QHcG2fnS0272rzIGzF4rM+Kd1aw5XWSWOfRErCcohfnf0QRpovRP2TwTDttkQ==` | di-pin persis (`--save-exact`) di `package.json` + `package-lock.json` (lockfile v3, sha256 `17dacbd4c2995b9ab61a584933b3f41dfa46d8e1e411b3bce099566b2cdd3ccc`). 79 paket transitif: MIT 53, ISC 14, BSD-2-Clause 11, BSD-3-Clause 1 (got 11, cheerio 1.2.0, ramda 0.29, memoizee, tough-cookie 4). Pasang: `npm ci` dengan `npm_config_cache=E:\opini-data\npm-cache`. Skrip postinstall `es5-ext` diblokir npm 12 (tidak dibutuhkan). Endpoint publik tanpa login (`/store/search`, `batchexecute` rpc `oCPfdb`). |
