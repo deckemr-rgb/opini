@@ -520,7 +520,7 @@ Penyebab (dari `EXPLAIN (ANALYZE, BUFFERS)`, log `-explain.log`):
 - Bind mount Windows memperlambat setiap buffer read. Di volume Docker angkanya akan lebih baik, tapi pola Seq Scan/recheck
   tetap linear terhadap jumlah hit.
 
-**Tindak lanjut (belum dikerjakan, di luar lingkup pengukuran):**
+**Tindak lanjut** (usulan saat pengukuran; (a) dan (b) sudah dikerjakan, (c) tidak diperlukan; lihat "M0b(5) — perbaikan FTS" di bawah dan ADR-015):
 (a) Total Explorer dibatasi, misalnya `count(*)` atas subkueri `LIMIT 10001` sehingga tampil "10.000+", atau memakai estimasi
 planner untuk kata umum.
 (b) Kartu frasa diarahkan ke urutan `post_pk DESC`, misalnya dengan statistik `tsv` yang lebih tinggi atau CTE yang
@@ -557,6 +557,123 @@ memakai RAM. Tidak ada OOM atau galat.
 | GPU selama run (sampel) | 46–55 °C; bench ini tidak memakai GPU, beban GPU berasal dari desktop/container demo | |
 | RAM bebas host | 2.304 MiB dari 28.357 MiB; `vmmemWSL` 6.410 MiB | 8.258 MiB; `vmmemWSL` 4.243 MiB |
 | Disk E: | 126 GB bebas | |
+
+### M0b(5) — perbaikan FTS: **LULUS. p95 kartu + total 0,12 s hangat dan 1,61 s dingin (target ≤ 2 s / ≤ 5 s)**
+
+Tanggal: 2026-12-01 22:58–23:37 WIB. Branch `wt/fts` (dari main `945092f`), keputusan di ADR-015.
+
+**Perubahan** (`internal/search/pages.go`, tanpa perubahan skema/migrasi):
+
+1. **Total dibatasi** (usulan a): `SELECT count(*) FROM (SELECT 1 … LIMIT 10001) s`. Di atas 10.000 UI menulis
+   "lebih dari 10.000 hasil"; 10.000 ke bawah angkanya persis. Bila hitungan gagal, UI menulis "Jumlah hasil tidak
+   tersedia", bukan "0 hasil" seperti sebelumnya. Estimasi planner tidak dipakai karena estimasi frasa bisa meleset
+   150× (425 vs 65.597) dan angkanya tidak jujur.
+2. **Kartu lewat probe `post_pk DESC`** (usulan b): kueri kartu lebih dulu memeriksa 10.000 post terbaru setelah
+   kursor keyset (`posts_pkey` mundur) dan berhenti begitu 100 kartu cocok. Bila probe mendapat 100 baris, itulah 100
+   hasil teratas, karena semua post di luar jendela punya `post_pk` lebih kecil. Bila tidak, kueri lama dijalankan
+   (One-Time Filter, satu kueri SQL). Kolom kartu diambil dengan `post_pk = ANY(ARRAY(…))`. Dengan `IN (subkueri)`
+   planner bisa memilih Merge Semi Join yang memindai `posts_pkey` sampai hasil terlama.
+3. **Rencana khusus selalu**: kueri Explorer dijalankan dengan `pgx.QueryExecModeExec` (statement tanpa nama).
+   Dengan statement ter-cache, PostgreSQL boleh beralih ke rencana generik setelah 5 eksekusi, dan untuk bentuk
+   `$3 = '' OR tsv @@ …` + LIMIT rencana generik bisa memindai seluruh tabel. `opini bench pg` memakai mode yang sama
+   (`PGParams.ExecMode`).
+4. Usulan (c), `tsv` `STORAGE MAIN` atau memangkas `tsv` artikel, **tidak dikerjakan**. Target sudah tercapai tanpa
+   perubahan skema. `SET STORAGE` hanya berlaku untuk baris baru. Menerapkannya ke 1 juta post butuh penulisan ulang
+   tabel 4,3 GiB + seluruh indeks di bawah kunci ACCESS EXCLUSIVE, dan memangkas `tsv` mengubah hasil pencarian.
+
+**Cara ukur (adil, data sama).** Container uji `opini-test-fts` (port acak 54290, setelan sama dengan run 1 juta:
+`shared_buffers=2GB`, `-m 6g`, `--shm-size=2g`). Data ada di **volume Docker anonim** di disk VM WSL2
+(`--mount type=volume,dst=/var/lib/postgresql/data`), bukan bind mount folder Windows seperti run M0b(5) di atas.
+Volume anonim dipakai, bukan volume bernama, agar terhapus bersama container lewat `docker rm -v` tanpa
+`docker volume rm` (CLAUDE.md §8). Jenis penyimpanannya sama dengan volume bernama.
+
+1. Muat sekali dengan biner kode lama (`945092f`, `bin\opini-old.exe`): `bench pg --fts-runs 1`, parameter bawaan
+   (N 1.000.000, seed 42; data identik dengan run di atas, hit per kueri sama persis).
+2. Ukur kode lama, lalu kode baru, dengan protokol sama (`ukur.sh`): `docker restart opini-test-fts`, kosongkan
+   cache halaman VM (`docker run --rm --privileged … sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'`), lalu
+   `bench pg --skip-load --fts-runs 5`. Putaran 1 = dingin (shared_buffers dan cache OS kosong), putaran 2–5 = hangat.
+   Run bind mount di atas tidak mengosongkan cache halaman Windows, jadi "dingin" versi ini lebih ketat.
+
+| Fase muat (volume, kode lama) | Nilai | Run bind mount (di atas) |
+|---|---|---|
+| Muat massal 950.000 post (COPY) | 550,5 s, **1.726 post/detik** | 1.176,8 s, 807 post/detik |
+| `ingest.Upsert` 50.000 post | 923,2 s, 54,2 post/detik | 532,4 s, 93,9 post/detik |
+| Ulang-upsert 10.000 | 191,1 s, 52,3 post/detik | 123,8 s, 80,8 post/detik |
+| Ukuran DB | 6.488.946.355 byte (6,04 GiB), folder data 7,1 GB | 6,04 GiB, 7,2 GB |
+
+Muat massal 2,1× lebih cepat di volume. Upsert lebih lambat, kemungkinan karena `go test ./...` agen ini
+(container uji lain) berjalan bersamaan selama fase upsert. Fase itu tidak dipakai untuk kesimpulan FTS.
+
+**FTS Explorer, 50 kueri, kartu `LIMIT 100` + total (ms)**
+
+| Kode | Kondisi | n | Kartu p50 / p95 | Total p50 / p95 | Gabungan p50 / **p95** | Maks |
+|---|---|---|---|---|---|---|
+| Lama (`count(*)` penuh) | dingin (restart + drop_caches) | 50 | 94,4 / 674,5 | 85,7 / 2.525,0 | 334,0 / **6.497,3** | 14.708,8 |
+| Lama | hangat (putaran 2–5) | 200 | 44,3 / 505,5 | 75,4 / 896,6 | 226,4 / **2.525,2** | 4.656,4 |
+| **Baru** | dingin (restart + drop_caches) | 50 | 43,8 / 344,9 | 672,3 / 1.341,0 | 770,0 / **1.607,4** | 2.785,7 |
+| **Baru** | hangat (putaran 2–5) | 200 | 21,5 / 51,4 | 30,3 / 106,1 | 55,5 / **118,7** | 410,3 |
+| Lama, putaran 1 langsung setelah muat (tanpa restart) | | 50 | | | p95 6.016 (gabungan `banjir` 23.434) | |
+
+Hangat: 44 dari 50 kueri < 100 ms (lama: 6), semuanya < 500 ms (lama: 43). Kode baru menulis total "lebih dari
+10.000" untuk 47 dari 50 kueri. Tiga kueri tetap angka persis: `timnas` 9.644, `air bersih pdam` 6.851, dan
+`sembako murah` 0.
+
+| Kueri | Hit sebenarnya | Lama dingin / hangat (median) | Baru dingin / hangat (median) | Total baru |
+|---|---|---|---|---|
+| `banjir` | 325.637 | 14.709 / 3.477 | 771 / 272 | lebih dari 10.000 |
+| `"banjir rob"` | 231.312 | 6.497 / 3.358 | 382 / 180 | lebih dari 10.000 |
+| `"makan bergizi gratis"` | 65.597 | 6.514 / 3.191 (kartu 6.001 dingin) | 1.439 / 100 (kartu 98 dingin) | lebih dari 10.000 |
+| `banjir jakarta` | 118.516 | 2.573 / 947 | 817 / 107 | lebih dari 10.000 |
+| `harga beras` | 138.179 | 1.767 / 779 | 231 / 107 | lebih dari 10.000 |
+| `ppn 12 persen` | 38.644 | 1.189 / 1.032 | 1.317 / 57 | lebih dari 10.000 |
+| `"ibu kota nusantara"` | 17.258 | 753 / 460 | 2.786 / 128 | lebih dari 10.000 |
+| `pesangon buruh` | 21.987 | 280 / 224 | 2.680 / 50 | lebih dari 10.000 |
+| `sembako murah` | 0 | 6 / 8 | 33 / 30 | 0 |
+
+Catatan jujur:
+- **Beberapa kueri menengah lebih lambat saat dingin** (`pesangon buruh` 0,28 → 2,68 s, `"ibu kota nusantara"`
+  0,75 → 2,79 s). Rencananya sama dengan kueri lama (Bitmap Heap Scan dari GIN, kini berhenti di 10.001 baris).
+  Di run lama, kueri ke-13 ini mendapat heap yang sudah di-cache oleh Seq Scan `banjir`/`harga beras` sebelumnya.
+  Di run baru tidak ada kueri yang memindai seluruh tabel, sehingga kueri menengah membaca blok heap acak dari disk.
+  Diuji manual pada cache hangat: `count(*)` penuh lama untuk `pesangon buruh` 2.348 ms (6.741 blok dibaca),
+  total terbatas baru 44 ms. Jadi lebih lambatnya akibat urutan cache di bench, bukan rencana yang lebih buruk.
+  Semua kueri tetap di bawah target 5 s dingin.
+- Kueri tanpa hit sedikit lebih lambat (6 → 30 ms) karena probe memeriksa 10.000 post terbaru sebelum cabang kedua.
+- Uji manual dengan filter (cache hangat, `psql \bind` = rencana khusus): `banjir` + kanal Kaskus 70 ms, `banjir`
+  dengan kursor keyset di tengah tabel 192 ms, `"makan bergizi gratis"` + Threads 191 ms, `karhutla` + Play Store +
+  kursor 831 ms, tanpa kata kunci 42 ms. Total `langka` + Kaskus 546 ms (5.716, persis), tanpa kata kunci 6 ms
+  ("lebih dari 10.000").
+- Waktu migrasi: tidak ada migrasi (tidak ada perubahan skema).
+
+**Semantik dan regresi.** `TestExplorerFTSIntegration` (`internal/search/explorer_fts_test.go`, 12.000 post, lebih
+besar dari jendela probe) membandingkan 600 kombinasi kueri × kanal × sesi × kursor (termasuk di sekitar batas jendela) ×
+limit. Kartu baru identik dengan kueri lama, dan total baru = min(total lama, 10.001). Test regresi yang terbukti
+gagal di kode lama (worktree sementara dari `945092f`, sudah dihapus): total `berita` 12.000 harus tampil
+"lebih dari 10.000 hasil" (lama: "12.000 hasil"). Kartu frasa `"makan bergizi gratis"` (2.000 hit, estimasi
+planner ±55) harus memeriksa ≤ 1.500 baris `posts` (lama: Seq Scan 12.000 baris, baru: 695). Total gagal dihitung
+harus tampil "Jumlah hasil tidak tersedia" (`internal/web/views/explorer_test.go`; lama: " hasil"/"0 hasil").
+
+**Kondisi mesin (23:37):** mode daya Balanced (`381b4222-…`), AC terhubung (BatteryStatus=2, 96%), GPU 55 °C 1.890 MHz
+10,7 W 2.639 MiB (bench tidak memakai GPU; beban dari desktop/container demo), RAM bebas host 2,7 GB dari 27,7 GB,
+memori container uji 2,66 GiB dari 6 GiB. Container demo (`opini-postgres`, `opini-gpu`, ODK) tetap berjalan.
+
+Log (`E:\opini-data\logs\`): `m0b5-fts-muat-20261201-225801.{log,json}` (muat + FTS 1 putaran, kode lama),
+`m0b5-fts-lama-20261201-225801.{log,json}` dan `m0b5-fts-baru-20261201-225801.{log,json}` (protokol dingin + 4 hangat).
+Container `opini-test-fts` dan volumenya sudah dihapus (`docker rm -f -v`).
+
+```bash
+# reproduksi (Git Bash): muat sekali dengan biner lama, lalu ukur lama/baru dengan protokol sama
+MSYS_NO_PATHCONV=1 docker run -d --name opini-test-fts -e POSTGRES_PASSWORD=test -e POSTGRES_USER=opini -e POSTGRES_DB=opini \
+  -p 127.0.0.1:$PORT:5432 --shm-size=2g -m 6g --mount type=volume,dst=/var/lib/postgresql/data pgvector/pgvector:pg17 \
+  postgres -c shared_buffers=2GB -c effective_cache_size=6GB -c work_mem=48MB -c maintenance_work_mem=512MB -c max_connections=100
+bin/opini-old.exe bench pg --db "$DB" --fts-runs 1 --json > muat.json
+for BIN in bin/opini-old.exe bin/opini-new.exe; do
+  docker restart opini-test-fts
+  MSYS_NO_PATHCONV=1 docker run --rm --name opini-test-dropcache --privileged pgvector/pgvector:pg17 sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'
+  $BIN bench pg --db "$DB" --skip-load --fts-runs 5 --json > $(basename $BIN .exe).json
+done
+docker rm -f -v opini-test-fts
+```
 
 ### Hasil smoke test (N = 20.000: 15.000 massal + 5.000 ingest, ulang-upsert 1.000)
 

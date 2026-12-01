@@ -74,7 +74,7 @@ func runBenchPG(ctx context.Context, args []string) error {
 	}
 	rowsSQL, countSQL, page := search.ExplorerSQL()
 	p := bench.PGParams{N: *n, UpsertN: *upsertN, ReupsertN: *reupsertN, CopyBatch: *copyBatch, Workers: *workers,
-		Gen: bench.GenParams{Seed: *seed}, FTSRuns: *ftsRuns, RowsSQL: rowsSQL, CountSQL: countSQL, PageSize: page, SkipLoad: *skipLoad}
+		Gen: bench.GenParams{Seed: *seed}, FTSRuns: *ftsRuns, RowsSQL: rowsSQL, CountSQL: countSQL, ExecMode: search.ExplorerExecMode, PageSize: page, SkipLoad: *skipLoad}
 	if err := p.Validate(); err != nil {
 		return err
 	}

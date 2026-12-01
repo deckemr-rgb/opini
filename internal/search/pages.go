@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/opini-riset/opini/internal/ingest"
@@ -546,21 +547,93 @@ WHERE ($3 = '' OR p.tsv @@ websearch_to_tsquery('simple', $3))
   AND ($2 = '' OR p.post_pk IN (` + sessionPKs + `))
   AND ($5::bigint = 0 OR p.post_pk < $5)`
 
-// explorerRowsSQL halaman kartu Explorer: $1 scope, $2 sid, $3 q, $4 kanal, $5 after, $6 limit.
-const explorerRowsSQL = cardSelect + explorerWhere + ` ORDER BY p.post_pk DESC LIMIT $6`
+// ExplorerProbeWindow jumlah post terbaru (post_pk DESC, setelah kursor keyset) yang diperiksa dulu
+// oleh kueri kartu Explorer sebelum jatuh ke rencana umum. Lihat explorerRowsSQL dan ADR-015.
+const ExplorerProbeWindow = 10000
 
-// explorerCountSQL total Explorer: $1 = 0 (pengganti after), $2 sid, $3 q, $4 kanal.
-var explorerCountSQL = `SELECT count(*) FROM posts p` + strings.ReplaceAll(explorerWhere, "$5", "$1")
+// ExplorerTotalCap batas hitung total Explorer: total di atas angka ini tampil "lebih dari 10.000"
+// (ADR-015). Kueri total menghitung paling banyak ExplorerTotalCap+1 baris.
+const ExplorerTotalCap = 10000
+
+// explorerRowsSQL halaman kartu Explorer: $1 scope, $2 sid, $3 q, $4 kanal, $5 after, $6 limit.
+//
+// Dua tahap dalam satu kueri (M0b(5), ADR-015):
+//  1. probe: dari ExplorerProbeWindow post terbaru (indeks posts_pkey mundur, tanpa filter selain
+//     kursor keyset) ambil $6 teratas yang cocok. Untuk kata/frasa umum ini berhenti setelah beberapa
+//     ratus baris, tanpa bergantung pada estimasi planner (frasa sering diestimasi jauh terlalu kecil
+//     sehingga planner memilih bitmap + recheck SEMUA hit hanya untuk 100 kartu).
+//  2. Bila probe mendapat $6 baris, itulah $6 hasil teratas keseluruhan: setiap post di luar jendela
+//     punya post_pk lebih kecil daripada semua post di dalam jendela. Bila kurang dari $6, cabang
+//     kedua (kueri lama, filter persis sama) yang dijalankan; One-Time Filter membuat cabang yang
+//     tidak terpakai tidak dieksekusi. Tanpa kata kunci ($3 kosong) probe dilewati (NULLIF mencegah
+//     NOTICE "text-search query doesn't contain lexemes" saat planner melipat konstanta).
+//
+// Kolom kartu diambil lewat `post_pk = ANY (ARRAY(...))` (≤ $6 pencarian indeks posts_pkey), bukan
+// IN (subkueri): dengan IN planner bisa memilih Merge Semi Join yang memindai posts_pkey mundur sampai
+// hasil terlama, yaitu hampir seluruh tabel untuk kata jarang.
+//
+// Semantik (filter, urutan post_pk DESC, keyset) identik dengan explorerWhere + ORDER BY post_pk DESC.
+var explorerRowsSQL = `
+WITH probe AS MATERIALIZED (
+  SELECT w.post_pk FROM (
+    SELECT p.post_pk, p.platform, p.tsv FROM posts p
+    WHERE $3 <> '' AND ($5::bigint = 0 OR p.post_pk < $5)
+    ORDER BY p.post_pk DESC LIMIT ` + strconv.Itoa(ExplorerProbeWindow) + `) w
+  WHERE w.tsv @@ websearch_to_tsquery('simple', NULLIF($3, ''))
+    AND ($4 = '' OR w.platform = $4)
+    AND ($2 = '' OR w.post_pk IN (` + sessionPKs + `))
+  ORDER BY w.post_pk DESC LIMIT $6
+), pick AS (
+  SELECT probe.post_pk FROM probe WHERE (SELECT count(*) FROM probe) >= $6
+  UNION ALL
+  (SELECT p.post_pk FROM posts p` + explorerWhere + `
+     AND (SELECT count(*) FROM probe) < $6
+   ORDER BY p.post_pk DESC LIMIT $6)
+)` + cardSelect + `
+WHERE p.post_pk = ANY (ARRAY(SELECT pick.post_pk FROM pick))
+ORDER BY p.post_pk DESC LIMIT $6`
+
+// explorerCountSQL total Explorer, dibatasi ExplorerTotalCap+1 baris: $1 = 0 (pengganti after), $2 sid,
+// $3 q, $4 kanal. Hasil > ExplorerTotalCap berarti "lebih dari ExplorerTotalCap". count(*) penuh untuk
+// kata umum harus me-recheck tsv ratusan ribu post (sebagian di TOAST) dan butuh puluhan detik.
+var explorerCountSQL = `SELECT count(*) FROM (SELECT 1 FROM posts p` + strings.ReplaceAll(explorerWhere, "$5", "$1") +
+	` LIMIT ` + strconv.Itoa(ExplorerTotalCap+1) + `) s`
 
 // ExplorerSQL mengembalikan kueri Explorer persis seperti dipakai halaman (kartu keyset + total) untuk
 // bench FTS M0b(5) (internal/bench), agar angka p50/p95 mengukur kueri yang sama dengan UI.
 // Argumen rows: scope, sid, q, kanal, after, limit. Argumen count: 0, sid, q, kanal.
+// Halaman menjalankannya dengan ExplorerExecMode sebagai argumen pertama.
 func ExplorerSQL() (rows, count string, pageSize int) {
 	return explorerRowsSQL, explorerCountSQL, listPage
 }
 
+// ExplorerExecMode mode eksekusi pgx untuk kueri Explorer: statement tanpa nama, sehingga PostgreSQL
+// selalu membuat rencana khusus untuk nilai $3 (kata kunci) yang sebenarnya. Dengan statement yang
+// di-cache, setelah 5 eksekusi PostgreSQL boleh beralih ke rencana generik; untuk kueri berbentuk
+// "$3 kosong OR tsv @@ ..." + LIMIT, rencana generik bisa memindai seluruh tabel untuk kata yang jarang.
+const ExplorerExecMode = pgx.QueryExecModeExec
+
 func (l *Live) explorerRows(ctx context.Context, f exFilter, limit int) ([]cardRow, error) {
-	return scanCards(ctx, l.DB, explorerRowsSQL, scopeOf(f.SID), f.SID, f.Q, f.Ch, f.After, limit)
+	return scanCards(ctx, l.DB, explorerRowsSQL, ExplorerExecMode, scopeOf(f.SID), f.SID, f.Q, f.Ch, f.After, limit)
+}
+
+// explorerTotal teks total Explorer untuk UI: angka persis bila ≤ ExplorerTotalCap, "lebih dari 10.000"
+// bila dipotong, "" bila gagal dihitung (UI menulis "Jumlah hasil tidak tersedia", bukan angka palsu).
+func (l *Live) explorerTotal(ctx context.Context, f exFilter) string {
+	var n int64
+	if err := l.DB.QueryRow(ctx, explorerCountSQL, ExplorerExecMode, int64(0), f.SID, f.Q, f.Ch).Scan(&n); err != nil {
+		l.Log.Warn("explorer: hitung total", "err", err)
+		return ""
+	}
+	return FormatExplorerTotal(n)
+}
+
+// FormatExplorerTotal memformat hasil explorerCountSQL: n > ExplorerTotalCap → "lebih dari 10.000".
+func FormatExplorerTotal(n int64) string {
+	if n > ExplorerTotalCap {
+		return "lebih dari " + web.FormatPenuh(ExplorerTotalCap)
+	}
+	return web.FormatPenuh(n)
 }
 
 func (l *Live) explorerTerms(ctx context.Context, f exFilter) []string {
@@ -592,11 +665,7 @@ func (l *Live) handleExplorer(w http.ResponseWriter, r *http.Request) {
 		l.renderErr(w, r, http.StatusInternalServerError, "Gagal memuat Explorer.")
 		return
 	}
-	var total int64
-	if err := l.DB.QueryRow(ctx, explorerCountSQL, int64(0), f.SID, f.Q, f.Ch).Scan(&total); err != nil {
-		l.Log.Warn("explorer: hitung total", "err", err)
-	}
-	vm := views.ExplorerVM{Query: f.Q, SID: f.SID, Channel: f.Ch, Total: web.FormatPenuh(total)}
+	vm := views.ExplorerVM{Query: f.Q, SID: f.SID, Channel: f.Ch, Total: l.explorerTotal(ctx, f)}
 	for _, ch := range []string{"news", "youtube", "x", "tiktok", "instagram", "facebook", "telegram", "kaskus", "playstore", "threads"} {
 		vm.Channels = append(vm.Channels, views.ChannelOpt{Key: ch, Label: channelLabel(ch), Enabled: true, Checked: ch == f.Ch})
 	}
