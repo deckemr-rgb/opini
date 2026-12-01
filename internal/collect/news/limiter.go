@@ -104,6 +104,16 @@ func (l *Limiter) WaitLow(ctx context.Context) error {
 	}
 }
 
+// Delay lama tunggu sampai slot bebas berikutnya (0 bila tersedia sekarang); tidak memesan slot.
+func (l *Limiter) Delay() time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if d := time.Until(l.next); d > 0 {
+		return d
+	}
+	return 0
+}
+
 // Penalize menunda slot berikutnya (dipakai setelah HTTP 429/403).
 func (l *Limiter) Penalize(d time.Duration) {
 	l.mu.Lock()

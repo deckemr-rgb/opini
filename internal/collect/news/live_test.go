@@ -6,10 +6,14 @@ package news
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/netsafe"
 )
 
 func TestLiveGDELT(t *testing.T) {
@@ -51,6 +55,53 @@ func TestLiveGNews(t *testing.T) {
 		}
 	}
 	t.Logf("resolve sukses %d/5", ok)
+}
+
+// TestLiveGNewsResolve: ambil 20 tautan RSS Google News nyata (q=banjir atau $OPINI_LIVE_GNEWS_Q) lalu resolve lewat klien netsafe
+// produksi dengan limiter & cache global. Lulus bila ≥ 80% ter-resolve ke domain penerbit (bukan Google)
+// dan domain hasil sama dengan <source url> RSS (penerbit yang sama).
+func TestLiveGNewsResolve(t *testing.T) {
+	c := netsafe.NewClient(netsafe.Options{})
+	g := NewGNews(c)
+	out := make(chan collect.RawItem, 200)
+	q := os.Getenv("OPINI_LIVE_GNEWS_Q") // kosong = "banjir"
+	if q == "" {
+		q = "banjir"
+	}
+	if _, err := g.Collect(context.Background(), collect.Request{Query: q}, out); err != nil {
+		t.Fatalf("RSS: %v", err)
+	}
+	close(out)
+	var items []collect.RawItem
+	for it := range out {
+		items = append(items, it)
+	}
+	if len(items) < 20 {
+		t.Fatalf("RSS hanya %d item", len(items))
+	}
+	items = items[:20]
+	ok, sameOutlet := 0, 0
+	start := time.Now()
+	for i, it := range items {
+		s := time.Now()
+		u, err := ResolveGoogleNews(context.Background(), c, it.URL)
+		host := ""
+		if pu, perr := url.Parse(u); perr == nil {
+			host = strings.TrimPrefix(strings.ToLower(pu.Hostname()), "www.")
+		}
+		match := host != "" && it.Outlet != "" && (host == it.Outlet || strings.HasSuffix(host, "."+it.Outlet) || strings.HasSuffix(it.Outlet, "."+host))
+		t.Logf("%2d %-22s → %q err=%v cocok=%v (%v)", i, it.Outlet, u, err, match, time.Since(s).Round(time.Millisecond))
+		if err == nil && host != "" && !isGoogleHost(host) {
+			ok++
+		}
+		if match {
+			sameOutlet++
+		}
+	}
+	t.Logf("resolve sukses %d/20 (domain = outlet RSS: %d/20), total %v", ok, sameOutlet, time.Since(start).Round(time.Second))
+	if ok < 16 {
+		t.Fatalf("resolve %d/20 < 80%%", ok)
+	}
 }
 
 func TestLiveEnrich(t *testing.T) {

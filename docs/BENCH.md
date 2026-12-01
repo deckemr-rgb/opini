@@ -755,6 +755,10 @@ thumbs 2.135 selesai / 10 batal (imgproxy: gagal < N jam lalu); sentiment 145 ba
 tetap memakai URL perantara `news.google.com` dan tidak di-enrich. Ini galat fungsional jalur gnews, bukan masalah beban,
 jadi dicatat sebagai temuan untuk ditangani terpisah.
 
+**Tindak lanjut (branch `wt/gnews`, ADR-015):** penyebabnya format Google News sekarang (URL artikel hanya didapat lewat
+signature halaman perantara + RPC `batchexecute`). Uji live 20 URL RSS nyata `q=banjir` (2026-12-01): kode lama **0/20**,
+kode baru **20/20** (domain = `<source>` RSS). Uji M0b(7) belum diulang dengan perbaikan ini.
+
 ### RAM, CPU, GPU per menit (MiB; titik = rata-rata sampel ±30 s; `opini bench ram-ringkas --marks 0,5,10,20,30`)
 
 | Seri | mnt 0 | mnt 5 | mnt 10 | mnt 20 | mnt 30 | **Puncak** (menit) | Kemiringan mnt 5–36 |
