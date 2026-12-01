@@ -588,3 +588,190 @@ Estimasi dari smoke test dibanding hasil nyata run 1 juta (bind mount): muat mas
 upsert 50.000 post 7–9 menit, nyata 8 m 52 s; ulang-upsert 10.000 sekitar 2 menit, nyata 2 m 4 s; disk 7,5 GiB, nyata 6,04 GiB
 DB dan 7,2 GB folder. Yang tidak diperkirakan adalah FTS: 5 putaran × 50 kueri butuh 16,5 menit karena kueri kata umum
 berjalan puluhan detik. Run penuh total 57 menit (20:06–21:03), ditambah 15 menit FTS dingin.
+
+## M0b(6): Puncak RAM saat scraping + enrich bersamaan: **DIUKUR. Puncak gabungan 4,3 GiB (+0,6 GiB di atas baseline); RAM bebas host minimal 3,3 GiB**
+
+Tanggal: 2026-12-01 21:48:20–21:55:05 WIB (`date` laptop: `Tue Dec  1 21:48:13 SEAST 2026`). Beban dibuat 21:48:41.
+Alat baru: `opini bench ram` (sampler), `opini bench ram-ringkas` (tabel), `opini bench beban` (pembangkit beban);
+kode di `cmd/opini/cmd_bench_beban.go`, `internal/bench/ram*.go`, `internal/bench/beban.go` (unit test `ram_test.go`, `beban_test.go`).
+
+| Parameter | Nilai |
+|---|---|
+| Instans uji | `opini.exe serve --with-worker --listen 127.0.0.1:49697` (biner worktree `wt/beban`, PID 42696), `OPINI_DATA=E:\opini-data\tmp\beban\data` dengan `secrets\opini.env` uji (URL DB uji + `OPINI_INSTANCE_KEY` acak, bukan secrets produksi). Worker River in-process: collect 6, collect_riset 2, ingest 2, enrich_article 8, thumbs 8, linkresolve 4 (`jobs.DefaultQueues`) |
+| DB uji | container `opini-test-beban` (`pgvector/pgvector:pg17`, port 49696, volume anonim), setelan sama dengan `deploy/docker-compose.yml` (`shared_buffers=2GB`, `effective_cache_size=6GB`, `work_mem=48MB`, `maintenance_work_mem=512MB`, `--shm-size=2g`, `-m 6g`) |
+| Sentimen GPU | container `opini-test-gpu` (image `opini-gpu:dev` `654a557fe8c6`, `--gpus all`, `--memory 4g`, `worker --queues gpu`) ke DB uji lewat `host.docker.internal:49696`; siap 13 s (sesi ORT CUDA 6,6 s). Container demo `opini-gpu` dan `opini-postgres` tetap berjalan, tidak disentuh |
+| Beban | `opini bench beban --burst 4`: 4 sesi NYATA dibuat sekaligus lewat HTTP (login → `POST /api/search` JSON → SSE `/api/search/{id}/stream` dibaca sampai event `done`), kanal berita + YouTube: Cepat 7 hari "banjir Jakarta", Cepat 24 jam "harga beras", Cepat 7 hari "makan bergizi gratis", **Riset 7 hari "judi online"** |
+| Sampling | `opini bench ram` tiap **2 s** (204 sampel): working set + private bytes + % CPU per proses lewat `NtQuerySystemInformation(SystemProcessInformation)` (tanpa hak admin, ikut membaca `vmmemWSL`), RAM bebas (`GlobalMemoryStatusEx`), `docker stats` container `opini-test-*`/`opini-postgres`/`opini-gpu`, `nvidia-smi` |
+| Seri | `tree:uji` = `opini.exe` uji + semua turunannya (`yt-dlp.exe` + `python.exe`); `name:vmmemWSL` = VM WSL2 Docker seluruhnya (termasuk container demo dan stack ODK); `name:com.docker.backend.exe`; `name:opini.exe` = SEMUA proses opini.exe (demo 65 MiB, sampler, pembangkit beban, dan opini.exe agen lain), jadi bukan angka instans |
+| Versi | yt-dlp 2026.11.23 (VERSIONS.md), gnews/portal/gdelt collector dari `main` b29daad. Tidak ada model atau biner baru |
+| Log | `E:\opini-data\logs\m0b-beban6-20261201-214813-{ram.csv,ram.log,beban.log,beban.json,antrean.csv,ringkas.md,mesin-sebelum.log,mesin-sesudah.log}`, log server `m0b-beban-serve-20261201-214743.err.log` (stdout kosong) |
+
+### Hasil sesi
+
+| Sesi | Mode | Item pertama (SSE) | `done` | Item |
+|---|---|---|---|---|
+| banjir Jakarta | Cepat 7 hari | 0,9 s | 82 s | 206 |
+| harga beras | Cepat 24 jam | 3,5 s | 97 s | 147 |
+| makan bergizi gratis | Cepat 7 hari | 2,2 s | 107 s | 189 |
+| judi online | **Riset** 7 hari | 4,6 s | 208 s | 745 |
+
+Total 1.286 post (berita 583, YouTube 703), **1.277 berlabel sentimen** oleh `opini-test-gpu`. Selama beban: enrich_article 418 job
+selesai, thumbs 1.079 gambar `ok`. Antrean puncak (available + retryable + scheduled): enrich_article 255, thumbs 260, linkresolve 146,
+collect 6. Semua habis ±3 menit setelah sesi Riset selesai (21:55: tidak ada job available/running selain status akhir).
+`/healthz` 20/20 OK, 0 panic, 0 log ERROR. GDELT gagal 11/11 run (jaringan ini, ADR-008); portal, gnews, ytdlp 0% gagal.
+
+### RAM (MiB; titik = rata-rata sampel ±30 s; `opini bench ram-ringkas --marks 0,0.5,1,2,3,4,6`)
+
+| Seri | Baseline (t < 18 s) | mnt 0,5 | mnt 1 | mnt 2 | mnt 3 | mnt 4 | mnt 6 | **Puncak** (menit) |
+|---|---|---|---|---|---|---|---|---|
+| `tree:uji` working set (opini.exe uji + yt-dlp/python) | 155 | 224 | 239 | 240 | 235 | 191 | 141 | **359** (0,4) |
+| `tree:uji` private bytes | | | | | | | | 322 (0,4) |
+| `opini.exe` uji saja (PID 42696) | | | | | | | | 222 (0,4) |
+| `vmmemWSL` (VM Docker seluruhnya) | 3.190 | 3.466 | 3.656 | 3.637 | 3.621 | 3.616 | 3.582 | **3.744** (6,4) |
+| `com.docker.backend.exe` | 348 | 351 | 355 | 363 | 364 | 363 | 360 | 370 (5,2) |
+| **Gabungan** uji + vmmemWSL + docker backend (per sampel) | **3.694** | | | | | | | **4.305** (0,7) |
+| RAM bebas host (`GlobalMemoryStatusEx`) | 6.195 | 4.731 | 4.268 | 4.437 | 5.258 | 6.772 | 6.883 | **min 3.412** (0,9) |
+| `docker stats` opini-test-beban (Postgres uji) | 116 | 177 | 221 | 241 | 246 | 244 | 243 | 248 (3,7) |
+| `docker stats` opini-test-gpu | 734 | 851 | 883 | 866 | 867 | 867 | 848 | 950 (0,7) |
+| VRAM total GPU (`nvidia-smi`) | 3.017 | 3.178 | 3.220 | 3.201 | 3.071 | 2.838 | 2.843 | 3.431 (0,9) |
+
+**Puncak gabungan 4.305 MiB (4,2 GiB), +611 MiB di atas baseline 3.694 MiB**, tercapai 40 s setelah 4 sesi dimulai, saat 6 job collect,
+2 job collect_riset, 8 enrich_article, 8–10 thumbs, 4 linkresolve, dan 2 pencarian yt-dlp berjalan bersamaan. Proses `opini.exe` uji sendiri memuncak di
+222 MiB working set (322 MiB private termasuk anak), lalu turun ke ±130 MiB setelah antrean habis (GC Go mengembalikan memori).
+Setiap proses `yt-dlp` memakai ±5 MiB (shim) + ±58 MiB (`python.exe`), maksimal 2 bersamaan (semafor `youtube.MaxConcurrent`).
+Kenaikan `vmmemWSL` (+554 MiB) terutama dari Postgres uji (+132 MiB, shared_buffers mulai terisi) dan worker GPU uji (+216 MiB);
+container demo `opini-gpu` (829 MiB) dan `opini-postgres` (±190 MiB) datar. VRAM naik +414 MiB saat inferensi (puncak 3.431 MiB
+dari 8.188 MiB). RAM bebas host minimum 3,3 GiB terjadi saat agen lain juga memakai RAM (di luar kendali uji ini), jadi
+angka yang bisa dipakai untuk perencanaan adalah selisih gabungan +0,6 GiB dan working set instans ≤ 0,36 GiB.
+
+GPU selama beban: suhu maks 52 °C, daya maks 26,8 W, SM sampai 2.655 MHz, utilisasi sampai 99% (rata-rata 9,5%: sentimen
+datang berupa ledakan pendek).
+
+### Kondisi mesin
+
+| Item | Sebelum (21:48:13) | Sesudah (21:55:13) |
+|---|---|---|
+| Mode daya (`powercfg /getactivescheme`) | `381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)` | sama |
+| Status AC | Terhubung (BatteryStatus=2, 100%) | Terhubung (BatteryStatus=2, 100%) |
+| GPU (`nvidia-smi --query-gpu=temperature.gpu,clocks.sm,power.draw,memory.used --format=csv`) | 46 °C, 210 MHz, 2,19 W, 2.813 MiB | 42 °C, 210 MHz, 2,16 W, 2.844 MiB |
+| RAM bebas host | 7.550 MiB dari 28.357 MiB | 7.345 MiB |
+| Proses lain | demo `opini.exe serve` (8080) + container demo berjalan; agen lain (wt/llm) baru selesai bench SEA-LION (Ollama masih memuat proses) | |
+
+## M0b(7): Uji berkelanjutan 30 menit: **LULUS. Tanpa crash, tanpa pertumbuhan memori, antrean kosong di akhir. GDELT 100% gagal (jaringan); linkresolve Google News 100% batal**
+
+Tanggal: 2026-12-01 21:55:52–22:31:47 WIB (`date` laptop: `Tue Dec  1 21:55:45 SEAST 2026`). Beban 21:56:07–22:26:07.
+Instans, DB uji, worker GPU uji, dan alat sama dengan M0b(6) (instans yang sama, lanjut setelah M0b(6), DB uji sudah berisi
+1.286 post). **Catatan daya: sumber daya berpindah ke baterai pada 21:57:11** (System log Kernel-Power 105 "Power source change"),
+1 menit setelah uji mulai. Uji berjalan dengan baterai dari 100% sampai 56% (BatteryStatus=1 di akhir). Mode daya tetap
+Balanced. Angka RAM tidak terpengaruh, tetapi clock CPU/GPU bisa lebih rendah daripada saat AC terhubung.
+
+| Parameter | Nilai |
+|---|---|
+| Beban | `opini bench beban --burst 1 --every 2m,3m,2m30s --duration 30m --drain 5m --plan cepat:7d,cepat:24h,riset:7d,cepat:7d --channels news,youtube`: sesi baru tiap 2–3 menit, kata kunci bergilir (`defaultBebanQueries`: banjir Jakarta, harga beras, kenaikan BBM, makan bergizi gratis, PHK pabrik, judi online, pilkada, gempa, demo mahasiswa, harga cabai, tarif listrik, korupsi). Setiap sesi dibuka lewat SSE sampai `done`, seperti tab browser |
+| Sampling | `opini bench ram --interval 5s --duration 36m` (432 sampel; menit diukur dari mulai sampler, 15 s sebelum sesi pertama), antrean River tiap 30 s (`--queue-csv`), `/healthz` tiap 10 s |
+| Log | `E:\opini-data\logs\m0b-beban7-20261201-215544-{ram.csv,ram.log,beban.log,beban.json,antrean.csv,ringkas.md,mesin-sebelum.log,mesin-sesudah.log}`, log server `m0b-beban-serve-20261201-214743.err.log` |
+
+### Sesi (12 sesi, semua `selesai`)
+
+| Mode | Sesi | Item pertama (SSE) | `done` | Item per sesi |
+|---|---|---|---|---|
+| Cepat (7 hari / 24 jam) | 9 | 0,5–2,3 s | 39–41 s | 70–287 |
+| Riset 7 hari (kenaikan BBM, pilkada, tarif listrik) | 3 | 0,6–1,0 s | 126–127 s | 327, 665, 398 |
+
+`POST /api/search` 13–123 ms. Sesi ke-13 (menit 30) tidak dibuat karena durasi habis. Total DB uji di akhir: 3.599 post
+(berita 1.581, YouTube 2.018), **3.599/3.599 berlabel sentimen**, img_cache ok 3.114 / gagal 18.
+
+### Kriteria
+
+| Kriteria | Hasil |
+|---|---|
+| Tidak ada crash/panik | **Lulus**: proses uji hidup sampai dihentikan (22:32), 0 `panic`, 0 log `level=ERROR` (seluruh log instans M0b(6)+(7): 234 INFO, 50 WARN = 44 "run gagal" GDELT + 6 galat halaman portal). `/healthz` **180/180 OK** |
+| Tidak ada pertumbuhan memori monoton | **Lulus**: working set `opini.exe` uji + anak menit 5 = **180 MiB**, menit 30 = **157 MiB** (private 185 → 163 MiB); kemiringan regresi menit 5–36 **−2,1 MiB/menit** |
+| Antrean River tidak menumpuk | **Lulus**: puncak `thumbs` available 116, `enrich_article` 16, `collect` 2 (+6 running), `collect_riset` 1 running. Antrean kosong di 40 dari 61 sampel. **Saat durasi habis: 0 job available/running/retryable** (hanya status akhir completed/cancelled) |
+| Error rate per collector (hanya sesi M0b(7)) | gdelt **33/33 gagal (100%)**: `TLS handshake timeout` ke api.gdeltproject.org (sama dengan ADR-008, jaringan ini). gnews 0/9 (495 item), portal 0/12 (955 item; 6 galat per halaman, run tetap selesai), ytdlp 0/12 (1.454 item) |
+
+Job River M0b(7): collect 66 selesai; enrich_article 681 selesai / 3 batal (`context deadline exceeded`, HTTP 4xx situs);
+thumbs 2.135 selesai / 10 batal (imgproxy: gagal < N jam lalu); sentiment 145 batch selesai; **linkresolve 314/314 batal**
+(`gnews: URL artikel tidak dapat di-resolve`). Hal yang sama terjadi di M0b(6) (162/162). Akibatnya kartu Google News
+tetap memakai URL perantara `news.google.com` dan tidak di-enrich. Ini galat fungsional jalur gnews, bukan masalah beban,
+jadi dicatat sebagai temuan untuk ditangani terpisah.
+
+### RAM, CPU, GPU per menit (MiB; titik = rata-rata sampel ±30 s; `opini bench ram-ringkas --marks 0,5,10,20,30`)
+
+| Seri | mnt 0 | mnt 5 | mnt 10 | mnt 20 | mnt 30 | **Puncak** (menit) | Kemiringan mnt 5–36 |
+|---|---|---|---|---|---|---|---|
+| `tree:uji` working set (opini.exe uji + yt-dlp/python) | 189 | 180 | 173 | 151 | 157 | **303** (6,3) | −2,1 MiB/mnt |
+| `tree:uji` private bytes | 196 | 185 | 179 | 157 | 163 | 287 | |
+| `opini.exe` uji saja (PID 42696) working set | 178 | 154 | 162 | 141 | 147 | 243 | |
+| `opini.exe` uji saja private bytes | 194 | 173 | 177 | 155 | 161 | 269 | |
+| `vmmemWSL` (VM Docker seluruhnya) | 3.312 | 3.286 | 3.345 | 2.778 | 2.765 | 3.363 (13,8) | −36,7 MiB/mnt (reclaim WSL) |
+| `com.docker.backend.exe` | 365 | 363 | 360 | 365 | 371 | 380 (28,8) | +0,2 MiB/mnt |
+| **Gabungan** uji + vmmemWSL + docker backend (per sampel) | 3.802 (baseline) | | | | | **3.997** (6,3) | −38,6 MiB/mnt (`sum:total`) |
+| RAM bebas host | 7.067 | 8.190 | 7.528 | 5.355 | 3.773 | **min 2.663** (32,9) | dipengaruhi proses lain |
+| `docker stats` opini-test-beban (Postgres uji) | 246 | 224 | 252 | 263 | 275 | 276 (30,2) | +0,4 MiB/mnt (cache data tumbuh seiring isi DB) |
+| `docker stats` opini-test-gpu | 823 | 822 | 824 | 849 | 841 | 860 (19,7) | −0,1 MiB/mnt |
+| `docker stats` opini-gpu (demo) / opini-postgres (demo) | 829 / 179 | 829 / 179 | 829 / 174 | 829 / 181 | 829 / 181 | 830 / 184 | datar |
+| CPU `tree:uji` (% seluruh mesin) | | | | | | rata-rata 0,4%, maks 10,0% | |
+| GPU suhu / clock SM / daya | 43 °C / 210 MHz / 2,2 W | 40 / 232 / 3,1 | 41 / 211 / 2,4 | 43 / 222 / 3,1 | 48 / 320 / 4,8 | maks 50 °C, SM 2.085 MHz, 17,7 W | |
+| VRAM total GPU | 2.854 | 2.847 | 2.866 | 3.293 | 3.145 | 3.854 (24,0) | +19 MiB/mnt (bukan bocor: naik-turun mengikuti inferensi dan aplikasi desktop) |
+
+Penurunan RAM bebas host ke 2.663 MiB terjadi di menit 32,9, setelah beban selesai, saat gabungan Opini hanya 2.852 MiB.
+Jadi penurunan itu berasal dari proses lain di laptop (agen lain), bukan dari Opini. Sesi Cepat dengan kueri yang sudah pernah
+dicari (banjir Jakarta, harga beras, makan bergizi gratis, judi online) selesai lebih cepat (39 s) daripada di M0b(6)
+(82–107 s) karena post sudah ada (upsert jalur UPDATE) dan gambar sudah di-cache.
+
+### Kondisi mesin
+
+| Item | Sebelum (21:55:45) | Sesudah (22:31:53) |
+|---|---|---|
+| Mode daya (`powercfg /getactivescheme`) | `381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)` | sama |
+| Status AC | Terhubung (BatteryStatus=2, 100%) | **Baterai** (BatteryStatus=1, 56%, estimasi 51 menit); pindah ke baterai 21:57:11 |
+| GPU (`nvidia-smi --query-gpu=temperature.gpu,clocks.sm,power.draw,memory.used --format=csv`) | 42 °C, 210 MHz, 2,20 W, 2.842 MiB | 45 °C, 210 MHz, 3,53 W, 3.356 MiB |
+| RAM bebas host | 7.300 MiB dari 28.357 MiB | 4.113 MiB |
+
+### Reproduksi M0b(6) dan M0b(7)
+
+```bash
+# Git Bash, dari worktree; port acak, BUKAN 5433/8080. Biner uji di bin/ worktree, bukan E:\Superapp\opini\bin.
+go build -p 1 -o bin/opini.exe ./cmd/opini
+PG=49696; WEB=49697   # contoh; pilih port bebas
+mkdir -p /e/opini-data/tmp/beban/data/{secrets,logs,tmp,thumbs,models}
+KEY=$(python -I -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())")
+printf 'OPINI_DB_URL=postgres://opini:test@127.0.0.1:%s/opini?sslmode=disable\nOPINI_INSTANCE_KEY=%s\n' $PG "$KEY" \
+  > /e/opini-data/tmp/beban/data/secrets/opini.env
+docker run -d --rm --name opini-test-beban -e POSTGRES_PASSWORD=test -e POSTGRES_USER=opini -e POSTGRES_DB=opini \
+  -p 127.0.0.1:$PG:5432 --shm-size=2g -m 6g pgvector/pgvector:pg17 postgres -c shared_buffers=2GB \
+  -c effective_cache_size=6GB -c work_mem=48MB -c maintenance_work_mem=512MB -c max_connections=100
+```
+
+```powershell
+# instans uji (PowerShell agar PID Windows diketahui); konfigurasi terisolasi lewat OPINI_DATA
+$env:OPINI_DATA='E:\opini-data\tmp\beban\data'
+$p = Start-Process bin\opini.exe -ArgumentList 'serve','--with-worker','--listen','127.0.0.1:49697' -WindowStyle Hidden -PassThru `
+  -RedirectStandardOutput E:\opini-data\logs\m0b-beban-serve-<ts>.out.log -RedirectStandardError E:\opini-data\logs\m0b-beban-serve-<ts>.err.log
+$p.Id
+```
+
+```bash
+# worker GPU uji ke DB uji (container demo opini-gpu tidak disentuh)
+MSYS_NO_PATHCONV=1 docker run -d --rm --name opini-test-gpu --gpus all --add-host host.docker.internal:host-gateway --memory 4g \
+  -e "OPINI_DB_URL=postgres://opini:test@host.docker.internal:$PG/opini?sslmode=disable" -e OPINI_DATA=/data \
+  -e OPINI_MODELS_DIR=/models -v E:/opini-data/models:/models:ro opini-gpu:dev worker --queues gpu
+DB="postgres://opini:test@127.0.0.1:$PG/opini?sslmode=disable"; PID=<PID serve uji>
+SAMP="--name opini.exe,vmmemWSL,com.docker.backend.exe --tree uji=$PID --docker opini-test-,opini-postgres,opini-gpu --gpu"
+# M0b(6): sampler 2 s + 4 sesi sekaligus (3 Cepat + 1 Riset)
+bin/opini.exe bench ram --csv E:/opini-data/logs/m0b-beban6-<ts>-ram.csv --interval 2s --duration 22m $SAMP &
+bin/opini.exe bench beban --base http://127.0.0.1:$WEB --db "$DB" --burst 4 --every "" --duration 30s --drain 20m \
+  --plan cepat:7d,cepat:24h,cepat:7d,riset:7d --queries "banjir Jakarta,harga beras,makan bergizi gratis,judi online" \
+  --queue-every 15s --json E:/opini-data/logs/m0b-beban6-<ts>-beban.json --queue-csv E:/opini-data/logs/m0b-beban6-<ts>-antrean.csv
+# M0b(7): sampler 5 s, 30 menit sesi bergilir
+bin/opini.exe bench ram --csv E:/opini-data/logs/m0b-beban7-<ts>-ram.csv --interval 5s --duration 36m $SAMP &
+bin/opini.exe bench beban --base http://127.0.0.1:$WEB --db "$DB" --burst 1 --every 2m,3m,2m30s --duration 30m --drain 5m \
+  --plan cepat:7d,cepat:24h,riset:7d,cepat:7d --queue-every 30s --json E:/opini-data/logs/m0b-beban7-<ts>-beban.json \
+  --queue-csv E:/opini-data/logs/m0b-beban7-<ts>-antrean.csv
+bin/opini.exe bench ram-ringkas --csv E:/opini-data/logs/m0b-beban7-<ts>-ram.csv --marks 0,5,10,20,30
+# selesai: taskkill //PID $PID //F; docker stop opini-test-gpu opini-test-beban; rm -rf /e/opini-data/tmp/beban/data
+```
+
+`opini bench beban` menolak DB utama (port 5433 atau host:port sama dengan `OPINI_DB_URL`) dan instans demo `127.0.0.1:8080`.
+Pengguna uji `beban-<acak>` (admin) dibuat langsung di DB uji dengan kata sandi acak yang hanya ada di memori.
