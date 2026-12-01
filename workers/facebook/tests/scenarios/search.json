@@ -1,0 +1,975 @@
+{
+ "search_pages": [
+  {
+   "data": {
+    "serpResponse": {
+     "results": {
+      "edges": [
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwMTo5MDAxMDAwMDAwMDAwMDE=",
+            "post_id": "900100000000001",
+            "creation_time": 1795993200,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000001",
+              "name": "Nama Anon 01",
+              "url": "https://www.facebook.com/akun_fb_01"
+             }
+            ],
+            "attachments": [
+             {
+              "styles": {
+               "__typename": "StoryAttachmentPhotoStyleRenderer",
+               "attachment": {
+                "media": {
+                 "__typename": "Photo",
+                 "id": "900200000000001",
+                 "image": {
+                  "uri": "https://scontent.xx.fbcdn.net/v/t39.30808-6/900200000000001_n.jpg?_nc_cat=1"
+                 },
+                 "created_time": null
+                }
+               }
+              }
+             }
+            ],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_01/posts/pfbid0Anon900100000000001",
+               "message": {
+                "text": "Banjir lagi di Jakarta Timur 🌧️ warga butuh perahu karet",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000001"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDAx",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 120
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 14
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 120
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 3
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "ENTITY_USER"
+        },
+        "rendering_strategy": {
+         "view_model": {
+          "profile": {
+           "__typename": "User",
+           "id": "900000000009",
+           "name": "Nama Anon 09",
+           "url": "https://www.facebook.com/akun_fb_09",
+           "profile_picture": {
+            "uri": "https://scontent.xx.fbcdn.net/v/t39.30808-6/p9.jpg"
+           },
+           "is_verified": false
+          },
+          "logging_model": {
+           "tapped_result_id": "900000000009"
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwMjo5MDAxMDAwMDAwMDAwMDI=",
+            "post_id": "900100000000002",
+            "creation_time": 1795989600,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000002",
+              "name": "Nama Anon 02",
+              "url": "https://www.facebook.com/profile.php?id=900000000002"
+             }
+            ],
+            "attachments": [],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/permalink.php?story_fbid=900100000000002&id=900000000002",
+               "message": {
+                "text": "ꦧꦚ꧀ꦗꦶꦂ ꦗꦏꦂꦠ — banjir jakarta wis surut durung?",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000002"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDAy",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 8
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 0
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 8
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 0
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwMzo5MDAxMDAwMDAwMDAwMDM=",
+            "post_id": "900100000000003",
+            "creation_time": 1795986000,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000003",
+              "name": "Nama Anon 03",
+              "url": "https://www.facebook.com/akun_fb_03"
+             }
+            ],
+            "attachments": [
+             {
+              "styles": {
+               "__typename": "StoryAttachmentVideoStyleRenderer",
+               "attachment": {
+                "media": {
+                 "__typename": "Video",
+                 "id": "900300000000003",
+                 "playable_duration_in_ms": 31400,
+                 "preferred_thumbnail": {
+                  "image": {
+                   "uri": "https://scontent.xx.fbcdn.net/v/t39.30808-6/900300000000003_thumb.jpg"
+                  }
+                 },
+                 "videoDeliveryResponseFragment": {
+                  "videoDeliveryResponseResult": {
+                   "progressive_urls": [
+                    {
+                     "progressive_url": "https://video.xx.fbcdn.net/v/t42.1790-2/900300000000003_hd.mp4",
+                     "failure_reason": null,
+                     "metadata": {
+                      "quality": "HD"
+                     }
+                    }
+                   ]
+                  }
+                 }
+                }
+               }
+              }
+             }
+            ],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_03/posts/pfbid0Anon900100000000003",
+               "message": {
+                "text": "Video genangan di Kampung Melayu",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000003"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDAz",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 55
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 9
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 55
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 2
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwNDo5MDAxMDAwMDAwMDAwMDQ=",
+            "post_id": "900100000000004",
+            "creation_time": 1795982400,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000004",
+              "name": "Nama Anon 04",
+              "url": "https://www.facebook.com/akun_fb_04"
+             }
+            ],
+            "attachments": [
+             {
+              "styles": {
+               "__typename": "StoryAttachmentPhotoStyleRenderer",
+               "attachment": {
+                "media": {
+                 "__typename": "Photo",
+                 "id": "900200000000004",
+                 "image": {
+                  "uri": "https://scontent.xx.fbcdn.net/v/t39.30808-6/900200000000004_n.jpg?_nc_cat=1"
+                 },
+                 "created_time": null
+                }
+               }
+              }
+             }
+            ],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_04/posts/pfbid0Anon900100000000004"
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Photo",
+                  "id": "900100000000004"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDA0",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 1
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 0
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 1
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 0
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwNTo5MDAxMDAwMDAwMDAwMDU=",
+            "post_id": "900100000000005",
+            "creation_time": 1795978800,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000005",
+              "name": "Nama Anon 05",
+              "url": "https://www.facebook.com/akun_fb_05"
+             }
+            ],
+            "attachments": [
+             {
+              "styles": {
+               "__typename": "StoryAttachmentFallbackStyleRenderer",
+               "attachment": {
+                "media": {
+                 "__typename": "GenericAttachmentMedia",
+                 "id": "900400000000005"
+                },
+                "story_attachment_link_renderer": {
+                 "attachment": {
+                  "web_link": {
+                   "url": "https://news.example.id/artikel-anon"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            ],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_05/posts/pfbid0Anon900100000000005",
+               "message": {
+                "text": "Pemprov janji normalisasi kali, kapan?",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000005"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDA1",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 40
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 3
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 40
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 0
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "context_layout": {
+              "story": {
+               "comet_sections": {
+                "title": {
+                 "story": {
+                  "title": {
+                   "text": "Nama Anon 05 membagikan tautan."
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ],
+      "page_info": {
+       "has_next_page": true,
+       "end_cursor": "AbqAnonCursor01"
+      }
+     }
+    }
+   },
+   "extensions": {
+    "is_final": true
+   }
+  },
+  {
+   "data": {
+    "serpResponse": {
+     "results": {
+      "edges": [
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwNTo5MDAxMDAwMDAwMDAwMDU=",
+            "post_id": "900100000000005",
+            "creation_time": 1795978800,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000005",
+              "name": "Nama Anon 05",
+              "url": "https://www.facebook.com/akun_fb_05"
+             }
+            ],
+            "attachments": [],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_05/posts/pfbid0Anon900100000000005",
+               "message": {
+                "text": "Pemprov janji normalisasi kali, kapan?",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000005"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDA1",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 40
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 3
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 40
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 0
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwNjo5MDAxMDAwMDAwMDAwMDY=",
+            "post_id": "900100000000006",
+            "creation_time": 1795824000,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000006",
+              "name": "Nama Anon 06",
+              "url": "https://www.facebook.com/akun_fb_06"
+             }
+            ],
+            "attachments": [],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_06/posts/pfbid0Anon900100000000006",
+               "message": {
+                "text": "Posko pengungsian di GOR butuh selimut",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000006"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDA2",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 12
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 1
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 12
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 1
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "node": {
+         "role": "TOP_PUBLIC_POSTS",
+         "__typename": "SearchRenderable"
+        },
+        "rendering_strategy": {
+         "__typename": "SearchEndpointResultRenderingStrategy",
+         "view_model": {
+          "__typename": "SearchStoryViewModel",
+          "click_model": {
+           "story": {
+            "__typename": "Story",
+            "id": "UzpfSTkwMDAwMDAwMDAwNzo5MDAxMDAwMDAwMDAwMDc=",
+            "post_id": "900100000000007",
+            "creation_time": 1795219200,
+            "actors": [
+             {
+              "__typename": "User",
+              "id": "900000000007",
+              "name": "Nama Anon 07",
+              "url": "https://www.facebook.com/akun_fb_07"
+             }
+            ],
+            "attachments": [],
+            "comet_sections": {
+             "content": {
+              "story": {
+               "__typename": "Story",
+               "wwwURL": "https://www.facebook.com/akun_fb_07/posts/pfbid0Anon900100000000007",
+               "message": {
+                "text": "Banjir rob Muara Baru, jalan ditutup",
+                "ranges": []
+               }
+              }
+             },
+             "feedback": {
+              "story": {
+               "story_ufi_container": {
+                "story": {
+                 "shareable_from_perspective_of_feed_ufi": {
+                  "__typename": "Story",
+                  "id": "900100000000007"
+                 },
+                 "feedback_context": {
+                  "feedback_target_with_context": {
+                   "id": "ZmVlZGJhY2s6OTAwMTAwMDAwMDAwMDA3",
+                   "comet_ufi_summary_and_actions_renderer": {
+                    "feedback": {
+                     "adaptive_ufi_action_renderers": [
+                      {
+                       "__typename": "UFIStoryReactActionRenderer",
+                       "feedback": {
+                        "reaction_count": {
+                         "count": 3
+                        },
+                        "reaction_display_config": {
+                         "reaction_display_strategy": "NONE"
+                        }
+                       }
+                      },
+                      {
+                       "__typename": "UFIStoryCommentActionRenderer",
+                       "feedback": {}
+                      },
+                      {
+                       "__typename": "XFBUFIAdaptiveShareActionRenderer",
+                       "feedback": {
+                        "share_count": {
+                         "count": 0
+                        }
+                       }
+                      }
+                     ],
+                     "top_reactions": {
+                      "edges": [
+                       {
+                        "node": {
+                         "id": "1635855486666999",
+                         "localized_name": "Like"
+                        },
+                        "reaction_count": 3
+                       }
+                      ]
+                     }
+                    }
+                   },
+                   "comment_rendering_instance": {
+                    "comments": {
+                     "total_count": 0
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      ],
+      "page_info": {
+       "has_next_page": false,
+       "end_cursor": null
+      }
+     }
+    }
+   },
+   "extensions": {
+    "is_final": true
+   }
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+[project]
+name = "opini-worker-facebook"
+version = "0.1.0"
+description = "Worker eksternal opini untuk Facebook (facebook-gql-scraper), kontrak JSONL v1"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "facebook-gql-scraper==0.12.0",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.4"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

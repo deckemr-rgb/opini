@@ -1,6 +1,6 @@
 # Kontrak worker eksternal (JSONL v1)
 
-Dokumen ini wajib dibaca agen yang menulis worker `workers/<kanal>/<kanal>.py` (proyek uv per kanal: `pyproject.toml` + `uv.lock`, venv `E:\opini-data\venv\<kanal>`) atau `workers/node/playstore.mjs`.
+Dokumen ini wajib dibaca agen yang menulis worker `workers/<kanal>/<kanal>.py` (proyek uv per kanal: `pyproject.toml` + `uv.lock`, venv `E:\opini-data\venv\<kanal>`) atau `workers/playstore/playstore.mjs`.
 Sumbernya KONSEP §5 dan PROMPT §M2. Implementasi runner ada di `internal/collect/external`, dan worker palsu
 acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 
@@ -11,9 +11,9 @@ acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 | x | `twscrape` | `E:\opini-data\venv\x\Scripts\python.exe -I -X utf8 -u workers\x\x.py` | wajib |
 | tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\tiktok\tiktok.py` (pyproject + uv.lock sendiri, lihat `workers/tiktok/README.md`) | wajib |
 | instagram | `instagrapi` | `…\venv\instagram\…\python.exe … workers\instagram\instagram.py` (lihat `workers/instagram/README.md`) | wajib |
-| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\facebook\facebook.py` | wajib |
+| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\facebook\facebook.py` (lihat `workers/facebook/README.md`) | wajib |
 | threads | `threads` | `…\venv\threads\…\python.exe … workers\threads\threads.py` | wajib |
-| playstore | `gplay` | `node workers\node\playstore.mjs` | tidak |
+| playstore | `gplay` | `node workers\playstore\playstore.mjs` (`npm ci` di `workers/playstore`) | tidak |
 
 - Collector hanya didaftarkan bila program **dan** skripnya ada di disk. Kalau belum ada, run kanal itu langsung
   gagal dengan kode `belum_tersedia`.

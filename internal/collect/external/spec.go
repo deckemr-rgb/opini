@@ -169,20 +169,30 @@ func DefaultSpecs() []Spec {
 		mk("twscrape", collect.X, "x", true, true),
 		tiktok,
 		instagramSpec(wd, py("instagram")),
-		mk("fbgql", collect.Facebook, "facebook", true, false),
+		facebookSpec(wd, py("facebook")),
 		mk("threads", collect.Threads, "threads", true, false),
 		{Name: "gplay", Platform: collect.PlayStore, Command: "node",
-			Args: []string{filepath.Join(wd, "node", "playstore.mjs")}, SortModes: []string{"latest", "relevance"}},
+			Args: []string{filepath.Join(wd, "playstore", "playstore.mjs")}, SortModes: []string{"latest", "relevance"}},
 	}
 }
 
-// instagramSpec worker Instagram (workers/instagram, instagrapi; pyproject+uv.lock, venv E:\opini-dataenv\instagram).
+// instagramSpec worker Instagram (workers/instagram, instagrapi; pyproject+uv.lock, venv E:\opini-data\venv\instagram).
 // Hashtag/kata kunci tanpa filter tanggal server: since/until disaring di worker. Sort "latest" = tab recent,
 // "top" = tab top. Threads TIDAK didukung instagrapi (lihat DECISIONS) — kanal threads tetap belum_tersedia.
 func instagramSpec(wd, python string) Spec {
 	return Spec{Name: "instagrapi", Platform: collect.Instagram, Command: python,
 		Args:         pythonArgs(filepath.Join(wd, "instagram", "instagram.py")),
 		NeedsAccount: true, SortModes: []string{"latest", "top"}, AccountRest: Duration(2 * time.Minute)}
+}
+
+// facebookSpec worker Facebook (workers/facebook, facebook-gql-scraper; pyproject+uv.lock, venv
+// E:\opini-data\venv\facebook). Pencarian post publik lewat SERP GraphQL dengan sesi cookie dari pool.
+// Filter tanggal server tidak dijamin, jadi since/until disaring di worker (DateFilter=false). Sort "latest" =
+// filter recent_posts, "top" = relevansi. Jeda istirahat akun 3 m untuk menekan risiko checkpoint.
+func facebookSpec(wd, python string) Spec {
+	return Spec{Name: "fbgql", Platform: collect.Facebook, Command: python,
+		Args:         pythonArgs(filepath.Join(wd, "facebook", "facebook.py")),
+		NeedsAccount: true, SortModes: []string{"latest", "top"}, AccountRest: Duration(3 * time.Minute)}
 }
 
 // ChannelCollector nama collector eksternal bawaan per kanal.

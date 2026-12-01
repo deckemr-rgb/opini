@@ -296,3 +296,25 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** E2E nyata menunggu akun (dicatat di PROGRESS saat digabung). Skema Reels SERP diurai rekursif
   (mencari simpul `media` ber-`pk`/`code`/`taken_at`) agar tahan perubahan pembungkus; respons tanpa
   `status`/`items` → exit 12.
+
+## ADR-M2-FB — Worker Facebook memakai facebook-gql-scraper, parser pustaka sebagai sumber kebenaran (2026-12-02)
+- **Konteks:** PROMPT §M2 menetapkan `facebook-gql-scraper`. Pustaka ini memakai endpoint GraphQL internal
+  (`/api/graphql/`) dengan sesi cookie, menemukan ulang `doc_id` dengan V8 (mini-racer), dan mencetak pesan
+  diagnostik dengan `print()` ke stdout. Belum ada akun Facebook untuk uji nyata.
+- **Keputusan:**
+  - Pencarian = SERP `SearchCometResultsPaginatedResultsQuery` dengan filter `merged_public_posts` (post publik).
+    `sort_mode=latest` menambah filter `recent_posts`; since/until dikirim sebagai filter `creation_time`
+    (format filter URL Facebook) **dan** selalu disaring ulang di worker (spec `DateFilter=false`).
+  - Klien (asli/tiruan) hanya mengembalikan teks respons mentah; penguraian selalu lewat parser asli pustaka
+    (`consolidate_jsonl` + `parse_facebook_payload`). Fixture tiruan dengan demikian diuji terhadap jalur yang
+    benar-benar dibaca pustaka; bila Facebook/pustaka berubah bentuk → `parse_payload` mengembalikan exit 12.
+  - Cookie dimuat dari memori ke `requests.Session` (tanpa berkas cookie); `state_file` pustaka (berisi `fb_dtsg`)
+    hanya di `tmp_dir` per run. `sys.stdout` dialihkan ke stderr; JSONL ditulis ke stdout asli.
+  - Timeout HTTP 30 dtk dipaksakan (pustaka tidak memasang timeout); hook respons: 429 → exit 10, pengalihan ke
+    `/checkpoint` atau `/login` → exit 11. Respons HTML halaman login juga → 11.
+  - Post tanpa teks (unggahan foto/video lepas `media_post`) dibuang: bukan opini. Deep: maks 20 komentar untuk
+    maks 15 post (feedback id = base64 `feedback:<post_id>`, tanpa request metadata tambahan) → `reply_context`.
+  - `raw` tanpa `author`/`feedback_id`; atribut akun hanya di `author` (dienkripsi ingest).
+- **Konsekuensi:** Filter `recent_posts`/`creation_time` belum diverifikasi terhadap akun nyata (E2E menunggu
+  akun); jika Facebook mengabaikannya, worker tetap benar karena penyaringan lokal, hanya kurang efisien. SERP
+  memberi ±5 hasil per halaman → 100 item ≈ 20 halaman (jeda 1,5–4 dtk). Akun diistirahatkan 3 menit setelah run.
