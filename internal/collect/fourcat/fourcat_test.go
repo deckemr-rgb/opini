@@ -264,6 +264,12 @@ func TestPemetaanTikTokDanKomentar(t *testing.T) {
 	if rep.ParentID != "c7440000000000009001" {
 		t.Errorf("balasan komentar parent %q", rep.ParentID)
 	}
+	// baris map_item 4CAT tiktok_comments (id = cid, thread_id = aweme_id): native_id sama dengan jalur Zeeschuimer
+	g, err := MapLine([]byte(`{"id":"7440000000000009001","thread_id":"7440000000000000001","body":"komentar","author":"akun_x",`+
+		`"timestamp":"2026-11-30 08:00:00","post_url":"https://www.tiktok.com/@akun_x/video/7440000000000000001"}`), Options{Format: FourCAT})
+	if err != nil || g.NativeID != "c7440000000000009001" || g.ParentID != "7440000000000000001" || g.TextOrigin != "comment" {
+		t.Errorf("komentar 4CAT mapped: %+v %v", g, err)
+	}
 }
 
 func TestPemetaanInstagram(t *testing.T) {

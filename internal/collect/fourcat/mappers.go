@@ -684,6 +684,12 @@ func mapGeneric(d map[string]any, forced string) (Item, error) {
 	if tid := str(d["thread_id"]); tid != "" && tid != id {
 		it.ParentID = tid
 		it.MatchType = "reply_context"
+		// baris map_item 4CAT tiktok_comments: id = cid, thread_id = aweme_id. Samakan native_id dengan
+		// jalur Zeeschuimer (c<cid>) agar dedup lintas sumber dan URL kanonik tidak menunjuk video lain.
+		if platform == collect.TikTok && allDigits(id) {
+			it.NativeID = TikTokCommentPrefix + id
+			it.TextOrigin = "comment"
+		}
 	}
 	setMetric(it.Metrics, "like", d["likes"], d["like_count"], d["num_likes"])
 	setMetric(it.Metrics, "comment", d["comments"], d["reply_count"], d["num_comments"], d["replies"])
@@ -729,4 +735,16 @@ func SortedKeys(m map[string]int) []string {
 	}
 	sort.Strings(ks)
 	return ks
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
