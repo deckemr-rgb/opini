@@ -349,7 +349,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 
 ## ADR-022 — Halaman Operasional (M2): akses, form akun, status worker dari DB (2026-12-02)
 - **Konteks:** PROMPT §5 (tabel halaman) dan M2 meminta halaman Operasional: status collector, pool akun (cookie
-  tidak pernah ditampilkan), form tambah akun yang langsung mengenkripsi. ADR-016 menyimpan jeda kanal exit 12
+  tidak pernah ditampilkan), form tambah akun yang langsung mengenkripsi. ADR-017 menyimpan jeda kanal exit 12
   hanya di memori proses worker, sedangkan web bisa berjalan di proses lain.
 - **Keputusan:**
   - Paket `internal/ops` (didaftarkan lewat `server.Extras`; `/operasional` dikeluarkan dari placeholder).

@@ -47,20 +47,20 @@ semua post bertekst berlabel di DB (latensi & distribusi dicatat). Container uji
 
 ## Hasil terakhir
 
-Dijalankan 2026-12-02 00:01 +07, mode **fixture**, durasi 1m31s, kueri "banjir Jakarta", stream 1m0s, scroll 10s.
+Dijalankan 2026-12-02 00:39 +07, mode **fixture**, durasi 1m34s, kueri "banjir Jakarta", stream 1m0s, scroll 10s.
 
 | # | Pemeriksaan | Hasil | Nilai | Batas | Catatan |
 |---|---|---|---|---|---|
 | 1 | worker River in-process | LULUS | aktif |  | server.WorkerStarter dari paket jobs |
 | 2 | login admin | LULUS | ok |  |  |
 | 3 | axe /pencarian (light) | LULUS | 0 | 0 serius/kritis |  |
-| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/ac8d5a43-a497-4d06-ae7c-9c2f1967decc |  | 0.2 s setelah submit |
-| 5 | time-to-first-card | LULUS | 1671 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (fixture) |
-| 6 | frame p95 (scroll+streaming) | LULUS | 16.4 ms | ≤ 20 ms | 1098 frame dalam 10s |
-| 7 | total long task (scroll+streaming) | LULUS | 122.0 ms | < 500 ms |  |
+| 4 | redirect ke /pencarian/{id} | LULUS | /pencarian/c37a1a16-ce83-455f-95a7-b0186e6534fc |  | 0.2 s setelah submit |
+| 5 | time-to-first-card | LULUS | 1665 ms | ≤ 5s | submit → elemen [id^=card-] pertama di DOM (fixture) |
+| 6 | frame p95 (scroll+streaming) | LULUS | 13.9 ms | ≤ 20 ms | 1254 frame dalam 10s |
+| 7 | total long task (scroll+streaming) | LULUS | 258.0 ms | < 500 ms |  |
 | 8 | chart live punya ≥1 seri | LULUS | 0.0 s setelah scroll |  |  |
-| 9 | CLS (streaming) | LULUS | 0.0002 | < 0,05 | jendela 1m0s; total semua shift 0.0004 (4 entri) |
-| 10 | node DOM | LULUS | 2419 | < 4000 | halaman hasil setelah streaming |
+| 9 | CLS (streaming) | LULUS | 0.0039 | < 0,05 | jendela 1m0s; total semua shift 0.0046 (6 entri) |
+| 10 | node DOM | LULUS | 2418 | < 4000 | halaman hasil setelah streaming |
 | 11 | heap JS | LULUS | 13.7 MB | < 150 MB | Runtime.getHeapUsage |
 | 12 | ChartCard aktif ≥1 seri | LULUS | 7/7 | semua |  |
 | 13 | sesi pencarian selesai | LULUS | selesai | selesai | gdelt:selesai(12) gnews:selesai(30) portal:selesai(10) telegram:gagal(0)[belum_tersedia] ytdlp:selesai(20) |
@@ -77,6 +77,6 @@ Dijalankan 2026-12-02 00:01 +07, mode **fixture**, durasi 1m31s, kueri "banjir J
 | 24 | pelanggaran CSP | LULUS | 0 | 0 |  |
 | 25 | dialog JavaScript | LULUS | 0 | 0 |  |
 
-Ringkasan: 25 lulus, 0 gagal (mode fixture, 1m31s).
+Ringkasan: 25 lulus, 0 gagal (mode fixture, 1m34s).
 
 Screenshot: `docs/screenshots/m1-*.png`.

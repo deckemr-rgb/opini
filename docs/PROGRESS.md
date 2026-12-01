@@ -1,7 +1,9 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014). M2 bagian tanpa akun sedang dikerjakan.
+**M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014).
+
+**M2 bagian tanpa akun SELESAI (2026-12-02, digabung ke main)**: runner worker eksternal (Job Object, cancel stdin, exit 0/10–13, redaksi rahasia; ADR-017), pool akun generik dengan lease `FOR UPDATE SKIP LOCKED` (migrasi 00006), `opini account add`, worker Play Store (Node, google-play-scraper 10.1.4, fixture rekaman live publik), worker X (twscrape 0.21.1), TikTok (TikTokApi 7.3.6 + yt-dlp; ADR-018), Instagram (instagrapi 3.2.24; ADR-019), Facebook (facebook-gql-scraper 0.12.0; ADR-020), importer NDJSON 4CAT/Zeeschuimer `opini import` (ADR-021), halaman Operasional (status worker, kesehatan runner, pool akun + form akun; ADR-022). Kanal X/TikTok/IG/FB diuji dengan fixture anonim dari struktur respons pustaka + test kontrak; **uji live menunggu akun pengguna** dan tidak memblokir M3. Threads: instagrapi tidak mendukung → kanal tetap `belum_tersedia` (impor Zeeschuimer Threads tersedia).
 
 **M1 SELESAI (tag `m1-done`, 2026-12-01 19.05 WIB).** M0a selesai (tag `m0a-done`), M0b(1) lulus.
 Berita (portal/GDELT/GNews) + YouTube + collector Telegram (gotd; bukti live menunggu akun pengguna), pencarian live SSE,
@@ -10,12 +12,13 @@ geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explor
 Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
 ## 2. Langkah berikutnya
-1. M0b(2–7): e5/NER/NLI, SEA-LION (butuh Ollama), whisper, uji 1 juta post, uji 30 menit.
-2. M2: runner Python/Node, pool akun, kanal X/TikTok/IG/FB/Threads/Play Store, halaman Operasional.
+1. M3: emosi, NER, transkrip whisper, dashboard + peta (tidak menunggu akun M2).
+2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
 
 ## 3. Menunggu pengguna
+- [MANUAL, M2] Akun media sosial cadangan (X, TikTok, Instagram, Facebook) → `opini account add --platform … --label …` atau form di Operasional; lalu `uv sync --frozen` per `workers/<kanal>` dan `npm ci` di `workers/playstore`. Tanpa ini kanal tsb. `belum_tersedia`/gagal login.
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)
@@ -25,6 +28,7 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+2026-12-02 — main setelah gabung 8 branch M2: `templ generate` + tailwind tanpa perubahan; `gofmt -l` kosong; `go build -p 1`, `go vet ./...`, `staticcheck ./...` bersih; `spritesubset -check` ok (sprite diregenerasi, sha VERSIONS diperbarui); `go test -p 1 -count=1 ./...` 30 paket ok (exit 0; search 232 s); `opini e2e` fixture 25 lulus, 0 gagal (time-to-first-card 1,7 s, frame p95 13,9 ms, CLS 0,0039, 44/44 tautan golden).
 2026-12-01 19.00 WIB — main setelah merge 4 branch r2 (`3354a6e`): `go build`, `go vet ./...`, `staticcheck ./...` bersih;
 `go test -p 1 -count=1 ./...` lulus (exit 0); `opini e2e` fixture 25/25 lulus (golden URL 44/44: portal 9, GDELT 7,
 GNews 7, YouTube 20; CLS 0,0001; p95 frame 16,7 ms). Review semantik pasca-merge (3 lensa): 0 temuan.
@@ -59,6 +63,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-02 — M2 bagian tanpa akun digabung: 8 branch (runner, playstore, x, tiktok, ig, fb, import, ops), migrasi 00007→00006, ADR M2 dinomori 017–022; build/vet/staticcheck/test penuh + E2E fixture (lihat §4).
 - 2026-12-02 00.10 — M0b selesai (tag m0b-done): e5 16× CPU, SEA-LION E2B 6.193 klasifikasi/jam, whisper turbo 39× real-time, Postgres 1 juta post (FTS p95 hangat 0,12 s setelah ADR-015), RAM puncak +0,6 GiB, uji 30 menit lulus; Google News 20/20 ter-resolve (ADR-016).
 - 2026-12-01 19.05 — M1 selesai (tag m1-done): review r2 (25 temuan) → 4 agen perbaikan (riset, telegram, gpu-jobs, geo) → merge + test penuh + E2E 25/25. Dua kali terputus karena laptop sleep.
 - 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.
