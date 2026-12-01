@@ -216,8 +216,12 @@ type postTags struct {
 	tags []string
 }
 
-// heavyStats bagian stats yang hanya bergantung pada posts + post_links sesi.
+// heavyStats bagian stats yang hanya bergantung pada posts + post_links sesi. Wilayah (post_regions)
+// ikut di sini: post_regions metode 'teks' hanya ditulis ingest.Upsert dalam transaksi yang sama dengan
+// UPSERT posts, jadi setiap perubahannya juga mengubah xmin post (sidik).
 type heavyStats struct {
+	Regions           map[string]int // kode provinsi → jumlah post berbeda
+	Mapped            int            // post sesi yang punya ≥ 1 wilayah
 	Timeline          []Pair
 	TimelineByChannel map[string][]Pair
 	Hours             [][3]int
@@ -367,6 +371,12 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 	for k, v := range h.TimelineByChannel {
 		s.TimelineByChannel[k] = v
 	}
+	for k, v := range h.Regions {
+		s.Regions[k] = v
+	}
+	if len(posts) > 0 {
+		s.GeoCoverage = round3(float64(h.Mapped) / float64(len(posts)))
+	}
 	return s, nil
 }
 
@@ -473,8 +483,37 @@ ORDER BY top.n DESC, COALESCE((y.metrics->>'view')::bigint, 0) DESC, top.vid LIM
 func (c *statsSesi) hitungBerat(ctx context.Context, db *pgxpool.Pool, sid string, posts []postSesi,
 	wrap func(string, error) error) (heavyStats, error) {
 	h := heavyStats{Timeline: []Pair{}, TimelineByChannel: map[string][]Pair{}, Hours: [][3]int{},
-		TopTerms: []Pair{}, TopHashtags: []Pair{}, TopDomains: []Pair{}, TopLinks: []TopLink{}}
+		TopTerms: []Pair{}, TopHashtags: []Pair{}, TopDomains: []Pair{}, TopLinks: []TopLink{},
+		Regions: map[string]int{}}
 	g, gctx := errgroup.WithContext(ctx)
+
+	// peta provinsi: post berbeda per provinsi (kab/kota digulung ke provinsinya) + jumlah post terpetakan
+	// (baris GROUPING SETS () dengan prov NULL).
+	g.Go(func() error {
+		rows, err := db.Query(gctx, `WITH `+sessionPosts+`,
+r AS (SELECT DISTINCT pr.post_pk, left(pr.region_code, 2) AS prov FROM sp JOIN post_regions pr USING (post_pk))
+SELECT prov, count(DISTINCT post_pk) FROM r GROUP BY GROUPING SETS ((prov), ())`, sid)
+		if err != nil {
+			return wrap("wilayah", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var prov *string
+			var n int
+			if err := rows.Scan(&prov, &n); err != nil {
+				return wrap("scan wilayah", err)
+			}
+			if prov == nil {
+				h.Mapped = n
+			} else {
+				h.Regions[*prov] = n
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return wrap("wilayah", err)
+		}
+		return nil
+	})
 
 	// timeline per jam WIB per kanal
 	g.Go(func() error {
@@ -698,8 +737,11 @@ func kandidatTeratas(count map[string]int, n int) ([]string, []int32) {
 
 // termWindow menyimpan, untuk tiap post di jendela 2000 post terbaru, deret id kata konten
 // (0 = pemisah: kata non-konten), dan agregat hitungan unigram/bigram jendela. Kata diinternir per
-// sesi. Catatan: status kata konten (stopword) dibekukan saat kata pertama kali dilihat; kamus
-// stopword/slang dimuat sekali saat startup (ingest.LoadDict), jadi ini setara.
+// sesi; hanya kata konten yang diinternir (token non-konten langsung menjadi 0 tanpa disimpan), dan
+// kamus dibangun ulang dari post jendela (rapikan) bila kata yang tidak lagi dipakai jendela menumpuk —
+// tanpa itu ids/words tumbuh sebesar seluruh kosakata yang pernah masuk jendela selama sesi hidup.
+// Catatan: kamus stopword/slang dimuat sekali saat startup (ingest.LoadDict), jadi status kata konten
+// tetap.
 type termWindow struct {
 	ids    map[string]uint32
 	words  []string // id → kata (indeks 0 tidak dipakai)
@@ -737,12 +779,10 @@ func (w *termWindow) seqOf(textNorm string) []uint32 {
 	seq := make([]uint32, 0, len(toks))
 	for _, t := range toks {
 		id, ok := w.ids[t]
-		if !ok {
-			if isContentWord(t) {
-				id = uint32(len(w.words))
-				w.words = append(w.words, t)
-			}
-			w.ids[t] = id // 0 = bukan kata konten
+		if !ok && isContentWord(t) { // non-konten: id 0, tidak diinternir
+			id = uint32(len(w.words))
+			w.words = append(w.words, t)
+			w.ids[t] = id
 		}
 		if id == 0 && len(seq) > 0 && seq[len(seq)-1] == 0 {
 			continue
@@ -853,7 +893,60 @@ func (w *termWindow) update(ctx context.Context, db *pgxpool.Pool, posts []postS
 			delete(w.counts, k)
 		}
 	}
+	w.rapikan()
 	return w.top(20), nil
+}
+
+// termKamusMin ukuran kamus minimum sebelum pemangkasan dipertimbangkan (hindari bangun ulang sering
+// untuk sesi kecil).
+const termKamusMin = 1 << 14
+
+// rapikan membangun ulang kamus (ids/words) hanya dari kata yang masih dipakai post jendela, bila kata
+// mati (tak lagi dipakai jendela) sudah > 3× kata hidup. Id dipetakan ulang di deret post dan kunci
+// counts; hasil top() tidak berubah. Biaya O(isi jendela), teramortisasi karena hanya terjadi setelah
+// kamus tumbuh ≥ 4× kata hidup.
+func (w *termWindow) rapikan() {
+	if len(w.words) <= termKamusMin {
+		return
+	}
+	hidup := 0
+	for k := range w.counts {
+		if k>>32 == 0 {
+			hidup++ // setiap kata yang dipakai jendela punya hitungan unigram > 0
+		}
+	}
+	if len(w.words)-1 <= 4*hidup {
+		return
+	}
+	baru := make([]uint32, len(w.words)) // id lama → id baru (0 = dibuang)
+	words := make([]string, 1, hidup+1)
+	ids := make(map[string]uint32, hidup)
+	peta := func(id uint32) uint32 {
+		if id == 0 {
+			return 0
+		}
+		if baru[id] == 0 {
+			baru[id] = uint32(len(words))
+			words = append(words, w.words[id])
+			ids[w.words[id]] = baru[id]
+		}
+		return baru[id]
+	}
+	for pk, tp := range w.posts {
+		for i, id := range tp.seq {
+			tp.seq[i] = peta(id)
+		}
+		w.posts[pk] = tp
+	}
+	counts := make(map[uint64]int32, len(w.counts))
+	for k, v := range w.counts {
+		if k>>32 == 0 {
+			counts[uint64(peta(uint32(k)))] = v
+		} else {
+			counts[uint64(peta(uint32(k>>32)))<<32|uint64(peta(uint32(k)))] = v
+		}
+	}
+	w.ids, w.words, w.counts = ids, words, counts
 }
 
 // top n istilah: jumlah turun lalu alfabet (urutan byte Go, sama dengan ingest.TopTerms); bigram

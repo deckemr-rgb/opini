@@ -121,6 +121,9 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 			ON CONFLICT (post_pk, text_hash) DO NOTHING`, job.Args.PostPK, th[:], newText); err != nil {
 			return fmt.Errorf("post_versions: %w", err)
 		}
+		if err := ingest.RefreshRegions(ctx, tx, job.Args.PostPK); err != nil {
+			return err
+		}
 		changed = true
 	}
 	var newImg string

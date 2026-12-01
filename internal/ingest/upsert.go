@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/geo"
 	"github.com/opini-riset/opini/internal/pseudo"
 )
 
@@ -466,6 +467,18 @@ ON CONFLICT DO NOTHING`, res.PostPK, string(metrics)); err != nil {
 			return res, fmt.Errorf("post_links: %w", err)
 		}
 	}
+	switch {
+	case res.IsNew:
+		if err := upsertRegions(ctx, tx, res.PostPK, it.Title+" . "+it.Text, true); err != nil {
+			return res, err
+		}
+	case it.Text != "" || strings.TrimSpace(it.Title) != "":
+		// update: judul/teks yang kosong di item dipertahankan dari baris tersimpan (COALESCE di atas),
+		// jadi geoparse dari judul+teks sebagaimana tersimpan, bukan dari item.
+		if err := RefreshRegions(ctx, tx, res.PostPK); err != nil {
+			return res, err
+		}
+	}
 	if runID > 0 {
 		mt := "keyword_match"
 		switch {
@@ -487,6 +500,43 @@ ON CONFLICT DO NOTHING`, res.PostPK, string(metrics)); err != nil {
 		}
 	}
 	return res, nil
+}
+
+// upsertRegions geoparse judul+teks (gazetteer cahyadsn/wilayah) → post_regions metode 'teks'. Baris
+// 'teks' lama yang tidak lagi disebut teks terbaru dihapus; metode lain ('profil'/'outlet') tidak disentuh.
+// Dipanggil hanya saat post baru atau judul/teks diganti (update tanpa judul & teks mempertahankan
+// wilayah lama). Update dan jalur lain yang mengganti teks post (mis. enrich artikel di
+// internal/jobs/media.go) lewat RefreshRegions dalam transaksi yang sama.
+func upsertRegions(ctx context.Context, tx pgx.Tx, postPK int64, text string, isNew bool) error {
+	ms := geo.Default().Find(text)
+	if len(ms) == 0 && isNew {
+		return nil
+	}
+	codes := make([]string, len(ms))
+	confs := make([]float32, len(ms))
+	for i, m := range ms {
+		codes[i], confs[i] = m.Code, m.Confidence
+	}
+	if _, err := tx.Exec(ctx, `WITH del AS (
+  DELETE FROM post_regions WHERE post_pk = $1 AND metode = 'teks' AND region_code <> ALL($2::text[]))
+INSERT INTO post_regions (post_pk, region_code, metode, confidence)
+SELECT $1, u.c, 'teks', u.f FROM unnest($2::text[], $3::real[]) AS u(c, f)
+ON CONFLICT (post_pk, region_code, metode) DO UPDATE SET confidence = EXCLUDED.confidence`,
+		postPK, codes, confs); err != nil {
+		return fmt.Errorf("post_regions: %w", err)
+	}
+	return nil
+}
+
+// RefreshRegions geoparse ulang judul+teks post postPK sebagaimana tersimpan di tx (dipanggil setelah
+// UPDATE teks, mis. enrich artikel) dan mengganti wilayah metode 'teks'-nya.
+func RefreshRegions(ctx context.Context, tx pgx.Tx, postPK int64) error {
+	var text string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(title, '') || ' . ' || text FROM posts WHERE post_pk = $1`,
+		postPK).Scan(&text); err != nil {
+		return fmt.Errorf("muat teks post %d: %w", postPK, err)
+	}
+	return upsertRegions(ctx, tx, postPK, text, false)
 }
 
 func nullRun(id int64) any {
