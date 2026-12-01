@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -22,19 +23,24 @@ import (
 const Name = "telegram"
 
 const (
-	pageSize   = 50  // batas messages.search per halaman
-	minPerChan = 10  // jatah minimal per kanal
-	maxLimit   = 500 // batas item per run
+	pageSize = 50  // batas messages.search per halaman
+	maxLimit = 500 // batas item per run
+
+	busySnooze = 15 * time.Second // snooze job bila sesi Telegram lain sedang berjalan di proses ini
+	busyJitter = 10 * time.Second
 )
 
 // Store akses akun & kanal (dipenuhi *accounts.Store).
 type Store interface {
 	Acquire(ctx context.Context, platform string) (*accounts.Lease, error)
+	NextCooldown(ctx context.Context, platform string) (time.Time, error)
 	Channels(ctx context.Context, onlyActive bool) ([]accounts.Channel, error)
+	ChannelPeers(ctx context.Context, accountID int64) (map[int64]accounts.Peer, error)
 	SaveResolved(ctx context.Context, username string, accountID, channelID, accessHash int64, title string) error
 	SetChannelError(ctx context.Context, username, msg string) error
-	UpdateSecret(ctx context.Context, id int64, secret []byte) error
-	SetStatus(ctx context.Context, id int64, status string, until *time.Time) error
+	DisableChannel(ctx context.Context, username, msg string) error
+	UpdateSecret(ctx context.Context, id int64, prevEnc, secret []byte) ([]byte, error)
+	SetStatusIfSecret(ctx context.Context, id int64, prevEnc []byte, status string, until *time.Time) error
 }
 
 // peer kanal ter-resolve.
@@ -76,6 +82,29 @@ func (c *Collector) Capabilities() collect.Caps {
 	return collect.Caps{DateFilter: true, SortModes: []string{"latest"}, MaxPerQuery: maxLimit}
 }
 
+// BusyError sesi Telegram lain sedang berjalan di proses ini (semafor 1). Job collect sebaiknya di-snooze
+// selama SnoozeFor() alih-alih menunggu sambil memegang slot antrean dan jatah timeout job (paket jobs
+// membacanya lewat errors.As dengan antarmuka struktural).
+type BusyError struct{ Wait time.Duration }
+
+func (e *BusyError) Error() string {
+	return fmt.Sprintf("telegram: sesi lain sedang berjalan, dicoba lagi dalam %s", e.Wait.Round(time.Second))
+}
+
+// SnoozeFor durasi tunda job.
+func (e *BusyError) SnoozeFor() time.Duration { return e.Wait }
+
+// CooldownError semua akun Telegram yang ada sedang jeda FLOOD_WAIT sampai Until.
+type CooldownError struct{ Until time.Time }
+
+func (e *CooldownError) Error() string {
+	return fmt.Sprintf("akun telegram sedang jeda FLOOD_WAIT sampai %s (sisa %s)",
+		e.Until.Local().Format(time.TimeOnly), time.Until(e.Until).Round(time.Second))
+}
+
+// RetryAfter sisa jeda sebelum akun bisa dipakai lagi.
+func (e *CooldownError) RetryAfter() time.Duration { return time.Until(e.Until) }
+
 // errUnauthorized sesi tidak lagi sah (dicabut/kedaluwarsa).
 var errUnauthorized = errors.New("sesi telegram tidak sah — login ulang: opini account add --platform telegram --label <nama>")
 
@@ -91,11 +120,13 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	if c.store == nil {
 		return "", &collect.Error{Kind: collect.ErrPermanent, Err: errors.New("telegram: store akun nil")}
 	}
+	// Semafor sibuk → jangan menunggu sambil memegang slot antrean collect & jatah timeout job: minta snooze.
+	// (Kind ErrRetry: worker yang belum mengenal SnoozeFor tetap mencoba ulang, tidak menggagalkan run.)
 	select {
 	case sem <- struct{}{}:
 		defer func() { <-sem }()
-	case <-ctx.Done():
-		return "", ctx.Err()
+	default:
+		return "", &collect.Error{Kind: collect.ErrRetry, Err: &BusyError{Wait: busySnooze + rand.N(busyJitter)}}
 	}
 
 	chans, err := c.store.Channels(ctx, true)
@@ -107,20 +138,36 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	}
 	lease, err := c.store.Acquire(ctx, collect.Telegram)
 	if errors.Is(err, accounts.ErrNoAccount) {
+		// Akun ada tetapi sedang jeda FLOOD_WAIT → rate limit (job di-snooze sampai jeda usai), BUKAN "tambahkan
+		// akun": mengikuti pesan itu (login ulang) mereset cooldown dan memicu flood lagi.
+		until, cerr := c.store.NextCooldown(ctx, collect.Telegram)
+		if cerr != nil {
+			// galat DB sementara: belum tahu apakah ada akun yang jeda → coba lagi, jangan vonis "tambahkan akun"
+			return "", &collect.Error{Kind: collect.ErrRetry, Err: fmt.Errorf("telegram: cek jeda akun: %w", cerr)}
+		}
+		if time.Until(until) > 0 {
+			return "", &collect.Error{Kind: collect.ErrRateLimit, Err: &CooldownError{Until: until}}
+		}
 		return "", &collect.Error{Kind: collect.ErrPermanent, Err: fmt.Errorf("%s", accounts.MsgTelegramNoAccount)} // pesan langkah aktivasi untuk pengguna
 	}
 	if err != nil {
 		return "", &collect.Error{Kind: collect.ErrRetry, Err: err}
 	}
+	ls := &leaseState{id: lease.ID, enc: lease.Enc}
 	sec, err := accounts.UnmarshalTelegram(lease.Secret)
 	clear(lease.Secret)
 	if err != nil {
-		c.markStatus(ctx, lease.ID, accounts.StatusCheckpoint, nil)
+		c.markStatus(ctx, ls, accounts.StatusCheckpoint, nil)
 		return "", &collect.Error{Kind: collect.ErrPermanent, Err: fmt.Errorf("akun telegram %d: %w", lease.ID, err)}
 	}
 	if len(sec.Session) == 0 {
-		c.markStatus(ctx, lease.ID, accounts.StatusCheckpoint, nil)
+		c.markStatus(ctx, ls, accounts.StatusCheckpoint, nil)
 		return "", &collect.Error{Kind: collect.ErrBanned, Err: errUnauthorized}
+	}
+	peers, err := c.store.ChannelPeers(ctx, lease.ID)
+	if err != nil {
+		c.log.Warn("telegram: baca cache kanal gagal, kanal di-resolve ulang", "akun", lease.ID, "err", err)
+		peers = nil
 	}
 
 	limit := req.Limit
@@ -130,15 +177,23 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	limit = min(limit, maxLimit)
 	st := newMemStorage(sec.Session)
 	runErr := c.run(ctx, sec, st, func(ctx context.Context, a api) error {
-		return c.collectAll(ctx, a, lease.ID, chans, q, req.Since, req.Until, limit, out)
+		return c.collectAll(ctx, a, lease.ID, peers, rotate(chans, req.RunID), q, req.Since, req.Until, limit, out)
 	})
-	// sesi gotd bisa diperbarui (mis. migrasi DC/salt): simpan kembali terenkripsi.
+	// Sesi gotd bisa diperbarui (mis. migrasi DC/salt): simpan kembali terenkripsi — secara optimistik, agar sesi
+	// hasil login ulang yang terjadi di tengah run tidak ditimpa sesi lama.
 	if data, changed := st.snapshot(); changed && len(data) > 0 {
 		sec.Session = data
 		if b, err := accounts.MarshalTelegram(sec); err == nil {
 			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			if err := c.store.UpdateSecret(wctx, lease.ID, b); err != nil {
+			enc, err := c.store.UpdateSecret(wctx, lease.ID, ls.enc, b)
+			switch {
+			case errors.Is(err, accounts.ErrSecretChanged):
+				ls.replaced = true
+				c.log.Info("telegram: akun login ulang selama run; sesi lama tidak disimpan", "akun", lease.ID)
+			case err != nil:
 				c.log.Warn("telegram: simpan sesi diperbarui gagal", "akun", lease.ID, "err", err)
+			default:
+				ls.enc = enc
 			}
 			cancel()
 			clear(b)
@@ -148,18 +203,25 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	if runErr == nil {
 		return "", nil
 	}
-	return "", c.classify(ctx, lease.ID, runErr)
+	return "", c.classify(ctx, ls, runErr)
+}
+
+// leaseState akun yang sedang dipakai run: enc = versi secret_enc terakhir yang diketahui (tulis optimistik).
+type leaseState struct {
+	id       int64
+	enc      []byte
+	replaced bool // secret_enc diganti pihak lain (login ulang) selama run
 }
 
 // classify memetakan galat Telegram ke collect.Error dan memperbarui status akun bila perlu.
-func (c *Collector) classify(ctx context.Context, accID int64, err error) error {
+func (c *Collector) classify(ctx context.Context, ls *leaseState, err error) error {
 	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return err
 	}
 	var fe *FloodError
 	if errors.As(err, &fe) {
 		until := time.Now().Add(fe.Wait)
-		c.markStatus(ctx, accID, accounts.StatusCooldown, &until)
+		c.markStatus(ctx, ls, accounts.StatusCooldown, &until)
 		return &collect.Error{Kind: collect.ErrRateLimit, Err: fmt.Errorf("telegram FLOOD_WAIT %s: %w", fe.Wait, err)}
 	}
 	if errors.Is(err, errUnauthorized) || isAuthError(err) {
@@ -167,53 +229,125 @@ func (c *Collector) classify(ctx context.Context, accID int64, err error) error 
 		if isBanError(err) {
 			status = accounts.StatusBanned
 		}
-		c.markStatus(ctx, accID, status, nil)
+		c.markStatus(ctx, ls, status, nil)
 		return &collect.Error{Kind: collect.ErrBanned, Err: fmt.Errorf("%w (%v)", errUnauthorized, err)}
 	}
 	return &collect.Error{Kind: collect.ErrRetry, Err: fmt.Errorf("telegram: %w", err)}
 }
 
-func (c *Collector) markStatus(ctx context.Context, id int64, status string, until *time.Time) {
+// markStatus mengubah status akun hanya bila secret_enc belum diganti login ulang: status hasil login ulang
+// ('aktif') tidak boleh ditimpa galat dari sesi lama.
+func (c *Collector) markStatus(ctx context.Context, ls *leaseState, status string, until *time.Time) {
+	if ls.replaced {
+		return
+	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := c.store.SetStatus(wctx, id, status, until); err != nil {
-		c.log.Warn("telegram: ubah status akun gagal", "akun", id, "status", status, "err", err)
+	err := c.store.SetStatusIfSecret(wctx, ls.id, ls.enc, status, until)
+	switch {
+	case errors.Is(err, accounts.ErrSecretChanged):
+		ls.replaced = true
+		c.log.Info("telegram: akun login ulang selama run; status tidak diubah", "akun", ls.id, "status", status)
+	case err != nil:
+		c.log.Warn("telegram: ubah status akun gagal", "akun", ls.id, "status", status, "err", err)
 	}
 }
 
-// collectAll mengiterasi kanal kurasi; jatah per kanal = ceil(limit/n) (min minPerChan), total ≤ limit.
-func (c *Collector) collectAll(ctx context.Context, a api, accID int64, chans []accounts.Channel, q string,
-	since, until time.Time, limit int, out chan<- collect.RawItem) error {
-	per := max((limit+len(chans)-1)/len(chans), minPerChan)
+// rotate memutar urutan kanal per run (titik awal dari hash RunID; RunID 0 = acak) agar kanal di belakang
+// alfabet tidak selalu kalah bila target lebih kecil dari jumlah kanal.
+func rotate(chans []accounts.Channel, runID int64) []accounts.Channel {
+	n := len(chans)
+	if n < 2 {
+		return chans
+	}
+	var start int
+	if runID == 0 {
+		start = rand.N(n)
+	} else {
+		start = int(splitmix64(uint64(runID)) % uint64(n))
+	}
+	out := make([]accounts.Channel, 0, n)
+	out = append(out, chans[start:]...)
+	return append(out, chans[:start]...)
+}
+
+// splitmix64 hash bilangan bulat (sebaran merata untuk RunID yang berurutan).
+func splitmix64(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+}
+
+// chanState progres satu kanal di dalam run.
+type chanState struct {
+	ch     accounts.Channel
+	p      peer
+	ok     bool // peer sudah didapat (cache/resolve)
+	cached bool // peer dari cache DB dan belum terbukti sah (boleh resolve ulang sekali bila usang)
+	offset int  // offset_id lanjutan (0 = dari terbaru)
+}
+
+// collectAll membagi target secara adil ke kanal kurasi (water-filling): putaran 1 setiap kanal mendapat
+// ceil(sisa/n) — tanpa jatah minimum yang bisa menghabiskan target di kanal-kanal awal — lalu sisa target dibagi
+// ulang ke kanal yang masih punya hasil. Total ≤ limit. Tiap putaran selesai atau minimal satu kanal habis,
+// jadi jumlah putaran ≤ n+1.
+func (c *Collector) collectAll(ctx context.Context, a api, accID int64, peers map[int64]accounts.Peer, chans []accounts.Channel,
+	q string, since, until time.Time, limit int, out chan<- collect.RawItem) error {
+	active := make([]*chanState, 0, len(chans))
+	for _, ch := range chans {
+		cs := &chanState{ch: ch}
+		if pp, ok := peers[ch.ID]; ok && pp.ChannelID != 0 {
+			cs.p, cs.ok, cs.cached = peer{ID: pp.ChannelID, AccessHash: pp.AccessHash, Title: ch.Title}, true, true
+		}
+		active = append(active, cs)
+	}
 	total := 0
 	var firstErr error
-	for _, ch := range chans {
-		if total >= limit {
-			break
+	for len(active) > 0 && total < limit {
+		share := (limit - total + len(active) - 1) / len(active)
+		var next []*chanState
+		for _, cs := range active {
+			if total >= limit {
+				break
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			n, more, err := c.collectChannel(ctx, a, accID, cs, q, since, until, min(share, limit-total), out)
+			total += n
+			if err == nil {
+				if more {
+					next = append(next, cs)
+				}
+				continue
+			}
+			if isChannelError(err) {
+				wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				if errorsIsNotChannel(err) {
+					// supergrup/grup tidak akan pernah diterima: nonaktifkan agar run berikutnya tidak me-resolve
+					// ulang (contacts.resolveUsername berbatas ketat). Aktifkan lagi: opini telegram channel add.
+					c.log.Warn("telegram: kanal dinonaktifkan (bukan kanal siaran)", "kanal", cs.ch.Username, "err", err)
+					if derr := c.store.DisableChannel(wctx, cs.ch.Username, msgNotChannel(err)); derr != nil {
+						c.log.Warn("telegram: nonaktifkan kanal gagal", "kanal", cs.ch.Username, "err", derr)
+					}
+				} else {
+					c.log.Warn("telegram: kanal dilewati", "kanal", cs.ch.Username, "err", err)
+					_ = c.store.SetChannelError(wctx, cs.ch.Username, err.Error())
+				}
+				cancel()
+				continue
+			}
+			var fe *FloodError
+			if errors.As(err, &fe) || isAuthError(err) || errors.Is(err, errUnauthorized) || ctx.Err() != nil {
+				return err // hentikan semua kanal: akun perlu jeda/login ulang
+			}
+			c.log.Warn("telegram: galat kanal", "kanal", cs.ch.Username, "err", err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("kanal %s: %w", cs.ch.Username, err)
+			}
 		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		n, err := c.collectChannel(ctx, a, accID, ch, q, since, until, min(per, limit-total), out)
-		total += n
-		if err == nil {
-			continue
-		}
-		if isChannelError(err) {
-			c.log.Warn("telegram: kanal dilewati", "kanal", ch.Username, "err", err)
-			wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			_ = c.store.SetChannelError(wctx, ch.Username, err.Error())
-			cancel()
-			continue
-		}
-		var fe *FloodError
-		if errors.As(err, &fe) || isAuthError(err) || errors.Is(err, errUnauthorized) || ctx.Err() != nil {
-			return err // hentikan semua kanal: akun perlu jeda/login ulang
-		}
-		c.log.Warn("telegram: galat kanal", "kanal", ch.Username, "err", err)
-		if firstErr == nil {
-			firstErr = fmt.Errorf("kanal %s: %w", ch.Username, err)
-		}
+		active = next
 	}
 	if total == 0 && firstErr != nil {
 		return firstErr
@@ -221,26 +355,37 @@ func (c *Collector) collectAll(ctx context.Context, a api, accID int64, chans []
 	return nil
 }
 
-// collectChannel me-resolve kanal (pakai cache DB bila access_hash milik akun ini), lalu mencari.
-func (c *Collector) collectChannel(ctx context.Context, a api, accID int64, ch accounts.Channel, q string,
-	since, until time.Time, limit int, out chan<- collect.RawItem) (int, error) {
-	cached := ch.ChannelID != 0 && ch.ResolvedBy == accID
-	p := peer{ID: ch.ChannelID, AccessHash: ch.AccessHash, Title: ch.Title}
-	if !cached {
-		var err error
-		if p, err = c.resolve(ctx, a, accID, ch.Username); err != nil {
-			return 0, err
+// msgNotChannel catatan last_error untuk kanal yang dinonaktifkan karena bukan kanal siaran.
+func msgNotChannel(err error) string {
+	return fmt.Sprintf("dinonaktifkan otomatis: %v — hapus (opini telegram channel remove) atau aktifkan lagi "+
+		"(opini telegram channel add) bila username kini kanal siaran", err)
+}
+
+// collectChannel me-resolve kanal bila akun ini belum punya peer-nya (cache per (kanal, akun)), lalu mencari
+// lanjutan dari offset terakhir. more = kanal mungkin masih punya hasil (berhenti karena jatah).
+func (c *Collector) collectChannel(ctx context.Context, a api, accID int64, cs *chanState, q string,
+	since, until time.Time, limit int, out chan<- collect.RawItem) (int, bool, error) {
+	if !cs.ok {
+		p, err := c.resolve(ctx, a, accID, cs.ch.Username)
+		if err != nil {
+			return 0, false, err
 		}
+		cs.p, cs.ok = p, true
 	}
-	n, err := searchChannel(ctx, a, p, ch.Username, q, since, until, limit, out)
-	if err != nil && cached && n == 0 && isStalePeer(err) {
+	n, off, more, err := searchChannel(ctx, a, cs.p, cs.ch.Username, q, since, until, cs.offset, limit, out)
+	if err != nil && cs.cached && n == 0 && cs.offset == 0 && isStalePeer(err) {
 		// access_hash usang: resolve ulang sekali
-		if p, err = c.resolve(ctx, a, accID, ch.Username); err != nil {
-			return 0, err
+		cs.cached = false
+		p, rerr := c.resolve(ctx, a, accID, cs.ch.Username)
+		if rerr != nil {
+			return 0, false, rerr
 		}
-		return searchChannel(ctx, a, p, ch.Username, q, since, until, limit, out)
+		cs.p = p
+		n, off, more, err = searchChannel(ctx, a, cs.p, cs.ch.Username, q, since, until, 0, limit, out)
 	}
-	return n, err
+	cs.cached = false
+	cs.offset = off
+	return n, more && err == nil, err
 }
 
 func (c *Collector) resolve(ctx context.Context, a api, accID int64, username string) (peer, error) {
@@ -254,9 +399,10 @@ func (c *Collector) resolve(ctx context.Context, a api, accID int64, username st
 	return p, nil
 }
 
-// searchChannel memanggil messages.search berhalaman (terbaru dulu) sampai limit/rentang habis.
-func searchChannel(ctx context.Context, a api, p peer, username, q string, since, until time.Time, limit int,
-	out chan<- collect.RawItem) (int, error) {
+// searchChannel memanggil messages.search berhalaman (terbaru dulu, mulai offset) sampai limit/rentang habis.
+// Mengembalikan jumlah terkirim, offset lanjutan, dan apakah berhenti karena limit (mungkin masih ada hasil).
+func searchChannel(ctx context.Context, a api, p peer, username, q string, since, until time.Time, offset, limit int,
+	out chan<- collect.RawItem) (int, int, bool, error) {
 	var minDate, maxDate int
 	if !since.IsZero() {
 		minDate = int(since.Unix())
@@ -264,15 +410,15 @@ func searchChannel(ctx context.Context, a api, p peer, username, q string, since
 	if !until.IsZero() {
 		maxDate = int(until.Unix())
 	}
-	sent, offset := 0, 0
+	sent := 0
 	for sent < limit {
 		prev, want := offset, min(pageSize, limit-sent)
 		msgs, err := a.Search(ctx, p, q, minDate, maxDate, offset, want)
 		if err != nil {
-			return sent, err
+			return sent, offset, false, err
 		}
 		if len(msgs) == 0 {
-			return sent, nil
+			return sent, offset, false, nil
 		}
 		older := false
 		for _, m := range msgs {
@@ -297,16 +443,16 @@ func searchChannel(ctx context.Context, a api, p peer, username, q string, since
 			case out <- it:
 				sent++
 			case <-ctx.Done():
-				return sent, ctx.Err()
+				return sent, offset, false, ctx.Err()
 			}
 			if sent >= limit {
-				return sent, nil
+				return sent, offset, !older, nil
 			}
 		}
 		// halaman terakhir, sudah melewati since, atau offset tidak maju (cegah putaran tanpa akhir)
 		if older || len(msgs) < want || (prev != 0 && offset >= prev) {
-			return sent, nil
+			return sent, offset, false, nil
 		}
 	}
-	return sent, nil
+	return sent, offset, true, nil
 }

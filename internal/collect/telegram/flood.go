@@ -108,3 +108,6 @@ func isChannelError(err error) bool {
 func isStalePeer(err error) bool {
 	return tgerr.Is(err, "CHANNEL_INVALID", "PEER_ID_INVALID")
 }
+
+// RetryAfter durasi tunggu FLOOD_WAIT (paket jobs membacanya lewat errors.As untuk snooze sampai jeda usai).
+func (e *FloodError) RetryAfter() time.Duration { return e.Wait }

@@ -20,6 +20,8 @@ const (
 	batchMaxWait    = 1500 * time.Millisecond
 	rateLimitSnz    = 90 * time.Second
 	rateLimitGiveUp = 10 * time.Minute
+	// busyGiveUp batas usia sesi untuk snooze 'collector sibuk' (di bawah sweep macet 30 menit).
+	busyGiveUp = 20 * time.Minute
 	// finalWriteWait batas waktu tulis akhir (flush sisa batch, status run) setelah ctx job berakhir.
 	finalWriteWait = 20 * time.Second
 )
@@ -105,6 +107,16 @@ func errorCode(err error) (code string, kind collect.ErrKind) {
 		return "timeout", collect.ErrRetry
 	}
 	return "galat", collect.ErrRetry
+}
+
+// msgBusyGiveUp pesan final run yang menyerah setelah collector terus sibuk melewati busyGiveUp.
+func msgBusyGiveUp(platform string) string {
+	name := "Collector " + platform
+	if platform == collect.Telegram {
+		name = "Telegram"
+	}
+	return fmt.Sprintf("%s sibuk lebih dari %d menit (sesi lain terus berjalan); run dihentikan — jalankan pencarian lagi nanti",
+		name, int(busyGiveUp/time.Minute))
 }
 
 func truncMsg(s string, n int) string {
@@ -316,13 +328,35 @@ loop:
 				return d.failRun(wctx, r, code, fmt.Sprintf("collector %s melewati batas waktu job %s: %v", r.Collector, collectTimeout, res.err))
 			}
 		} else if found == 0 {
-			if kind == collect.ErrRateLimit && time.Since(r.CreatedAt) < rateLimitGiveUp {
+			// collector sibuk (mis. sesi Telegram lain berjalan): kembali antre & snooze tanpa memegang slot.
+			var sz interface{ SnoozeFor() time.Duration }
+			if errors.As(res.err, &sz) && sz.SnoozeFor() > 0 {
+				if time.Since(r.CreatedAt) < busyGiveUp {
+					if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'antri' WHERE id = $1 AND status = 'berjalan'`,
+						r.ID); err != nil {
+						return fmt.Errorf("tandai antri: %w", err)
+					}
+					_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
+					return river.JobSnooze(sz.SnoozeFor())
+				}
+				// pesan BusyError ("dicoba lagi dalam Ns") menyesatkan di sini: run sudah final
+				return d.failRun(ctx, r, "sibuk", msgBusyGiveUp(r.Platform))
+			}
+			// rate limit: snooze sampai jeda platform usai bila diketahui (RetryAfter, mis. FLOOD_WAIT Telegram),
+			// selama masih dalam batas rateLimitGiveUp; selebihnya gagal 'ratelimit' dengan sisa jeda di pesan.
+			snz, giveUpOK := rateLimitSnz, time.Since(r.CreatedAt) < rateLimitGiveUp
+			var ra interface{ RetryAfter() time.Duration }
+			if errors.As(res.err, &ra) && ra.RetryAfter() > 0 {
+				snz = ra.RetryAfter() + time.Second
+				giveUpOK = time.Since(r.CreatedAt)+snz <= rateLimitGiveUp
+			}
+			if kind == collect.ErrRateLimit && giveUpOK {
 				if _, err := d.DB.Exec(ctx, `UPDATE collection_runs SET status = 'ratelimit', error_code = 'ratelimit',
 					error_msg = $2 WHERE id = $1`, r.ID, truncMsg(res.err.Error(), 500)); err != nil {
 					return fmt.Errorf("tandai ratelimit: %w", err)
 				}
 				_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
-				return river.JobSnooze(rateLimitSnz)
+				return river.JobSnooze(snz)
 			}
 			if kind == collect.ErrRetry && job.Attempt < job.MaxAttempts {
 				return fmt.Errorf("collector %s: %w", r.Collector, res.err)

@@ -1,8 +1,10 @@
 package telegram
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -120,22 +122,86 @@ type fakeStore struct {
 	until    *time.Time
 	resolved map[string]int64
 	chErr    map[string]string
+	cooldown *time.Time                        // cooldown_until akun telegram terdekat (noAcc + cooldown = akun sedang jeda)
+	current  []byte                            // secret_enc "di DB" (versi untuk tulis optimistik, K-4)
+	accSeq   []int64                           // urutan id akun yang dipilih Acquire (kosong = selalu 7)
+	peers    map[int64]map[int64]accounts.Peer // akun → kanal (Channel.ID) → peer
+	writes   int
+	cdErr    error             // galat NextCooldown (DB sementara)
+	disabled map[string]string // kanal dinonaktifkan → alasan
 }
 
 func (s *fakeStore) Acquire(context.Context, string) (*accounts.Lease, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.noAcc {
 		return nil, accounts.ErrNoAccount
 	}
-	return &accounts.Lease{ID: 7, Label: "riset1", Secret: append([]byte(nil), s.secret...)}, nil
+	id := int64(7)
+	if len(s.accSeq) > 0 {
+		id, s.accSeq = s.accSeq[0], s.accSeq[1:]
+	}
+	if s.current == nil {
+		s.current = []byte("enc-0")
+	}
+	return &accounts.Lease{ID: id, Label: "riset1", Secret: append([]byte(nil), s.secret...), Enc: bytes.Clone(s.current)}, nil
 }
-func (s *fakeStore) Channels(context.Context, bool) ([]accounts.Channel, error) { return s.chans, nil }
-func (s *fakeStore) SaveResolved(_ context.Context, u string, _, id, _ int64, _ string) error {
+func (s *fakeStore) NextCooldown(context.Context, string) (time.Time, error) {
+	if s.cdErr != nil {
+		return time.Time{}, s.cdErr
+	}
+	if s.cooldown == nil {
+		return time.Time{}, nil
+	}
+	return *s.cooldown, nil
+}
+func (s *fakeStore) Channels(_ context.Context, onlyActive bool) ([]accounts.Channel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []accounts.Channel
+	for _, c := range s.chans {
+		if _, off := s.disabled[c.Username]; !(onlyActive && off) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+func (s *fakeStore) DisableChannel(_ context.Context, u, msg string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.disabled == nil {
+		s.disabled = map[string]string{}
+	}
+	s.disabled[u] = msg
+	return nil
+}
+func (s *fakeStore) ChannelPeers(_ context.Context, acc int64) (map[int64]accounts.Peer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[int64]accounts.Peer{}
+	for k, v := range s.peers[acc] {
+		out[k] = v
+	}
+	return out, nil
+}
+func (s *fakeStore) SaveResolved(_ context.Context, u string, acc, id, hash int64, _ string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.resolved == nil {
 		s.resolved = map[string]int64{}
 	}
+	if s.peers == nil {
+		s.peers = map[int64]map[int64]accounts.Peer{}
+	}
+	if s.peers[acc] == nil {
+		s.peers[acc] = map[int64]accounts.Peer{}
+	}
 	s.resolved[u] = id
+	for _, ch := range s.chans {
+		if ch.Username == u {
+			s.peers[acc][ch.ID] = accounts.Peer{ChannelID: id, AccessHash: hash}
+		}
+	}
 	return nil
 }
 func (s *fakeStore) SetChannelError(_ context.Context, u, msg string) error {
@@ -147,11 +213,23 @@ func (s *fakeStore) SetChannelError(_ context.Context, u, msg string) error {
 	s.chErr[u] = msg
 	return nil
 }
-func (s *fakeStore) UpdateSecret(_ context.Context, _ int64, b []byte) error {
+func (s *fakeStore) UpdateSecret(_ context.Context, _ int64, prev, b []byte) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !bytes.Equal(prev, s.current) {
+		return nil, accounts.ErrSecretChanged
+	}
+	s.writes++
 	s.saved = append([]byte(nil), b...)
-	return nil
+	s.current = []byte(fmt.Sprintf("enc-%d", s.writes))
+	return bytes.Clone(s.current), nil
 }
-func (s *fakeStore) SetStatus(_ context.Context, _ int64, st string, until *time.Time) error {
+func (s *fakeStore) SetStatusIfSecret(_ context.Context, _ int64, prev []byte, st string, until *time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !bytes.Equal(prev, s.current) {
+		return accounts.ErrSecretChanged
+	}
 	s.status, s.until = st, until
 	return nil
 }
@@ -206,9 +284,12 @@ func TestCollectPaginationAndDates(t *testing.T) {
 		msgs:  map[int64][]*tg.Message{10: msgs(base, 130, 5000), 20: msgs(base, 5, 900)},
 	}
 	st := &fakeStore{secret: testSecret(t), chans: []accounts.Channel{
-		{Username: "kanala", Active: true},
-		{Username: "kanalb", Active: true, ChannelID: 20, AccessHash: 2, ResolvedBy: 7}, // cache milik akun 7
-		{Username: "hilang", Active: true},
+		{ID: 1, Username: "kanala", Active: true},
+		{ID: 2, Username: "kanalb", Active: true, ChannelID: 20},
+		{ID: 3, Username: "hilang", Active: true},
+	}, peers: map[int64]map[int64]accounts.Peer{
+		7: {2: {ChannelID: 20, AccessHash: 2}}, // cache kanalb milik akun 7
+		8: {1: {ChannelID: 10, AccessHash: 1}}, // cache kanala milik akun LAIN → tidak boleh dipakai akun 7
 	}}
 	c := newTestCollector(t, st, a, true)
 	since := time.Unix(int64(base-100*60), 0)
@@ -216,7 +297,8 @@ func TestCollectPaginationAndDates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("collect: %v", err)
 	}
-	// kanala: 101 pesan dalam rentang (menit 0..100), jatah per kanal = ceil(300/3)=100 → 100; kanalb: 5
+	// kanala: 101 pesan dalam rentang (menit 0..100). Putaran 1 jatah ceil(300/3)=100 → kanala 100, kanalb 5
+	// (habis), hilang galat; putaran 2 sisa 195 dibagi ulang ke kanala → +1 (lanjut dari offset, tanpa duplikat).
 	perCh := map[string]int{}
 	seen := map[string]bool{}
 	for _, it := range items {
@@ -229,7 +311,7 @@ func TestCollectPaginationAndDates(t *testing.T) {
 			t.Fatalf("item di luar rentang: %v", it.CreatedAt)
 		}
 	}
-	if perCh["kanala"] != 100 || perCh["kanalb"] != 5 {
+	if perCh["kanala"] != 101 || perCh["kanalb"] != 5 {
 		t.Fatalf("per kanal: %v", perCh)
 	}
 	if st.resolved["kanala"] != 10 {
@@ -250,7 +332,7 @@ func TestCollectPaginationAndDates(t *testing.T) {
 func TestCollectLimitAndVariant(t *testing.T) {
 	base := int(time.Now().Unix())
 	a := &fakeAPI{peers: map[string]peer{"kanala": {ID: 10, AccessHash: 1}}, msgs: map[int64][]*tg.Message{10: msgs(base, 80, 500)}}
-	st := &fakeStore{secret: testSecret(t), chans: []accounts.Channel{{Username: "kanala", Active: true}}}
+	st := &fakeStore{secret: testSecret(t), chans: []accounts.Channel{{ID: 1, Username: "kanala", Active: true}}}
 	items, err := drain(t, newTestCollector(t, st, a, false), collect.Request{Query: "x", Variant: "beras", Limit: 30})
 	if err != nil || len(items) != 30 {
 		t.Fatalf("limit: n=%d err=%v", len(items), err)
@@ -261,7 +343,7 @@ func TestCollectLimitAndVariant(t *testing.T) {
 }
 
 func TestCollectErrors(t *testing.T) {
-	ch := []accounts.Channel{{Username: "kanala", Active: true}}
+	ch := []accounts.Channel{{ID: 1, Username: "kanala", Active: true}}
 	peers := map[string]peer{"kanala": {ID: 10, AccessHash: 1}}
 
 	// tanpa akun

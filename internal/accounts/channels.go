@@ -11,15 +11,13 @@ import (
 
 // Channel kanal Telegram publik yang dikurasi.
 type Channel struct {
-	ID         int64
-	Username   string
-	Title      string
-	Active     bool
-	ChannelID  int64 // 0 = belum di-resolve
-	AccessHash int64
-	ResolvedBy int64 // id akun yang me-resolve (access_hash berlaku per akun)
-	LastError  string
-	CreatedAt  time.Time
+	ID        int64
+	Username  string
+	Title     string
+	Active    bool
+	ChannelID int64 // 0 = belum pernah di-resolve (access_hash per akun: lihat ChannelPeers)
+	LastError string
+	CreatedAt time.Time
 }
 
 var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{3,31}$`)
@@ -46,7 +44,8 @@ func NormalizeUsername(s string) (string, error) {
 	return u, nil
 }
 
-// AddChannel menambah (atau mengaktifkan kembali) kanal kurasi. Mengembalikan true bila baris baru.
+// AddChannel menambah (atau mengaktifkan kembali, sekaligus menghapus last_error) kanal kurasi. Mengembalikan
+// true bila baris baru.
 func (s *Store) AddChannel(ctx context.Context, username string) (bool, error) {
 	u, err := NormalizeUsername(username)
 	if err != nil {
@@ -54,7 +53,7 @@ func (s *Store) AddChannel(ctx context.Context, username string) (bool, error) {
 	}
 	var inserted bool
 	if err := s.DB.QueryRow(ctx, `INSERT INTO telegram_channels (username) VALUES ($1)
-		ON CONFLICT (username) DO UPDATE SET aktif = true RETURNING (xmax = 0)`, u).Scan(&inserted); err != nil {
+		ON CONFLICT (username) DO UPDATE SET aktif = true, last_error = NULL RETURNING (xmax = 0)`, u).Scan(&inserted); err != nil {
 		return false, fmt.Errorf("tambah kanal %s: %w", u, err)
 	}
 	return inserted, nil
@@ -78,8 +77,7 @@ func (s *Store) RemoveChannel(ctx context.Context, username string) error {
 
 // Channels daftar kanal kurasi; onlyActive = hanya yang aktif.
 func (s *Store) Channels(ctx context.Context, onlyActive bool) ([]Channel, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, username, title, aktif, COALESCE(channel_id, 0), COALESCE(access_hash, 0),
-		COALESCE(resolved_account_id, 0), COALESCE(last_error, ''), created_at
+	rows, err := s.DB.Query(ctx, `SELECT id, username, title, aktif, COALESCE(channel_id, 0), COALESCE(last_error, ''), created_at
 		FROM telegram_channels WHERE (NOT $1 OR aktif) ORDER BY username`, onlyActive)
 	if err != nil {
 		return nil, fmt.Errorf("daftar kanal telegram: %w", err)
@@ -88,8 +86,7 @@ func (s *Store) Channels(ctx context.Context, onlyActive bool) ([]Channel, error
 	var out []Channel
 	for rows.Next() {
 		var c Channel
-		if err := rows.Scan(&c.ID, &c.Username, &c.Title, &c.Active, &c.ChannelID, &c.AccessHash, &c.ResolvedBy,
-			&c.LastError, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Username, &c.Title, &c.Active, &c.ChannelID, &c.LastError, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("baca kanal telegram: %w", err)
 		}
 		out = append(out, c)
@@ -100,14 +97,51 @@ func (s *Store) Channels(ctx context.Context, onlyActive bool) ([]Channel, error
 	return out, nil
 }
 
-// SaveResolved menyimpan hasil resolve username → (channel_id, access_hash) untuk akun accountID.
+// Peer hasil resolve kanal untuk satu akun (access_hash hanya sah untuk akun yang me-resolve).
+type Peer struct {
+	ChannelID  int64
+	AccessHash int64
+}
+
+// SaveResolved menyimpan hasil resolve username → (channel_id, access_hash) untuk akun accountID di
+// telegram_channel_peers (cache per (kanal, akun) — akun lain tidak menimpanya). Kolom lama
+// telegram_channels.access_hash/resolved_account_id tetap diisi agar binari versi sebelumnya tetap jalan.
 func (s *Store) SaveResolved(ctx context.Context, username string, accountID, channelID, accessHash int64, title string) error {
-	if _, err := s.DB.Exec(ctx, `UPDATE telegram_channels SET channel_id = $2, access_hash = $3, resolved_account_id = $4,
-		title = CASE WHEN $5 = '' THEN title ELSE $5 END, resolved_at = now(), last_error = NULL WHERE username = $1`,
+	if _, err := s.DB.Exec(ctx, `WITH ch AS (
+		UPDATE telegram_channels SET channel_id = $2, access_hash = $3, resolved_account_id = $4,
+		  title = CASE WHEN $5 = '' THEN title ELSE $5 END, resolved_at = now(), last_error = NULL
+		WHERE username = $1 RETURNING id)
+		INSERT INTO telegram_channel_peers (kanal_id, account_id, channel_id, access_hash)
+		SELECT id, $4, $2, $3 FROM ch
+		ON CONFLICT (kanal_id, account_id) DO UPDATE SET channel_id = EXCLUDED.channel_id,
+		  access_hash = EXCLUDED.access_hash, resolved_at = now()`,
 		username, channelID, accessHash, accountID, title); err != nil {
 		return fmt.Errorf("simpan resolve kanal %s: %w", username, err)
 	}
 	return nil
+}
+
+// ChannelPeers cache resolve milik akun accountID, dikunci telegram_channels.id (Channel.ID).
+func (s *Store) ChannelPeers(ctx context.Context, accountID int64) (map[int64]Peer, error) {
+	rows, err := s.DB.Query(ctx, `SELECT kanal_id, channel_id, access_hash FROM telegram_channel_peers WHERE account_id = $1`,
+		accountID)
+	if err != nil {
+		return nil, fmt.Errorf("cache kanal akun %d: %w", accountID, err)
+	}
+	defer rows.Close()
+	out := map[int64]Peer{}
+	for rows.Next() {
+		var id int64
+		var p Peer
+		if err := rows.Scan(&id, &p.ChannelID, &p.AccessHash); err != nil {
+			return nil, fmt.Errorf("baca cache kanal: %w", err)
+		}
+		out[id] = p
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("cache kanal akun %d: %w", accountID, err)
+	}
+	return out, nil
 }
 
 // SetChannelError mencatat galat terakhir kanal (mis. USERNAME_NOT_OCCUPIED). msg kosong = bersihkan.
@@ -118,6 +152,16 @@ func (s *Store) SetChannelError(ctx context.Context, username, msg string) error
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE telegram_channels SET last_error = $2 WHERE username = $1`, username, v); err != nil {
 		return fmt.Errorf("catat galat kanal %s: %w", username, err)
+	}
+	return nil
+}
+
+// DisableChannel menonaktifkan kanal kurasi dan mencatat alasannya di last_error (mis. username ternyata supergrup):
+// collector hanya membaca kanal aktif, jadi kanal ini tidak di-resolve ulang setiap run. AddChannel mengaktifkannya lagi.
+func (s *Store) DisableChannel(ctx context.Context, username, msg string) error {
+	if _, err := s.DB.Exec(ctx, `UPDATE telegram_channels SET aktif = false, last_error = $2 WHERE username = $1`,
+		username, truncate(msg, 300)); err != nil {
+		return fmt.Errorf("nonaktifkan kanal %s: %w", username, err)
 	}
 	return nil
 }

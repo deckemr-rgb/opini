@@ -90,7 +90,12 @@ func gotdRun(ctx context.Context, sec accounts.TelegramSecret, st *memStorage, f
 // gotdAPI implementasi api di atas tg.Client (hanya metode baca).
 type gotdAPI struct{ raw *tg.Client }
 
-var errNotChannel = errors.New("username bukan kanal/supergrup publik")
+// errNotChannel username bukan kanal siaran publik. Grup/supergrup (megagroup) ditolak: pesannya dari anggota
+// perorangan, sedangkan MapMessage mengatribusikan semua pesan ke identitas kanal (satu "sumber").
+var errNotChannel = errors.New("username bukan kanal siaran publik (grup/supergrup tidak didukung)")
+
+// isBroadcast kanal siaran (bukan supergrup/grup gigantis).
+func isBroadcast(ch *tg.Channel) bool { return ch.Broadcast && !ch.Megagroup && !ch.Gigagroup }
 
 func errorsIsNotChannel(err error) bool { return errors.Is(err, errNotChannel) }
 
@@ -105,6 +110,9 @@ func (a gotdAPI) Resolve(ctx context.Context, username string) (peer, error) {
 	}
 	for _, c := range res.Chats {
 		if ch, ok := c.(*tg.Channel); ok && ch.ID == pc.ChannelID {
+			if !isBroadcast(ch) {
+				return peer{}, errNotChannel
+			}
 			return peer{ID: ch.ID, AccessHash: ch.AccessHash, Title: ch.Title}, nil
 		}
 	}
@@ -127,6 +135,12 @@ func (a gotdAPI) Search(ctx context.Context, p peer, q string, minDate, maxDate,
 	m, ok := res.AsModified()
 	if !ok {
 		return nil, nil
+	}
+	// peer dari cache (di-resolve sebelum supergrup ditolak) → tolak juga di sini tanpa RPC tambahan.
+	for _, c := range m.GetChats() {
+		if ch, ok := c.(*tg.Channel); ok && ch.ID == p.ID && !isBroadcast(ch) {
+			return nil, errNotChannel
+		}
 	}
 	var out []*tg.Message
 	for _, mc := range m.GetMessages() {
