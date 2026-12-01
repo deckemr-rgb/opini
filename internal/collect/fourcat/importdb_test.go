@@ -94,6 +94,17 @@ func TestImportDB(t *testing.T) {
 	if leak != 0 {
 		t.Errorf("%d post menyimpan handle di URL", leak)
 	}
+	// url_public harus tautan yang bisa dibuka: IG native_id = pk angka tidak boleh jadi /p/<pk>/,
+	// komentar TikTok memakai /@_/video/<aweme_id> (bukan /video/<id> tanpa segmen @).
+	var badPub int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM posts WHERE
+		(platform = 'instagram' AND url_public ~ '/p/[0-9]+/?$')
+		OR (platform = 'tiktok' AND url_public NOT LIKE 'https://www.tiktok.com/@\_/%')`).Scan(&badPub); err != nil {
+		t.Fatal(err)
+	}
+	if badPub != 0 {
+		t.Errorf("%d post dengan url_public rusak (IG /p/<pk> atau TikTok tanpa @_)", badPub)
+	}
 	var comment string
 	if err := pool.QueryRow(ctx, `SELECT text_origin FROM posts WHERE platform = 'tiktok' AND native_id = 'c7440000000000009001'`).
 		Scan(&comment); err != nil || comment != "comment" {

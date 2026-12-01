@@ -117,7 +117,9 @@ func stripHandle(platform, raw, handle string) string {
 	kept := parts[:0]
 	for _, p := range parts {
 		lp := strings.ToLower(p)
-		if strings.HasPrefix(p, "@") || (h != "" && (lp == h || lp == "@"+h)) {
+		// "@_" placeholder handle (pola yt-dlp, URL kanonik TikTok) bukan identitas: dipertahankan agar
+		// tautan tetap bisa dibuka.
+		if p != "@_" && (strings.HasPrefix(p, "@") || (h != "" && (lp == h || lp == "@"+h))) {
 			continue
 		}
 		kept = append(kept, p)
@@ -199,7 +201,9 @@ func canonicalByID(platform, id string) string {
 			return "https://www.tiktok.com/@_/video/" + id // pola yt-dlp; "@_" bukan handle valid
 		}
 	case collect.Instagram:
-		if isShortcode(id) {
+		// native_id berupa pk media (angka, mis. importer 4CAT/Zeeschuimer & instagrapi) bukan shortcode:
+		// /p/<pk>/ adalah tautan rusak, maka jatuh ke url_public/URL tanpa handle.
+		if isShortcode(id) && !allDigits(id) {
 			return "https://www.instagram.com/p/" + id + "/"
 		}
 	case collect.Facebook:
