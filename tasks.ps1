@@ -290,12 +290,34 @@ function Write-MachineState([string]$Log, [string]$Label) {
     $lines | Tee-Object -FilePath $Log -Append | Write-Host
 }
 
-# bench-whisper: nyalakan whisper-server (127.0.0.1, port bukan 8080), ukur klip WAV, matikan lagi.
-# Env opsional: WHISPER_MODEL (default ggml-large-v3-turbo-q5_0.bin), WHISPER_PORT (8178),
+# Get-FreePort meminta port TCP bebas acak dari OS (127.0.0.1) lalu melepaskannya.
+function Get-FreePort {
+    $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $l.Start(); $p = $l.LocalEndpoint.Port; $l.Stop()
+    return [string]$p
+}
+
+# Wait-WhisperHealth menunggu GET /health = 200 (model selesai dimuat); kembalikan detik sejak $Sw dimulai.
+function Wait-WhisperHealth([string]$Url, [Diagnostics.Stopwatch]$Sw, $Proc, [int]$TimeoutSec = 180) {
+    while ($Sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
+        if ($Proc.HasExited) { throw "whisper-server berhenti saat memuat (exit $($Proc.ExitCode))" }
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "$Url/health"
+            if ($r.StatusCode -eq 200) { return $Sw.Elapsed.TotalSeconds }
+        } catch { }
+        Start-Sleep -Milliseconds 100
+    }
+    throw "whisper-server tidak sehat dalam $TimeoutSec s"
+}
+
+# bench-whisper: nyalakan whisper-server (127.0.0.1, port acak, bukan 8080), ukur klip WAV, matikan lagi.
+# Juga mencatat waktu muat (start proses -> /health 200) dan VRAM GPU total (nvidia-smi tiap 0,5 s).
+# Env opsional: WHISPER_MODEL (default ggml-large-v3-turbo-q5_0.bin), WHISPER_PORT (0 = acak),
 # WHISPER_CLIPS (E:\opini-data\tmp\whisper-clips), WHISPER_LIMIT (0 = semua), WHISPER_RUNS (1).
 function Task-BenchWhisper {
     $model = Get-UserEnv 'WHISPER_MODEL' 'ggml-large-v3-turbo-q5_0.bin'
-    $port = Get-UserEnv 'WHISPER_PORT' '8178'
+    $port = Get-UserEnv 'WHISPER_PORT' '0'
+    if ($port -eq '0') { $port = Get-FreePort }
     $clips = Get-UserEnv 'WHISPER_CLIPS' (Join-Path $env:OPINI_DATA 'tmp\whisper-clips')
     $limit = Get-UserEnv 'WHISPER_LIMIT' '0'
     $runs = Get-UserEnv 'WHISPER_RUNS' '1'
@@ -310,10 +332,20 @@ function Task-BenchWhisper {
     $tag = [IO.Path]::GetFileNameWithoutExtension($model)
     $log = Join-Path $logs "m0b-whisper-bench-$tag-$stamp.log"
     $srvLog = Join-Path $logs "m0b-whisper-server-$tag-$stamp.log"
+    $vramLog = Join-Path $logs "m0b-whisper-vram-$tag-$stamp.csv"
     Write-MachineState $log 'sebelum'
-    $srv = Start-Process -FilePath $exe -ArgumentList @('-m', $modelPath, '-l', 'id', '--host', '127.0.0.1', '--port', $port) `
-        -WorkingDirectory (Split-Path $exe) -NoNewWindow -PassThru -RedirectStandardOutput $srvLog -RedirectStandardError ($srvLog + '.err')
+    "port=$port" | Tee-Object -FilePath $log -Append | Write-Host
+    # Sampler VRAM total GPU (termasuk opini-gpu + desktop) tiap 500 ms, mulai sebelum server dinyalakan.
+    $smp = Start-Process -FilePath 'nvidia-smi' -ArgumentList @('--query-gpu=timestamp,memory.used', '--format=csv,noheader,nounits', '-lms', '500') `
+        -NoNewWindow -PassThru -RedirectStandardOutput $vramLog
+    Start-Sleep -Seconds 2
+    $srv = $null
     try {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $srv = Start-Process -FilePath $exe -ArgumentList @('-m', $modelPath, '-l', 'id', '--host', '127.0.0.1', '--port', $port) `
+            -WorkingDirectory (Split-Path $exe) -NoNewWindow -PassThru -RedirectStandardOutput $srvLog -RedirectStandardError ($srvLog + '.err')
+        $loadSec = Wait-WhisperHealth "http://127.0.0.1:$port" $sw $srv
+        ("load_sec={0:N2}" -f $loadSec) | Tee-Object -FilePath $log -Append | Write-Host
         $argList = @('bench', 'whisper', '--server', "http://127.0.0.1:$port", '--clips', $clips, '--limit', $limit, '--runs', $runs, '--transcript', '--json')
         $out = & $OpiniExe @argList
         $code = $LASTEXITCODE
@@ -322,8 +354,17 @@ function Task-BenchWhisper {
         if ($code -ne 0) { throw "bench whisper gagal (exit $code), log server: $srvLog.err" }
     } finally {
         if ($srv -and -not $srv.HasExited) { & taskkill /PID $srv.Id /T /F 2>$null | Out-Null }
+        Start-Sleep -Seconds 2
+        if ($smp -and -not $smp.HasExited) { & taskkill /PID $smp.Id /T /F 2>$null | Out-Null }
     }
-    Write-Host "[OK] log: $log ; log server: $srvLog.err"
+    $mib = @(Get-Content $vramLog | ForEach-Object { ($_ -split ',')[-1].Trim() } | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ })
+    if ($mib.Count -gt 0) {
+        $base = ($mib | Select-Object -First 3 | Measure-Object -Minimum).Minimum
+        $peak = ($mib | Measure-Object -Maximum).Maximum
+        ("vram_samples={0} vram_baseline_mib={1} vram_peak_mib={2} vram_delta_mib={3}" -f $mib.Count, $base, $peak, ($peak - $base)) |
+            Tee-Object -FilePath $log -Append | Write-Host
+    }
+    Write-Host "[OK] log: $log ; log server: $srvLog.err ; VRAM: $vramLog"
 }
 
 function Task-Dev {
@@ -365,7 +406,7 @@ Opini tasks.ps1 - perintah:
   e2e      bin\opini.exe e2e
   gpu-up   bangun image opini-gpu:dev bila belum ada (latar belakang + log), tulis secrets\opini-gpu.env, lalu compose up -d opini-gpu
   bench-whisper  M0b(4): nyalakan whisper-server CUDA (unduh + cek sha256 bila perlu), ukur klip WAV
-           dengan bin\opini.exe bench whisper, lalu matikan. Env: WHISPER_MODEL, WHISPER_PORT (8178),
+           dengan bin\opini.exe bench whisper, lalu matikan. Env: WHISPER_MODEL, WHISPER_PORT (0=acak),
            WHISPER_CLIPS, WHISPER_LIMIT (0=semua), WHISPER_RUNS (1). Log: E:\opini-data\logs\m0b-whisper-*.log
   doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
   help     tampilkan bantuan ini
