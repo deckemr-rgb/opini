@@ -38,6 +38,9 @@ type Live struct {
 	Keys     *pseudo.Keys
 	keysOnce sync.Once
 
+	// Entitas sumber agregasi entitas (kartu "Entitas teratas"); nil → EntitasDB (tabel entities).
+	Entitas EntitasSumber
+
 	rcOnce sync.Once
 	rc     *river.Client[pgx.Tx]
 	rcErr  error
@@ -76,6 +79,12 @@ func Register(s *server.Server) {
 	m.Handle("GET /api/search/{id}/links", p(l.handleLinks))
 	m.Handle("GET /api/search/{id}/timeline", p(l.handleTimeline))
 	m.Handle("GET /api/posts", p(l.handlePosts))
+	// M3: peta provinsi aktif + entitas teratas (sesi pencarian & dasbor survei)
+	m.Handle("GET /api/search/{id}/wilayah", p(l.handleSearchWilayah))
+	m.Handle("GET /api/search/{id}/entitas", p(l.handleSearchEntitas))
+	m.Handle("GET /survei/{id}", p(l.handleSurvei))
+	m.Handle("GET /api/survei/{id}/wilayah", p(l.handleSurveiWilayah))
+	m.Handle("GET /api/survei/{id}/entitas", p(l.handleSurveiEntitas))
 	registerExplorer(s, p(l.handleExplorer))
 }
 

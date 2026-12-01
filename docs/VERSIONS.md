@@ -63,6 +63,8 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
 | lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `af5e8de8c21aa37772a400d437aa5e3d3b26eb36e493cc0fcdc2014f8550b447` (`web/static/vendor/lucide-sprite-1.84.0.svg`) |
+
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `baad9b9cef4e1d9ee83af165c931ee1ccedc5f98998b91d09a0dc07670c765c6` (`web/static/vendor/lucide-sprite-1.84.0.svg`; M3: + `building-2`, `user`, `map-pin`, `filter-x`) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)
@@ -298,3 +300,10 @@ Jalur transkrip (`internal/media`, ADR-M3-transkrip) memakai alat yang sudah ter
 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`). `transcripts.model_version` untuk jalur whisper =
 `whisper.cpp v1.9.2; HF ggerganov/whisper.cpp@5359861c…` (env `OPINI_WHISPER_MODEL_VERSION` bila model diganti).
 Tidak ada dependensi Go baru (stdlib + pgx/river yang sudah di-pin).
+
+## Tambahan agen M3-UI (peta provinsi aktif + chart entitas)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | Catatan |
+|---|---|---|---|---|---|
+| cahyadsn/wilayah_boundaries (batas ADM1, SUMBER) | commit `2c0d8c791af7ca55ee06d17b8f34813e8e6bf1b1` (`db/prov/wilayah_boundaries_prov_{1..8}.sql`, Kepmendagri 300.2.2-2430/2025) | 2026-12-02 | https://github.com/cahyadsn/wilayah_boundaries | MIT, (c) cahya dsn (dicek via GitHub API `license.spdx_id` + `LICENSE` + header DDL) | 38 provinsi, kode = kode `internal/geo` (penulis & kodifikasi sama dengan gazetteer). Sumber ±4,6 MB TIDAK di-commit; sha256 kedelapan berkas di-pin di `internal/tools/petagen/main.go` (`srcSHA`): prov_1 `a1d6d5d419df444298fdb3647ec533770e80f13a673cc44860e5d6c1cd16127d`, prov_2 `ab881f05e54fa8594d5faeac1ef203c90fc61d8f6c4d1ae16152da8832fe58b7`, prov_3 `6345c0fbb8be3d246b160ae8e25e1f4fd5c587da401c66e01cbab960130ee487`, prov_4 `6d32082f68ee0ffb741b0eb98ad4f18ef0f160f37bf4928887253054c73af911`, prov_5 `fcad3531c4ddce92dc7f4b55a844b57aa21262daaf2a094707c0fd3dd81a5202`, prov_6 `5f139f7161860c89ce844215bffd4471f49245c9eef297bb8413801c07526cd4`, prov_7 `ba9717155950a68f32f2f11187e1401584827c46593581d3d2381dfef9a01ad4`, prov_8 `600f347431d4083980d9be57f1f46ecebd518091110cf6f922e760054bea343c`. |
+| provinsi-38.json (geometri DILAYANI, turunan) | petagen `-tol 0.45 -min-area 1.2` | 2026-12-02 | turunan baris di atas: `go run ./internal/tools/petagen -src <folder unduhan>` | MIT (atribusi di field `sumber`/`lisensi` berkas) | `e761eb7f7771a6fc0e33b2302245389deff6ad72258f849752dde765412a4560` (`web/static/geo/provinsi-38.json`, 31 KB, ±10 KB gzip). Proyeksi ekuirektangular viewBox `0 0 1000 376`, Douglas–Peucker, pulau < 1,2 satuan² dibuang (cincin terbesar tiap provinsi dipertahankan). |

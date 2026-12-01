@@ -149,3 +149,17 @@ func devStats() map[string]any {
 		"hours":        [][]int{{0, 8, 14}, {1, 9, 20}, {2, 12, 31}, {3, 20, 18}, {4, 19, 25}, {5, 10, 9}, {6, 21, 12}, {1, 13, 22}, {2, 8, 6}},
 	}
 }
+
+// devPeta contoh kartu peta provinsi (/dev/komponen); tautan provinsi ke halaman ini sendiri.
+func devPeta() PetaVM {
+	return PetaVM{API: "/dev/komponen/peta", PageHref: "/dev/komponen", Coverage: 0.42,
+		Counts: map[string]int{"31": 120, "32": 64, "33": 40, "35": 52, "36": 18, "51": 6, "64": 9, "73": 22, "94": 3, "12": 15}}
+}
+
+// devEntitas contoh kartu entitas (id elemen unik per halaman → hanya satu; state kosong diuji di peta_test.go).
+func devEntitas() EntitasVM {
+	return EntitasVM{API: "/dev/komponen/entitas", Tersedia: true, Cakupan: 0.6, Grup: EntitasGrup(
+		[]EntitasItemVM{{Nama: "Pramono Anung", N: 84}, {Nama: "Rano Karno", N: 41}, {Nama: "Dedi Mulyadi", N: 20}},
+		[]EntitasItemVM{{Nama: "BPBD DKI", N: 66}, {Nama: "BMKG", N: 38}, {Nama: "Basarnas", N: 9}},
+		[]EntitasItemVM{{Nama: "Jakarta Utara", N: 70}, {Nama: "Bekasi", N: 33}})}
+}

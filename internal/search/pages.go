@@ -295,6 +295,12 @@ func (l *Live) handlePage(w http.ResponseWriter, r *http.Request) {
 	if vm.Baru, err = l.recent(ctx, v); err != nil {
 		l.Log.Error("halaman hasil: baru masuk", "err", err)
 	}
+	// M3: peta provinsi (dari stats.regions, ikut SSE) + entitas teratas; ?prov= memfilter keduanya.
+	k := Lingkup{SID: s.ID}
+	prov := provParam(r)
+	regions, coverage := regionsFrom(stats)
+	vm.Peta = l.petaVM(ctx, v, k, regions, coverage, prov)
+	vm.Entitas = l.entitasCard(ctx, k, prov)
 	p := l.S.Page(r, "Hasil pencarian", "“"+s.Query+"” · mode "+s.Mode+" · "+vm.CreatedAt, "pencarian")
 	l.S.Render(w, r, views.HasilPage(p, vm))
 }

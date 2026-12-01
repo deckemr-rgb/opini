@@ -301,6 +301,12 @@ func (e *env) browse(ctx context.Context) error {
 		e.log.Warn("tema gelap", "err", err)
 	}
 	e.checkMenu(adm)
+	// M3: dasbor survei (peta + entitas) dari post sesi di atas
+	sid := ""
+	if m := sessionPath.FindStringSubmatch(strings.TrimPrefix(resultsURL, e.base)); m != nil {
+		sid = m[1]
+	}
+	e.checkSurveiDasbor(ctx, adm, sid, &shots)
 	adm.setPhase("pencarian-dark")
 	if _, err := adm.navigate(e.base + "/pencarian"); err == nil {
 		time.Sleep(700 * time.Millisecond)
@@ -494,6 +500,10 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 	// --- tautan kartu = URL asli DB, XSS ---
 	e.checkAdminCards(ctx, adm)
 
+	// --- M3: peta provinsi aktif + chart entitas ---
+	e.checkPeta(ctx, adm, sid)
+	e.petaShot(adm, "m3-peta-1536-light.png", shots)
+
 	// --- screenshot & axe light ---
 	adm.setPhase("screenshot-light")
 	_, _ = evalJS[bool](adm.ctx, `(function(){window.scrollTo(0,0);var m=document.querySelector('main');if(m)m.scrollTop=0;return true})()`, 2*time.Second, false)
@@ -530,6 +540,7 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 				*shots = append(*shots, s.name)
 			}
 		}
+		e.petaShot(adm, "m3-peta-1536-dark.png", shots)
 	}
 
 	return resultsURL

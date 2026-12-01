@@ -534,3 +534,32 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   global dapat menampilkannya sebagai hasil YouTube/TikTok sendiri (judul sama dengan video, sumber "transkrip");
   pengelompokan kartu video+transkrip di UI belum dibuat. whisper-server yang tertinggal saat opini.exe dibunuh paksa
   (bukan berhenti normal) tidak ikut mati (belum memakai Windows Job Object).
+
+## ADR-M3-peta-entitas — Peta provinsi SVG inline + kartu entitas HTML, antarmuka `EntitasSumber`, dasbor survei minimal (2026-12-02)
+- **Konteks:** M3 meminta chart entitas teratas (PER/ORG/LOC) dan peta provinsi aktif di halaman hasil pencarian & dasbor
+  survei; klik provinsi memfilter kartu. Agregasi entitas dibuat agen NER (cabang terpisah) sehingga di basis `m0b-done`
+  belum ada; dasbor survei juga belum ada (menu `/survei` masih placeholder).
+- **Keputusan:**
+  - Geometri: `cahyadsn/wilayah_boundaries` (MIT, 38 provinsi, kode identik dengan gazetteer `internal/geo`) disederhanakan
+    `internal/tools/petagen` → `web/static/geo/provinsi-38.json` (31 KB). `web/static/static.go` kini juga menyematkan
+    `geo/` (sudah disebut di komentar paket). Peta dirender **SVG inline server-side** (bukan ECharts `registerMap`):
+    tanpa fetch, tanpa CLS (rasio tetap), tiap provinsi `<a href="?prov=XX">` (jalan tanpa JS, fokus keyboard, label
+    aksesibel), warna choropleth kelas `lvl-0..5`. Skala **log** `ceil(5·ln(1+n)/ln(1+max))` (Go `views.PetaLevel` =
+    `peta.js level`, kasus bersama `testdata/peta_level_cases.json`): provinsi lokasi isu biasanya dominan (fixture:
+    Jakarta 59 vs Jawa Barat 4) dan skala linear membuat provinsi lain tampak kosong.
+  - Data peta halaman hasil = `stats.regions`/`geo_coverage` yang sudah ada (ikut SSE; `live.js` → `Peta.update`).
+    Klik provinsi → `GET <api>/wilayah?prov=XX` (htmx): panel kartu post yang menyebut provinsi (≤ 24, terbaru) + kartu
+    entitas terfilter provinsi (`hx-swap-oob`); `?prov=` disinkronkan ke URL dan dirender server saat muat ulang.
+  - Entitas: antarmuka `search.EntitasSumber`; implementasi `EntitasDB` membaca tabel `entities` (00001) dan, bila ada,
+    `entity_runs` (migrasi agen NER) untuk cakupan & polling 30 s. Tipe NERGrit dipetakan PER → Orang; ORG, NOR →
+    Organisasi; GPE, LOC, FAC → Lokasi; digabung per `norm` (fallback `lower(text)`), dihitung per post berbeda, lintas
+    `model_version`. Tanpa entitas & tanpa `entity_runs` → state kosong "Belum tersedia" (bukan galat). Kartu dirender
+    HTML (bar CSS), bukan canvas, sehingga terbaca pembaca layar tanpa tabel terpisah dan tidak bergantung pada builder
+    `entitas` di `charts.js` milik agen NER (saat merge, `ChartCard("entitas", …)` agen NER diganti `EntitasCard`; field
+    `top_entities_typed` stats tetap boleh dipakai chart lain).
+  - Dasbor survei minimal `GET /survei/{id}` (+ `/api/survei/{id}/wilayah|entitas`): ringkasan, entitas, peta, klik
+    provinsi — lingkup `survey_posts` (status ≠ `dikecualikan`), scope `survey:<id>`. Halaman survei lengkap (daftar,
+    pembuatan, Simpan sebagai Survei) tetap milik milestone survei.
+- **Konsekuensi:** Halaman hasil +±10 KB gzip HTML (SVG). Provinsi kecil (DKI, DIY) sulit diklik di peta → daftar
+  "Provinsi teratas" dan tabel provinsi menyediakan tautan filter yang sama. Pulau sangat kecil tidak tampak di peta
+  (post tetap terhitung).
