@@ -11,3 +11,8 @@ const Available = false
 func New(_ context.Context, _ Options) (Classifier, error) {
 	return nil, ErrButuhBuildGPU
 }
+
+// NewEmbedder pada build non-gpu selalu gagal dengan ErrButuhBuildGPU.
+func NewEmbedder(_ context.Context, _ Options) (Embedder, error) {
+	return nil, ErrButuhBuildGPU
+}

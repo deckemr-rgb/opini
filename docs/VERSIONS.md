@@ -87,3 +87,49 @@ saat pertama kali di-pull.
 | Nama | Versi | Tanggal cek | URL sumber | Lisensi | Catatan |
 |---|---|---|---|---|---|
 | cahyadsn/wilayah (gazetteer ADM1/ADM2) | commit `c2eff0881e3c75b8822f8c84ea9d23affc11aadb` (`db/wilayah.sql`, Kepmendagri 300.2.2-2138/2025, last edit 2026-02-13) | 2026-12-01 | https://github.com/cahyadsn/wilayah | MIT (dicek via GitHub API `/license` + header file; salinan `internal/geo/LICENSE-wilayah.txt`) | sha256 `wilayah.sql` = `c4c3396d9380d4edee072af1d9dff83573b574d7cd00a6562cf82e200e954031`; hanya level 1-2 (38 provinsi + 514 kab/kota, 14 KB) diekstrak ke `internal/geo/wilayah.tsv` dan disematkan (`go:embed`) — tidak perlu unduhan saat setup. Alias & daftar kata umum disusun sendiri di `internal/geo/geo.go`. |
+
+## Tambahan agen E5 (M0b(2): embedding, kandidat NER/NLI)
+
+### Dependensi image `opini-gpu` (hanya di stage build `deploy/Dockerfile.gpu`, bukan `go.mod` repo)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | Catatan |
+|---|---|---|---|---|---|
+| github.com/gomlx/go-huggingface | v0.4.41 (commit `df777b3e22db1cbe96d902ce4f1e06aec1fd7877`, tag 2026-11-24) | 2026-12-01 | https://proxy.golang.org/github.com/gomlx/go-huggingface/@v/v0.4.41.info | Apache-2.0 | dipin via ARG `GOHF_VERSION`. v0.4.40 (bawaan hugot v0.9.0) men-tokenisasi Unigram secara serakah sehingga hasilnya berbeda dari HF tokenizers. v0.4.41 memakai Viterbi. Ikut menaikkan gomlx v0.28.39 → v0.28.40. Lihat BENCH.md M0b(2) |
+
+### Model (dipakai)
+
+| Model | Revisi HF (sha) | Tanggal cek | Lisensi | Berkas | sha256 | Lokasi |
+|---|---|---|---|---|---|---|
+| intfloat/multilingual-e5-small | `614241f622f53c4eeff9890bdc4f31cfecc418b3` (lastModified 2026-04-02) | 2026-12-01 | MIT | `onnx/model.onnx` (470.268.510 B, ONNX resmi, fp32) | `ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665` | `E:\opini-data\models\onnx\multilingual-e5-small\` |
+| 〃 | 〃 | 〃 | 〃 | `onnx/tokenizer.json` (17.082.730 B) | `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39` | 〃 |
+| 〃 | 〃 | 〃 | 〃 | `onnx/config.json`, `tokenizer_config.json`, `special_tokens_map.json` | lihat baris di bawah tabel | 〃 |
+
+sha256 berkas kecil e5 (dari `sha256sum`, log `E:\opini-data\logs\m0b-e5-download-*.log`):
+`config.json` `bbb7c1333fc4b3e27fbc9cd5d2070aabcc1d4dfb99917c3633e772f97545a6b6`,
+`tokenizer_config.json` `a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b`,
+`special_tokens_map.json` `d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7`.
+Referensi Python: transformers 5.24.1 + torch 2.15.0+cpu (uv, cache `E:\uv\cache`; bobot `model.safetensors` revisi yang sama di `E:\hf`).
+
+### Kandidat NLI multibahasa (zero-shot, belum diunduh)
+
+Dicek lewat `https://huggingface.co/api/models/<id>?blobs=true` pada 2026-12-01.
+
+| Model | Revisi (sha) | Lisensi | Bahasa `id`? | ONNX resmi di repo | Ukuran | Catatan |
+|---|---|---|---|---|---|---|
+| **MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7** (REKOMENDASI) | `b5113eb38ab63efdd7f280f8c144ea8b13f978ce` | MIT | ya (27 bahasa, termasuk `id`) | ya: `onnx/model.onnx` 1.116.115.065 B (sha256 `e9238a33e07411eae1d1cef1d5f22e5f556717ce586c827581bb59598a45fe37`), `onnx/model_quantized.onnx` 338.679.133 B (sha256 `18307c3bcb5d896a624c077af061b259d341829f3d13c8b3d49a044e28d4fe6a`) | safetensors 557.652.046 B | `tokenizer.json` (Unigram/SentencePiece) ada di root, jadi butuh go-huggingface ≥ v0.4.41. Dilatih NLI 2,7 juta pasangan termasuk bahasa Indonesia. Cocok untuk pipeline `ZeroShotClassification` hugot |
+| MoritzLaurer/mDeBERTa-v3-base-mnli-xnli | `8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c` | MIT | tidak tercantum (16 bahasa XNLI) | ya (`onnx/model.onnx` 1,12 GB, sha256 `7d39629484bdad052176a0cff26ffe408d8c2b69c7abd242716fee320badd661`) | 558 MB | cadangan. XNLI tidak memuat bahasa Indonesia (hanya transfer lintas bahasa) |
+| MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli | `0a71e92a985b6e1ad1828cf67ce9c459639c1dca` | MIT | tidak tercantum | ya (`onnx/model.onnx` 428 MB, sha256 `79f8cda2b1230585a95ea0514a6f1bd21c5c986ba0529bb3261213a3e195fa6e`) | 428 MB | opsi ringan/cepat, akurasi lebih rendah |
+
+### Kandidat NER Indonesia (belum diunduh)
+
+| Model | Revisi (sha) | Lisensi | ONNX resmi | Ukuran | Label | Catatan |
+|---|---|---|---|---|---|---|
+| **cahya/bert-base-indonesian-NER** (REKOMENDASI) | `a3a3fa494cf7555ef87f446af5e826de3ed181c0` | MIT | tidak (hanya `pytorch_model.bin`, `vocab.txt`, tanpa `tokenizer.json`) | 442.643.905 B | 39 label BIO gaya OntoNotes/NERGrit: PER, ORG, GPE, LOC, FAC, EVT, DAT, MON, LAW, NOR, … | ±131 rb unduhan/bulan, paling banyak dipakai. Perlu ekspor `optimum-cli export onnx --task token-classification` (optimum menulis `tokenizer.json` WordPiece dari `vocab.txt`), lalu pin revisi. WordPiece tidak terkena bug Unigram |
+| cahya/xlm-roberta-base-indonesian-NER | `e5e2bcbe23f1cffcea7119f4da833b3f49a7f913` | **tidak dicantumkan** | tidak | 1,11 GB | 39 label sama | tanpa lisensi → jangan dipakai |
+| w11wo/indonesian-roberta-base-nerp-tagger | `3d990bf192f78cdb54944a3c1130d58636e49cf3` | MIT | tidak (ada `tokenizer.json`) | 496 MB | NERP IndoNLU: PPL/PLC/EVT/IND/FNB | label kasar, 49 unduhan; cadangan |
+| hathappend/cahya-bert-base-indonesian-ner-onnx | `edc20b63da11d3589af2f0228496589b346d0c26` | **tidak dicantumkan** | ya (hanya `model_quantized.onnx` 110 MB, pihak ketiga) | 110 MB | 39 label cahya | ekspor pihak ketiga tanpa lisensi, jadi lebih baik ekspor sendiri |
+| Davlan/xlm-roberta-base-ner-hrl | `253f557bd8249b8515114cfd7f71974fe5fa4d2f` | AFL-3.0 | tidak (tanpa `tokenizer.json`) | 1,11 GB | PER/ORG/LOC/DATE | 10 bahasa high-resource, **tanpa** bahasa Indonesia |
+| Babelscape/wikineural-multilingual-ner | `bed6ee7a45d2827b6c90a4fd7983f0241ae0a5c1` | CC-BY-NC-SA-4.0 | tidak | 709 MB | PER/ORG/LOC/MISC | non-komersial dan tanpa bahasa Indonesia, jadi ditolak |
+
+Rekomendasi: NLI memakai **mDeBERTa-v3-base-xnli-multilingual-nli-2mil7**. Coba `model_quantized.onnx` di CPU, dan fp32 `model.onnx` di CUDA (1,1 GB VRAM).
+NER memakai **cahya/bert-base-indonesian-NER**, diekspor sendiri ke ONNX. Bench singkat NER/NLI belum dijalankan (di luar cakupan smoke M0b(2)).

@@ -26,14 +26,17 @@ func init() {
 }
 
 // defaultModelDir: di container opini-gpu model di-mount ke /models; di Windows pakai OPINI_DATA.
-func defaultModelDir() string {
+func defaultModelDir() string { return modelDir("indonesian-roberta-sentiment") }
+
+// modelDir mengembalikan folder model ONNX bernama name.
+func modelDir(name string) string {
 	if v := os.Getenv("OPINI_MODELS_DIR"); v != "" {
-		return filepath.Join(v, "onnx", "indonesian-roberta-sentiment")
+		return filepath.Join(v, "onnx", name)
 	}
 	if fi, err := os.Stat("/models"); err == nil && fi.IsDir() {
-		return "/models/onnx/indonesian-roberta-sentiment"
+		return "/models/onnx/" + name
 	}
-	return `E:\opini-data\models\onnx\indonesian-roberta-sentiment`
+	return `E:\opini-data\models\onnx\` + name
 }
 
 func runBenchEncoder(ctx context.Context, args []string) error {
