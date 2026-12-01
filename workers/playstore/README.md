@@ -25,5 +25,5 @@ Kontrak JSONL KONSEP §5 (`internal/collect/external`). Tanpa akun, endpoint pub
 npm_config_cache='E:\opini-data\npm-cache' npm ci
 npm test                                   # node --test (pakai klien palsu, tanpa jaringan)
 # rekam ulang fixture (jaringan, ≤50 ulasan):
-echo '{"query":"bpjs","since":"2026-11-20T00:00:00Z","limit":40}' | OPINI_ANON_SALT=acak-$RANDOM node playstore.mjs > ../../testdata/playstore/bpjs.jsonl
+echo '{"query":"bpjs","since":"2026-11-20T00:00:00Z","limit":40}' | OPINI_ANON_SALT=$(node -p "crypto.randomBytes(16).toString('hex')") node playstore.mjs > ../../testdata/playstore/bpjs.jsonl
 ```

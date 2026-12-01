@@ -31,25 +31,19 @@ function finish (code) {
   process.stdout.write('', () => process.exit(code));
 }
 
-// Baca Request: baris pertama yang bisa di-parse sebagai JSON (atau gabungan baris bila Request
-// dikirim berformat rapi). Sisa baris dipantau untuk {"type":"cancel"}.
+// Baca Request: baris pertama yang tidak kosong (kontrak: satu baris JSON). Tidak menunggu baris
+// lanjutan: runner membiarkan stdin terbuka untuk cancel, jadi menunggu "JSON multi-baris" pada
+// baris rusak akan menggantung alih-alih exit 13. Sisa baris dipantau untuk {"type":"cancel"}.
 function readRequest () {
   return new Promise((resolve, reject) => {
     const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-    let buf = '';
     let got = false;
     rl.on('line', (line) => {
       const s = line.replace(/^﻿/, '').trim();
       if (!s) return;
       if (!got) {
-        buf += s;
-        try {
-          JSON.parse(buf);
-        } catch {
-          return; // mungkin JSON multi-baris
-        }
         got = true;
-        resolve(buf);
+        resolve(s); // parseRequest yang melaporkan JSON rusak (exit 13)
         return;
       }
       try {
@@ -61,8 +55,7 @@ function readRequest () {
     });
     rl.on('close', () => {
       if (!got) {
-        if (buf) resolve(buf); // biar parseRequest yang melaporkan JSON rusak
-        else reject(Object.assign(new Error('stdin kosong: Request tidak diterima'), { code: EXIT.BAD_INPUT }));
+        reject(Object.assign(new Error('stdin kosong: Request tidak diterima'), { code: EXIT.BAD_INPUT }));
       }
     });
   });

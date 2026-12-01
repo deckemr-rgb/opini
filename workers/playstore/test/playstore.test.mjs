@@ -188,6 +188,19 @@ test('proses: kode keluar 10/12/13', async () => {
   assert.equal((await runWorker('{"Query":"   "}\r\n')).code, 13);
 });
 
+test('proses: Request rusak saat stdin tetap terbuka (runner) → exit 13, tidak menggantung', async () => {
+  const code = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [worker], {
+      env: { ...process.env, OPINI_GPLAY_MODULE: path.join(here, 'fake-gplay.mjs'), OPINI_PAUSE_MS: '0' },
+      stdio: ['pipe', 'ignore', 'ignore']
+    });
+    const guard = setTimeout(() => p.kill(), 5000);
+    p.on('close', (c) => { clearTimeout(guard); resolve(c); });
+    p.stdin.write('{"type":"request", rusak\n'); // stdin sengaja tidak ditutup
+  });
+  assert.equal(code, 13);
+});
+
 test('proses: tanpa aplikasi → done count 0', async () => {
   const r = await runWorker('{"Query":"zzz"}\n', { FAKE_GPLAY_MODE: 'empty' });
   assert.equal(r.code, 0);
