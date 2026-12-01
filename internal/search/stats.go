@@ -2,14 +2,19 @@ package search
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/opini-riset/opini/internal/ingest"
 )
@@ -173,6 +178,96 @@ func pairsQuery(ctx context.Context, db *pgxpool.Pool, sql string, args ...any) 
 	return out, rows.Err()
 }
 
+// ---- R20: stats ringan untuk sesi besar ----
+//
+// Dulu computeStats menjalankan 10 query berurutan (masing-masing mengulang CTE sessionPosts),
+// meregex teks penuh semua post sesi, dan menarik + menormalisasi 2000 teks penuh setiap hitung.
+// Sekarang (keluaran identik, diuji terhadap salinan versi lama di stats_besar_test.go):
+//   - Query yang selalu perlu (ringkasan, sumber unik, video, daftar post sesi + xmin, sidik
+//     post_links) berjalan PARALEL dalam satu errgroup.
+//   - Bagian berat (timeline, jam, domain, tautan, hashtag, istilah) di-cache per sesi dan hanya
+//     dihitung ulang bila sidik sesi berubah: himpunan (post_pk, xmin) post sesi + (post_pk, url,
+//     xmin) post_links-nya. xmin berubah pada SETIAP UPDATE baris, jadi post baru, enrich teks,
+//     thumbnail, metrik — semuanya membatalkan cache; label sentimen tidak (ringkasan selalu dihitung).
+//   - Hashtag & istilah teratas inkremental per post: hanya post baru/berubah yang teksnya diambil
+//     dan diproses; kontribusi post lama dikurangkan saat post keluar jendela/berubah.
+
+const (
+	termWindowSize  = 2000 // = LIMIT 2000 versi lama
+	statsSesiMax    = 8    // sesi yang cache inkrementalnya disimpan (LRU)
+	statsSesiMaxIdl = 15 * time.Minute
+)
+
+// statsSesi cache inkremental satu sesi. mu memegang seluruh perhitungan (satu hitung per sesi).
+type statsSesi struct {
+	mu   sync.Mutex
+	used time.Time
+
+	heavyOK          bool
+	fpPosts, fpLinks string
+	heavy            heavyStats
+
+	tags  map[int64]postTags // semua post sesi → hashtag (unik, sudah lower) + xmin saat diproses
+	terms *termWindow
+}
+
+type postTags struct {
+	xmin int64
+	tags []string
+}
+
+// heavyStats bagian stats yang hanya bergantung pada posts + post_links sesi.
+type heavyStats struct {
+	Timeline          []Pair
+	TimelineByChannel map[string][]Pair
+	Hours             [][3]int
+	TopTerms          []Pair
+	TopHashtags       []Pair
+	TopDomains        []Pair
+	TopLinks          []TopLink
+}
+
+var (
+	sesiMu   sync.Mutex
+	sesiPeta = map[string]*statsSesi{}
+)
+
+func ambilSesi(sid string) *statsSesi {
+	sesiMu.Lock()
+	defer sesiMu.Unlock()
+	now := time.Now()
+	c := sesiPeta[sid]
+	if c == nil {
+		c = &statsSesi{tags: map[int64]postTags{}, terms: newTermWindow()}
+		sesiPeta[sid] = c
+	}
+	c.used = now
+	// buang sesi menganggur, lalu yang paling lama tidak dipakai bila masih kebanyakan
+	for k, v := range sesiPeta {
+		if k != sid && now.Sub(v.used) > statsSesiMaxIdl {
+			delete(sesiPeta, k)
+		}
+	}
+	for len(sesiPeta) > statsSesiMax {
+		var tua string
+		var t time.Time
+		for k, v := range sesiPeta {
+			if k != sid && (tua == "" || v.used.Before(t)) {
+				tua, t = k, v.used
+			}
+		}
+		delete(sesiPeta, tua)
+	}
+	return c
+}
+
+// postSesi satu baris daftar post sesi.
+type postSesi struct {
+	pk      int64
+	xmin    int64
+	created *time.Time
+}
+
 func computeStats(ctx context.Context, db *pgxpool.Pool, sid string) (Stats, error) {
 	s := Stats{
 		ByChannel: map[string]int{}, SentimentByChannel: map[string]Sentiment{}, Timeline: []Pair{},
@@ -181,7 +276,117 @@ func computeStats(ctx context.Context, db *pgxpool.Pool, sid string) (Stats, err
 	}
 	wrap := func(what string, err error) error { return fmt.Errorf("stats %s sesi %s: %w", what, sid, err) }
 
-	// total, per kanal, sentimen (label terbaru per post), sumber unik, engagement
+	c := ambilSesi(sid)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	// Tahap 1 (paralel): yang selalu dihitung + sidik.
+	var (
+		posts   []postSesi
+		fpLinks string
+		uniq    int
+		videos  = []TopVideo{}
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		if err := statsRingkasan(gctx, db, sid, &s); err != nil {
+			return wrap("ringkasan", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := db.Query(gctx, `WITH `+sessionPosts+`
+SELECT p.post_pk, p.xmin::text::bigint, p.created_at FROM sp JOIN posts p USING (post_pk)`, sid)
+		if err != nil {
+			return wrap("daftar post", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p postSesi
+			if err := rows.Scan(&p.pk, &p.xmin, &p.created); err != nil {
+				return wrap("scan daftar post", err)
+			}
+			posts = append(posts, p)
+		}
+		if err := rows.Err(); err != nil {
+			return wrap("daftar post", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		if err := db.QueryRow(gctx, `WITH `+sessionPosts+`
+SELECT count(*)::text || '/' || COALESCE(md5(string_agg(pl.post_pk::text || ' ' || pl.url || ' ' || pl.xmin::text,
+  E'\n' ORDER BY pl.post_pk, pl.url)), '')
+FROM sp JOIN post_links pl USING (post_pk)`, sid).Scan(&fpLinks); err != nil {
+			return wrap("sidik tautan", err)
+		}
+		return nil
+	})
+	// sumber unik: outlet berita, atau author_hash per scope sesi (ADR-001: analisis tidak pernah memakai
+	// author_pk, agar crypto-shredding scope memutus keterkaitan penulis lintas scope).
+	g.Go(func() error {
+		if err := db.QueryRow(gctx, `WITH `+sessionPosts+`
+SELECT count(DISTINCT COALESCE(NULLIF(p.outlet, ''), 'a:' || encode(sa.author_hash, 'hex'), p.platform || ':' || p.native_id))
+FROM sp JOIN posts p USING (post_pk)
+LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`, sid, scopeOf(sid)).Scan(&uniq); err != nil {
+			return wrap("sumber unik", err)
+		}
+		return nil
+	})
+	// video: bergantung juga pada post YouTube DI LUAR sesi (judul/gambar/view) → selalu dihitung
+	g.Go(func() error {
+		v, err := statsVideo(gctx, db, sid)
+		if err != nil {
+			return wrap("video", err)
+		}
+		videos = v
+		return nil
+	})
+	if err := g.Wait(); err != nil {
+		return s, err
+	}
+	if s.Total == 0 {
+		return s, nil
+	}
+	s.UniqueSources = uniq
+	s.TopVideos = videos
+
+	// Tahap 2: bagian berat, hanya bila sidik berubah.
+	fpPosts := sidikPosts(posts)
+	if !c.heavyOK || c.fpPosts != fpPosts || c.fpLinks != fpLinks {
+		c.heavyOK = false
+		h, err := c.hitungBerat(ctx, db, sid, posts, wrap)
+		if err != nil {
+			return s, err
+		}
+		c.heavy, c.fpPosts, c.fpLinks, c.heavyOK = h, fpPosts, fpLinks, true
+	}
+	h := c.heavy
+	s.Timeline, s.Hours, s.TopTerms, s.TopHashtags, s.TopDomains, s.TopLinks =
+		h.Timeline, h.Hours, h.TopTerms, h.TopHashtags, h.TopDomains, h.TopLinks
+	for k, v := range h.TimelineByChannel {
+		s.TimelineByChannel[k] = v
+	}
+	return s, nil
+}
+
+// sidikPosts sidik himpunan (post_pk, xmin) post sesi.
+func sidikPosts(posts []postSesi) string {
+	ps := make([]postSesi, len(posts))
+	copy(ps, posts)
+	sort.Slice(ps, func(i, j int) bool { return ps[i].pk < ps[j].pk })
+	hs := sha256.New()
+	var b [16]byte
+	for _, p := range ps {
+		binary.LittleEndian.PutUint64(b[:8], uint64(p.pk))
+		binary.LittleEndian.PutUint64(b[8:], uint64(p.xmin))
+		hs.Write(b[:])
+	}
+	return hex.EncodeToString(hs.Sum(nil))
+}
+
+// statsRingkasan: total, per kanal, sentimen (label terbaru per post), engagement.
+func statsRingkasan(ctx context.Context, db *pgxpool.Pool, sid string, s *Stats) error {
 	rows, err := db.Query(ctx, `WITH `+sessionPosts+`,
 lab AS (SELECT DISTINCT ON (l.post_pk) l.post_pk, l.label FROM labels l JOIN sp USING (post_pk)
         WHERE l.task = 'sentiment' ORDER BY l.post_pk, l.created_at DESC)
@@ -191,8 +396,9 @@ SELECT p.platform, count(*), COALESCE(lab.label, ''),
 FROM sp JOIN posts p USING (post_pk) LEFT JOIN lab USING (post_pk)
 GROUP BY p.platform, COALESCE(lab.label, '')`, sid)
 	if err != nil {
-		return s, wrap("ringkasan", err)
+		return err
 	}
+	defer rows.Close()
 	all := sentCount{}
 	per := map[string]*sentCount{}
 	for rows.Next() {
@@ -200,8 +406,7 @@ GROUP BY p.platform, COALESCE(lab.label, '')`, sid)
 		var n int
 		var eng int64
 		if err := rows.Scan(&ch, &n, &label, &eng); err != nil {
-			rows.Close()
-			return s, wrap("scan ringkasan", err)
+			return fmt.Errorf("scan: %w", err)
 		}
 		s.Total += n
 		s.ByChannel[ch] += n
@@ -225,112 +430,124 @@ GROUP BY p.platform, COALESCE(lab.label, '')`, sid)
 			all.neg += n
 		}
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
-		return s, wrap("ringkasan", err)
+		return err
 	}
 	s.Sentiment = all.toSentiment()
 	for ch, c := range per {
 		s.SentimentByChannel[ch] = c.toSentiment()
 	}
-	if s.Total == 0 {
-		return s, nil
-	}
+	return nil
+}
 
-	// sumber unik: outlet berita, atau author_hash per scope sesi (ADR-001: analisis tidak pernah memakai
-	// author_pk, agar crypto-shredding scope memutus keterkaitan penulis lintas scope).
-	if err := db.QueryRow(ctx, `WITH `+sessionPosts+`
-SELECT count(DISTINCT COALESCE(NULLIF(p.outlet, ''), 'a:' || encode(sa.author_hash, 'hex'), p.platform || ':' || p.native_id))
-FROM sp JOIN posts p USING (post_pk)
-LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`, sid, scopeOf(sid)).Scan(&s.UniqueSources); err != nil {
-		return s, wrap("sumber unik", err)
+// statsVideo: post youtube sesi + video yang dirujuk post sesi.
+func statsVideo(ctx context.Context, db *pgxpool.Pool, sid string) ([]TopVideo, error) {
+	rows, err := db.Query(ctx, `WITH `+sessionPosts+`,
+v AS (SELECT p.post_pk, p.native_id AS vid FROM sp JOIN posts p USING (post_pk) WHERE p.platform = 'youtube'
+      UNION ALL SELECT pl.post_pk, pl.video_id FROM sp JOIN post_links pl USING (post_pk)
+      WHERE pl.video_id IS NOT NULL AND pl.kind = 'youtube'),
+top AS (SELECT vid, count(DISTINCT post_pk) AS n FROM v GROUP BY vid)
+SELECT top.vid, top.n, COALESCE(y.title, ''), COALESCE(y.image_hash, '')
+FROM top LEFT JOIN posts y ON y.platform = 'youtube' AND y.native_id = top.vid
+ORDER BY top.n DESC, COALESCE((y.metrics->>'view')::bigint, 0) DESC, top.vid LIMIT 10`, sid)
+	if err != nil {
+		return nil, err
 	}
+	defer rows.Close()
+	out := []TopVideo{}
+	for rows.Next() {
+		var v TopVideo
+		var h string
+		if err := rows.Scan(&v.ID, &v.Refs, &v.Title, &h); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		if h != "" {
+			v.Img = "/img/" + h
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// hitungBerat menghitung bagian berat secara paralel; hashtag & istilah memakai cache per post.
+func (c *statsSesi) hitungBerat(ctx context.Context, db *pgxpool.Pool, sid string, posts []postSesi,
+	wrap func(string, error) error) (heavyStats, error) {
+	h := heavyStats{Timeline: []Pair{}, TimelineByChannel: map[string][]Pair{}, Hours: [][3]int{},
+		TopTerms: []Pair{}, TopHashtags: []Pair{}, TopDomains: []Pair{}, TopLinks: []TopLink{}}
+	g, gctx := errgroup.WithContext(ctx)
 
 	// timeline per jam WIB per kanal
-	rows, err = db.Query(ctx, `WITH `+sessionPosts+`
+	g.Go(func() error {
+		rows, err := db.Query(gctx, `WITH `+sessionPosts+`
 SELECT p.platform, to_char(date_trunc('hour', COALESCE(p.created_at, p.first_collected_at) AT TIME ZONE 'Asia/Jakarta'),
   'YYYY-MM-DD"T"HH24:MI') AS ts, count(*)
 FROM sp JOIN posts p USING (post_pk) GROUP BY 1, 2 ORDER BY 2`, sid)
-	if err != nil {
-		return s, wrap("timeline", err)
-	}
-	tot := map[string]int{}
-	for rows.Next() {
-		var ch, ts string
-		var n int
-		if err := rows.Scan(&ch, &ts, &n); err != nil {
-			rows.Close()
-			return s, wrap("scan timeline", err)
+		if err != nil {
+			return wrap("timeline", err)
 		}
-		s.TimelineByChannel[ch] = append(s.TimelineByChannel[ch], Pair{ts, n})
-		tot[ts] += n
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return s, wrap("timeline", err)
-	}
-	keys := make([]string, 0, len(tot))
-	for k := range tot {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		s.Timeline = append(s.Timeline, Pair{k, tot[k]})
-	}
+		defer rows.Close()
+		tot := map[string]int{}
+		for rows.Next() {
+			var ch, ts string
+			var n int
+			if err := rows.Scan(&ch, &ts, &n); err != nil {
+				return wrap("scan timeline", err)
+			}
+			h.TimelineByChannel[ch] = append(h.TimelineByChannel[ch], Pair{ts, n})
+			tot[ts] += n
+		}
+		if err := rows.Err(); err != nil {
+			return wrap("timeline", err)
+		}
+		keys := make([]string, 0, len(tot))
+		for k := range tot {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			h.Timeline = append(h.Timeline, Pair{k, tot[k]})
+		}
+		return nil
+	})
 
 	// jam × hari (WIB)
-	rows, err = db.Query(ctx, `WITH `+sessionPosts+`
+	g.Go(func() error {
+		rows, err := db.Query(gctx, `WITH `+sessionPosts+`
 SELECT extract(isodow FROM p.created_at AT TIME ZONE 'Asia/Jakarta')::int,
   extract(hour FROM p.created_at AT TIME ZONE 'Asia/Jakarta')::int, count(*)
 FROM sp JOIN posts p USING (post_pk) WHERE p.created_at IS NOT NULL AND p.created_at_precision IN ('exact','relative')
 GROUP BY 1, 2 ORDER BY 1, 2`, sid)
-	if err != nil {
-		return s, wrap("jam", err)
-	}
-	for rows.Next() {
-		var h [3]int
-		if err := rows.Scan(&h[0], &h[1], &h[2]); err != nil {
-			rows.Close()
-			return s, wrap("scan jam", err)
+		if err != nil {
+			return wrap("jam", err)
 		}
-		s.Hours = append(s.Hours, h)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return s, wrap("jam", err)
-	}
+		defer rows.Close()
+		for rows.Next() {
+			var x [3]int
+			if err := rows.Scan(&x[0], &x[1], &x[2]); err != nil {
+				return wrap("scan jam", err)
+			}
+			h.Hours = append(h.Hours, x)
+		}
+		if err := rows.Err(); err != nil {
+			return wrap("jam", err)
+		}
+		return nil
+	})
 
-	// istilah teratas dari text_norm (+ judul) 2000 post terbaru
-	rows, err = db.Query(ctx, `WITH `+sessionPosts+`
-SELECT COALESCE(lower(p.title), '') || ' ' || p.text_norm FROM sp JOIN posts p USING (post_pk)
-ORDER BY p.created_at DESC NULLS LAST LIMIT 2000`, sid)
-	if err != nil {
-		return s, wrap("teks", err)
-	}
-	texts, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return s, wrap("teks", err)
-	}
-	for _, tc := range ingest.TopTerms(normalizeAll(texts), 20) {
-		s.TopTerms = append(s.TopTerms, Pair{tc.Term, tc.Count})
-	}
-
-	if s.TopHashtags, err = pairsQuery(ctx, db, `WITH `+sessionPosts+`
-SELECT '#' || lower(m[1]), count(DISTINCT p.post_pk) FROM sp JOIN posts p USING (post_pk),
-  LATERAL regexp_matches(p.text, '#([[:alnum:]_]{2,60})', 'g') m
-GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20`, sid); err != nil {
-		return s, wrap("hashtag", err)
-	}
-
-	if s.TopDomains, err = pairsQuery(ctx, db, `WITH `+sessionPosts+`,
+	g.Go(func() error {
+		var err error
+		if h.TopDomains, err = pairsQuery(gctx, db, `WITH `+sessionPosts+`,
 d AS (SELECT p.post_pk, lower(p.outlet) AS dom FROM sp JOIN posts p USING (post_pk) WHERE COALESCE(p.outlet, '') <> ''
       UNION SELECT pl.post_pk, lower(pl.domain) FROM sp JOIN post_links pl USING (post_pk) WHERE pl.domain <> '')
 SELECT dom, count(DISTINCT post_pk) FROM d WHERE dom NOT IN ('news.google.com') GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15`, sid); err != nil {
-		return s, wrap("domain", err)
-	}
+			return wrap("domain", err)
+		}
+		return nil
+	})
 
 	// tautan: artikel berita sesi + tautan berita/lain yang dibagikan post sesi
-	rows, err = db.Query(ctx, `WITH `+sessionPosts+`,
+	g.Go(func() error {
+		rows, err := db.Query(gctx, `WITH `+sessionPosts+`,
 l AS (SELECT p.post_pk, COALESCE(p.canonical_url, p.url_public) AS u FROM sp JOIN posts p USING (post_pk)
       WHERE p.platform = 'news' AND p.url_resolved
       UNION ALL SELECT pl.post_pk, COALESCE(pl.canonical_url, pl.url) FROM sp JOIN post_links pl USING (post_pk)
@@ -342,62 +559,338 @@ FROM top LEFT JOIN LATERAL (
   WHERE p.platform = 'news' AND COALESCE(p.canonical_url, p.url_public) = top.u
   ORDER BY p.image_hash IS NULL, p.post_pk LIMIT 1) meta ON true
 ORDER BY top.n DESC, top.u`, sid)
-	if err != nil {
-		return s, wrap("tautan", err)
-	}
-	for rows.Next() {
-		var l TopLink
-		var h string
-		if err := rows.Scan(&l.URL, &l.Shares, &l.Title, &h); err != nil {
-			rows.Close()
-			return s, wrap("scan tautan", err)
+		if err != nil {
+			return wrap("tautan", err)
 		}
-		if h != "" {
-			l.Img = "/img/" + h
+		defer rows.Close()
+		for rows.Next() {
+			var l TopLink
+			var hh string
+			if err := rows.Scan(&l.URL, &l.Shares, &l.Title, &hh); err != nil {
+				return wrap("scan tautan", err)
+			}
+			if hh != "" {
+				l.Img = "/img/" + hh
+			}
+			h.TopLinks = append(h.TopLinks, l)
 		}
-		s.TopLinks = append(s.TopLinks, l)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return s, wrap("tautan", err)
-	}
+		if err := rows.Err(); err != nil {
+			return wrap("tautan", err)
+		}
+		return nil
+	})
 
-	// video: post youtube sesi + video yang dirujuk post sesi
-	rows, err = db.Query(ctx, `WITH `+sessionPosts+`,
-v AS (SELECT p.post_pk, p.native_id AS vid FROM sp JOIN posts p USING (post_pk) WHERE p.platform = 'youtube'
-      UNION ALL SELECT pl.post_pk, pl.video_id FROM sp JOIN post_links pl USING (post_pk)
-      WHERE pl.video_id IS NOT NULL AND pl.kind = 'youtube'),
-top AS (SELECT vid, count(DISTINCT post_pk) AS n FROM v GROUP BY vid)
-SELECT top.vid, top.n, COALESCE(y.title, ''), COALESCE(y.image_hash, '')
-FROM top LEFT JOIN posts y ON y.platform = 'youtube' AND y.native_id = top.vid
-ORDER BY top.n DESC, COALESCE((y.metrics->>'view')::bigint, 0) DESC, top.vid LIMIT 10`, sid)
-	if err != nil {
-		return s, wrap("video", err)
-	}
-	for rows.Next() {
-		var v TopVideo
-		var h string
-		if err := rows.Scan(&v.ID, &v.Refs, &v.Title, &h); err != nil {
-			rows.Close()
-			return s, wrap("scan video", err)
+	g.Go(func() error {
+		p, err := c.hashtag(gctx, db, posts)
+		if err != nil {
+			return wrap("hashtag", err)
 		}
-		if h != "" {
-			v.Img = "/img/" + h
+		h.TopHashtags = p
+		return nil
+	})
+	g.Go(func() error {
+		p, err := c.terms.update(gctx, db, posts)
+		if err != nil {
+			return wrap("teks", err)
 		}
-		s.TopVideos = append(s.TopVideos, v)
+		h.TopTerms = p
+		return nil
+	})
+	if err := g.Wait(); err != nil {
+		return h, err
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return s, wrap("video", err)
-	}
-	return s, nil
+	return h, nil
 }
 
-// normalizeAll: judul sudah di-lower tapi belum dinormalisasi seperti text_norm.
-func normalizeAll(texts []string) []string {
-	out := make([]string, len(texts))
-	for i, t := range texts {
-		out[i] = ingest.NormalizeText(t)
+// statsFetchChunk ukuran potongan post_pk per query pengambilan teks (paralel bila banyak).
+const statsFetchChunk = 1000
+
+// fetchParalel memecah pks per statsFetchChunk dan menjalankan f per potongan (maks 4 sekaligus).
+func fetchParalel(ctx context.Context, pks []int64, f func(context.Context, []int64) error) error {
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(4)
+	for i := 0; i < len(pks); i += statsFetchChunk {
+		part := pks[i:min(i+statsFetchChunk, len(pks))]
+		g.Go(func() error { return f(gctx, part) })
+	}
+	return g.Wait()
+}
+
+// hashtag teratas: '#'+lower(tag), jumlah post berbeda; regex hanya untuk post baru/berubah.
+func (c *statsSesi) hashtag(ctx context.Context, db *pgxpool.Pool, posts []postSesi) ([]Pair, error) {
+	ada := make(map[int64]struct{}, len(posts))
+	var perlu []int64
+	for _, p := range posts {
+		ada[p.pk] = struct{}{}
+		if e, ok := c.tags[p.pk]; !ok || e.xmin != p.xmin {
+			perlu = append(perlu, p.pk)
+		}
+	}
+	for pk := range c.tags {
+		if _, ok := ada[pk]; !ok {
+			delete(c.tags, pk)
+		}
+	}
+	var mu sync.Mutex
+	err := fetchParalel(ctx, perlu, func(ctx context.Context, pks []int64) error {
+		rows, err := db.Query(ctx, `
+SELECT p.post_pk, p.xmin::text::bigint,
+  COALESCE(array_agg(DISTINCT '#' || lower(m[1])) FILTER (WHERE m IS NOT NULL), '{}')
+FROM posts p LEFT JOIN LATERAL regexp_matches(p.text, '#([[:alnum:]_]{2,60})', 'g') m ON true
+WHERE p.post_pk = ANY($1) GROUP BY p.post_pk, p.xmin`, pks)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var pk, xmin int64
+			var tags []string
+			if err := rows.Scan(&pk, &xmin, &tags); err != nil {
+				return fmt.Errorf("scan: %w", err)
+			}
+			mu.Lock()
+			c.tags[pk] = postTags{xmin: xmin, tags: tags}
+			mu.Unlock()
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	count := map[string]int{}
+	for _, p := range posts {
+		for _, t := range c.tags[p.pk].tags {
+			count[t]++
+		}
+	}
+	// Urutan akhir (jumlah turun, lalu tag menurut collation DB) diserahkan ke Postgres agar persis
+	// sama dengan versi lama; yang dikirim hanya kandidat yang bisa masuk 20 besar.
+	ts, ns := kandidatTeratas(count, 20)
+	if len(ts) == 0 {
+		return []Pair{}, nil
+	}
+	return pairsQuery(ctx, db, `SELECT t, n FROM unnest($1::text[], $2::int[]) AS x(t, n) ORDER BY 2 DESC, 1 LIMIT 20`, ts, ns)
+}
+
+// kandidatTeratas entri dengan jumlah ≥ jumlah terbesar ke-n (termasuk seri).
+func kandidatTeratas(count map[string]int, n int) ([]string, []int32) {
+	if len(count) == 0 {
+		return nil, nil
+	}
+	vals := make([]int, 0, len(count))
+	for _, v := range count {
+		vals = append(vals, v)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(vals)))
+	batas := vals[min(n, len(vals))-1]
+	var ts []string
+	var ns []int32
+	for k, v := range count {
+		if v >= batas {
+			ts = append(ts, k)
+			ns = append(ns, int32(v))
+		}
+	}
+	return ts, ns
+}
+
+// ---- istilah teratas inkremental (setara ingest.TopTerms atas 2000 post terbaru) ----
+
+// termWindow menyimpan, untuk tiap post di jendela 2000 post terbaru, deret id kata konten
+// (0 = pemisah: kata non-konten), dan agregat hitungan unigram/bigram jendela. Kata diinternir per
+// sesi. Catatan: status kata konten (stopword) dibekukan saat kata pertama kali dilihat; kamus
+// stopword/slang dimuat sekali saat startup (ingest.LoadDict), jadi ini setara.
+type termWindow struct {
+	ids    map[string]uint32
+	words  []string // id → kata (indeks 0 tidak dipakai)
+	posts  map[int64]termPost
+	counts map[uint64]int32 // unigram: id; bigram: id1<<32 | id2
+}
+
+type termPost struct {
+	xmin int64
+	seq  []uint32
+}
+
+func newTermWindow() *termWindow {
+	return &termWindow{ids: map[string]uint32{}, words: []string{""},
+		posts: map[int64]termPost{}, counts: map[uint64]int32{}}
+}
+
+func isNumericWord(w string) bool {
+	for _, r := range w {
+		if !unicode.IsNumber(r) && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// isContentWord salinan ingest.contentWord (tidak diekspor); kesetaraan dijaga test pembanding.
+func isContentWord(w string) bool {
+	return utf8.RuneCountInString(w) >= 2 && !isNumericWord(w) && !ingest.IsStopword(w)
+}
+
+// seqOf mengubah teks ternormalisasi menjadi deret id (0 berurutan dipadatkan menjadi satu).
+func (w *termWindow) seqOf(textNorm string) []uint32 {
+	toks := ingest.Tokens(textNorm)
+	seq := make([]uint32, 0, len(toks))
+	for _, t := range toks {
+		id, ok := w.ids[t]
+		if !ok {
+			if isContentWord(t) {
+				id = uint32(len(w.words))
+				w.words = append(w.words, t)
+			}
+			w.ids[t] = id // 0 = bukan kata konten
+		}
+		if id == 0 && len(seq) > 0 && seq[len(seq)-1] == 0 {
+			continue
+		}
+		seq = append(seq, id)
+	}
+	return seq
+}
+
+func (w *termWindow) apply(seq []uint32, d int32) {
+	for i, id := range seq {
+		if id == 0 {
+			continue
+		}
+		w.counts[uint64(id)] += d
+		if i+1 < len(seq) && seq[i+1] != 0 {
+			w.counts[uint64(id)<<32|uint64(seq[i+1])] += d
+		}
+	}
+}
+
+func (w *termWindow) term(k uint64) string {
+	if k>>32 == 0 {
+		return w.words[k]
+	}
+	return w.words[k>>32] + " " + w.words[k&0xffffffff]
+}
+
+// update menyelaraskan jendela dengan daftar post sesi lalu mengembalikan 20 istilah teratas.
+func (w *termWindow) update(ctx context.Context, db *pgxpool.Pool, posts []postSesi) ([]Pair, error) {
+	win := make([]postSesi, len(posts))
+	copy(win, posts)
+	// = ORDER BY created_at DESC NULLS LAST (seri diputus post_pk menurun) LIMIT 2000
+	sort.Slice(win, func(i, j int) bool {
+		a, b := win[i].created, win[j].created
+		switch {
+		case a == nil && b == nil:
+			return win[i].pk > win[j].pk
+		case a == nil:
+			return false
+		case b == nil:
+			return true
+		case !a.Equal(*b):
+			return a.After(*b)
+		}
+		return win[i].pk > win[j].pk
+	})
+	if len(win) > termWindowSize {
+		win = win[:termWindowSize]
+	}
+	inWin := make(map[int64]int64, len(win))
+	for _, p := range win {
+		inWin[p.pk] = p.xmin
+	}
+	for pk, tp := range w.posts {
+		if x, ok := inWin[pk]; !ok || x != tp.xmin {
+			w.apply(tp.seq, -1)
+			delete(w.posts, pk)
+		}
+	}
+	var perlu []int64
+	for _, p := range win {
+		if _, ok := w.posts[p.pk]; !ok {
+			perlu = append(perlu, p.pk)
+		}
+	}
+	type hasil struct {
+		pk, xmin int64
+		norm     string
+	}
+	var mu sync.Mutex
+	var baru []hasil
+	err := fetchParalel(ctx, perlu, func(ctx context.Context, pks []int64) error {
+		rows, err := db.Query(ctx, `SELECT p.post_pk, p.xmin::text::bigint,
+  COALESCE(lower(p.title), '') || ' ' || p.text_norm FROM posts p WHERE p.post_pk = ANY($1)`, pks)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var part []hasil
+		for rows.Next() {
+			var r hasil
+			var txt string
+			if err := rows.Scan(&r.pk, &r.xmin, &txt); err != nil {
+				return fmt.Errorf("scan: %w", err)
+			}
+			r.norm = ingest.NormalizeText(txt) // judul sudah di-lower tapi belum dinormalisasi
+			part = append(part, r)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		mu.Lock()
+		baru = append(baru, part...)
+		mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range baru {
+		seq := w.seqOf(r.norm)
+		w.apply(seq, 1)
+		w.posts[r.pk] = termPost{xmin: r.xmin, seq: seq}
+	}
+	for k, v := range w.counts {
+		if v == 0 {
+			delete(w.counts, k)
+		}
+	}
+	return w.top(20), nil
+}
+
+// top n istilah: jumlah turun lalu alfabet (urutan byte Go, sama dengan ingest.TopTerms); bigram
+// berjumlah < 2 dibuang.
+func (w *termWindow) top(n int) []Pair {
+	vals := make([]int32, 0, len(w.counts))
+	for k, v := range w.counts {
+		if k>>32 != 0 && v < 2 {
+			continue
+		}
+		vals = append(vals, v)
+	}
+	out := []Pair{}
+	if len(vals) == 0 {
+		return out
+	}
+	sort.Slice(vals, func(i, j int) bool { return vals[i] > vals[j] })
+	batas := vals[min(n, len(vals))-1]
+	type tc struct {
+		t string
+		c int32
+	}
+	var cand []tc
+	for k, v := range w.counts {
+		if v < batas || (k>>32 != 0 && v < 2) {
+			continue
+		}
+		cand = append(cand, tc{w.term(k), v})
+	}
+	sort.Slice(cand, func(i, j int) bool {
+		if cand[i].c != cand[j].c {
+			return cand[i].c > cand[j].c
+		}
+		return cand[i].t < cand[j].t
+	})
+	for i := 0; i < len(cand) && i < n; i++ {
+		out = append(out, Pair{cand[i].t, int(cand[i].c)})
 	}
 	return out
 }

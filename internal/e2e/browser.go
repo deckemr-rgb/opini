@@ -652,6 +652,8 @@ func (e *env) checkAdminCards(ctx context.Context, t *tab) {
 	}
 	r.Add("tautan Buka Sumber/Tonton = URL asli DB", checked > 0 && len(bad) == 0,
 		fmt.Sprintf("%d/%d cocok", checked-len(bad), checked), "semua", strings.Join(first(bad, 3), "; "))
+	// …dan terhadap URL mentah collector (sumber kebenaran; menangkap regresi upsert seperti R3).
+	e.checkRawURLs(ctx, cards)
 
 	// XSS: post XSS (fixture: satu-satunya item portal → prioritas & tanggal teratas) HARUS dirender di
 	// DOM — kartu track (judul literal terlihat sebagai teks) dan rail "Baru masuk" — lalu dipastikan
