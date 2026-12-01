@@ -1,0 +1,196 @@
+package views
+
+// PetaCard kartu "Peta provinsi" (lebar penuh di chart-grid). SVG inline: tiap provinsi = <a> (fallback
+// tanpa JS: ?prov=XX), warna choropleth lvl-0..5 (CSS), peta.js memperbarui warna dari stats live dan
+// memuat panel kartu terfilter lewat htmx tanpa memuat ulang halaman.
+templ PetaCard(vm PetaVM) {
+	<section class="chart-card glass chart-card-wide peta-card" id="peta" aria-labelledby="peta-judul" data-peta data-peta-api={ vm.API } data-peta-page={ vm.PageHref } data-peta-aktif={ vm.Aktif }>
+		<div class="chart-head">
+			<div>
+				<h3 class="chart-title" id="peta-judul">Peta provinsi</h3>
+				<p class="chart-sub">
+					Klik provinsi untuk memfilter kartu · <span data-peta-cakupan>{ coverageText(vm.Coverage) }</span> post terpetakan
+				</p>
+			</div>
+			<button type="button" class="pill-btn" data-peta-tabel aria-expanded="false" aria-controls="peta-tabel">
+				@Icon("table")
+				<span>Lihat tabel</span>
+			</button>
+		</div>
+		<div class="peta-body" data-peta-grafik>
+			<svg class="peta-svg" viewBox={ vm.viewBox() } role="group" aria-label="Peta provinsi Indonesia; tiap provinsi dapat dipilih untuk memfilter kartu" preserveAspectRatio="xMidYMid meet">
+				for _, r := range vm.Rows() {
+					if r.Kode == vm.Aktif {
+						<a href={ provHref(vm.PageHref, r.Kode) } class={ provClass(r, vm.Aktif) } data-prov={ r.Kode } data-nama={ r.Nama } data-n={ itoa(r.N) } aria-label={ provLabel(r.Nama, r.N) } aria-current="true">
+							<title>{ provLabel(r.Nama, r.N) }</title>
+							<path d={ r.D }></path>
+						</a>
+					} else {
+						<a href={ provHref(vm.PageHref, r.Kode) } class={ provClass(r, vm.Aktif) } data-prov={ r.Kode } data-nama={ r.Nama } data-n={ itoa(r.N) } aria-label={ provLabel(r.Nama, r.N) }>
+							<title>{ provLabel(r.Nama, r.N) }</title>
+							<path d={ r.D }></path>
+						</a>
+					}
+				}
+			</svg>
+			<div class="peta-side">
+				<div class="peta-legend" aria-hidden="true">
+					<span>0</span>
+					for i := 0; i <= PetaLevels; i++ {
+						<i class={ "lvl-" + itoa(i) }></i>
+					}
+					<span>terbanyak</span>
+				</div>
+				<p class="peta-side-title">Provinsi teratas</p>
+				<ol class="peta-top" data-peta-top>
+					for _, r := range vm.Top(5) {
+						<li>
+							<a href={ provHref(vm.PageHref, r.Kode) } data-prov={ r.Kode }>
+								<span class="truncate">{ r.Nama }</span>
+								<b class="tabular-nums">{ fmtN(r.N) }</b>
+							</a>
+						</li>
+					}
+					if len(vm.Top(5)) == 0 {
+						<li class="hint">Belum ada post yang menyebut wilayah.</li>
+					}
+				</ol>
+			</div>
+		</div>
+		<div class="chart-table-wrap peta-tabel" id="peta-tabel" hidden>
+			<table class="chart-table">
+				<thead>
+					<tr><th scope="col">Provinsi</th><th scope="col">Post</th><th scope="col"><span class="sr-only">Filter</span></th></tr>
+				</thead>
+				<tbody data-peta-tbody>
+					for _, r := range vm.Ranked() {
+						<tr data-prov-row={ r.Kode }>
+							<td>{ r.Nama }</td>
+							<td class="tabular-nums" data-prov-n={ r.Kode }>{ fmtN(r.N) }</td>
+							<td><a class="link-filter" href={ provHref(vm.PageHref, r.Kode) } data-prov={ r.Kode }>Filter<span class="sr-only">{ " " + r.Nama }</span></a></td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+		<div id="wilayah-panel" class="wilayah-panel" aria-live="polite">
+			if vm.Panel != nil {
+				@WilayahPanel(*vm.Panel)
+			}
+		</div>
+	</section>
+}
+
+// WilayahPanel kartu post yang menyebut satu provinsi (+ oob kartu entitas terfilter). Kode kosong →
+// panel kosong (filter dihapus).
+templ WilayahPanel(vm WilayahVM) {
+	if vm.Kode != "" {
+		<div class="wilayah-head">
+			<p class="text-sm font-bold">
+				@Icon("map-pin")
+				Post yang menyebut <span data-wilayah-nama>{ vm.Nama }</span>
+				<span class="text-muted-foreground font-semibold">({ fmtN(vm.Total) })</span>
+			</p>
+			<button type="button" class="pill-btn" data-peta-hapus>
+				@Icon("filter-x")
+				Hapus filter
+			</button>
+		</div>
+		if len(vm.Cards) == 0 {
+			@EmptyState("Belum ada kartu", "Tidak ada post di lingkup ini yang menyebut "+vm.Nama+".")
+		} else {
+			<div class="carousel" role="region" aria-roledescription="carousel" aria-label={ "Post yang menyebut " + vm.Nama }>
+				<div class="carousel-track" id="track-wilayah" tabindex="0" data-wilayah-track={ vm.Kode }>
+					for _, c := range vm.Cards {
+						@MediaCard(c)
+					}
+				</div>
+				<div class="carousel-nav">
+					<button type="button" class="arrow-btn" data-carousel-prev="track-wilayah" aria-label="Geser kartu wilayah ke kiri">
+						@Icon("chevron-left")
+					</button>
+					<button type="button" class="arrow-btn" data-carousel-next="track-wilayah" aria-label="Geser kartu wilayah ke kanan">
+						@Icon("chevron-right")
+					</button>
+				</div>
+			</div>
+		}
+	}
+	if vm.Entitas != nil {
+		@entitasCard(*vm.Entitas, true)
+	}
+}
+
+// EntitasCard kartu "Entitas teratas" (Orang/Organisasi/Lokasi dari NER). Bar HTML (bukan canvas) →
+// terbaca pembaca layar tanpa tabel terpisah. !Tersedia → state kosong "Belum tersedia".
+templ EntitasCard(vm EntitasVM) {
+	@entitasCard(vm, false)
+}
+
+templ entitasCard(vm EntitasVM, oob bool) {
+	<section
+		class="chart-card glass entitas-card"
+		id="entitas-card"
+		aria-labelledby="entitas-judul"
+		data-entitas={ boolAttr(vm.Tersedia) }
+		if oob {
+			hx-swap-oob="outerHTML"
+		}
+		if vm.Poll {
+			hx-get={ entitasURL(vm) }
+			hx-trigger="every 30s"
+			hx-swap="outerHTML"
+		}
+	>
+		<div class="chart-head">
+			<div>
+				<h3 class="chart-title" id="entitas-judul">Entitas teratas</h3>
+				<p class="chart-sub">
+					Orang, organisasi, dan lokasi yang paling banyak disebut (NER)
+					if t := cakupanText(vm.Cakupan); t != "" {
+						· { t }
+					}
+				</p>
+			</div>
+			if vm.Prov != "" {
+				<span class="chip chip-issue" data-entitas-prov={ vm.Prov }>
+					@Icon("map-pin")
+					{ vm.ProvNama }
+				</span>
+			}
+		</div>
+		if !vm.Tersedia {
+			<div class="chart-empty" data-chart-empty="entitas">
+				@Icon("users")
+				<span class="font-semibold">Belum tersedia</span>
+				<span class="text-xs">{ vm.Alasan }</span>
+			</div>
+		} else {
+			<div class="entitas-grid">
+				for _, g := range vm.Grup {
+					<div class="entitas-col" data-entitas-tipe={ g.Tipe }>
+						<p class="entitas-col-head">
+							@Icon(g.Icon)
+							{ g.Label }
+						</p>
+						if len(g.Items) == 0 {
+							<p class="hint">Belum ada.</p>
+						} else {
+							<ol class="entitas-list">
+								for _, it := range g.Items {
+									<li>
+										<span class="entitas-row">
+											<span class="truncate" title={ it.Nama }>{ it.Nama }</span>
+											<b class="tabular-nums">{ fmtN(it.N) }<span class="sr-only">{ " post" }</span></b>
+										</span>
+										<span class={ "entitas-bar tipe-" + g.Tipe } aria-hidden="true"><i style={ barPct(it.Pct) }></i></span>
+									</li>
+								}
+							</ol>
+						}
+					</div>
+				}
+			</div>
+		}
+	</section>
+}

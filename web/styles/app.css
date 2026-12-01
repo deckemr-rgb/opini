@@ -540,3 +540,58 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .status-chip-sesi { min-width: 5.5rem; justify-content: center; }
 /* Saran varian di hero: tinggi minimum satu baris chip agar hasil fetch tidak mendorong form. */
 #variant-chips { min-height: 34px; }
+
+/* ===== M3: Peta provinsi aktif + entitas teratas ===== */
+.chart-card-wide { grid-column: 1 / -1; }
+.peta-body { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: start; }
+/* rasio tetap 1000:376 (viewBox) → tinggi dipesan sejak awal (CLS) */
+.peta-svg { width: 100%; height: auto; aspect-ratio: 1000 / 376; display: block; }
+.peta-svg .prov path {
+  fill: var(--peta-0); stroke: var(--peta-garis); stroke-width: .6; stroke-linejoin: round;
+  transition: fill var(--durasi-kecil), stroke var(--durasi-kecil);
+}
+.peta-svg .prov { cursor: pointer; outline: none; }
+.peta-svg .prov:hover path { stroke: var(--foreground); stroke-width: 1.2; }
+.peta-svg .prov:focus-visible path { stroke: var(--primary); stroke-width: 2.4; }
+.peta-svg .prov.aktif path { stroke: var(--foreground); stroke-width: 1.8; }
+:root { --peta-0: #cbd5e1; --peta-garis: #ffffffd9; }
+.dark { --peta-0: #334155; --peta-garis: #0b1120cc; }
+.peta-svg .lvl-1 path, .peta-legend .lvl-1 { fill: color-mix(in srgb, var(--primary) 22%, var(--peta-0)); background: color-mix(in srgb, var(--primary) 22%, var(--peta-0)); }
+.peta-svg .lvl-2 path, .peta-legend .lvl-2 { fill: color-mix(in srgb, var(--primary) 40%, var(--peta-0)); background: color-mix(in srgb, var(--primary) 40%, var(--peta-0)); }
+.peta-svg .lvl-3 path, .peta-legend .lvl-3 { fill: color-mix(in srgb, var(--primary) 58%, var(--peta-0)); background: color-mix(in srgb, var(--primary) 58%, var(--peta-0)); }
+.peta-svg .lvl-4 path, .peta-legend .lvl-4 { fill: color-mix(in srgb, var(--primary) 78%, var(--peta-0)); background: color-mix(in srgb, var(--primary) 78%, var(--peta-0)); }
+.peta-svg .lvl-5 path, .peta-legend .lvl-5 { fill: var(--primary); background: var(--primary); }
+.peta-legend .lvl-0 { background: var(--peta-0); }
+.peta-legend { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted-foreground); margin-bottom: 10px; }
+.peta-legend i { width: 18px; height: 8px; border-radius: 3px; display: inline-block; }
+.peta-legend span:first-child { margin-right: 3px; } .peta-legend span:last-child { margin-left: 3px; }
+.peta-side-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground); margin-bottom: 4px; }
+.peta-top { display: flex; flex-direction: column; gap: 2px; min-height: calc(5 * 30px); }
+.peta-top a {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
+  border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--foreground); text-decoration: none;
+}
+.peta-top a:hover, .peta-top a[aria-current="true"] { background: var(--accent); color: var(--accent-foreground); }
+.peta-tabel { max-height: 320px; }
+.link-filter { font-weight: 700; color: var(--accent-foreground); text-decoration: underline; }
+.wilayah-panel:empty { display: none; }
+.wilayah-panel { border-top: 1px solid var(--border); padding-top: 10px; }
+.wilayah-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.wilayah-head .icon { width: 14px; height: 14px; display: inline-block; vertical-align: -2px; color: var(--primary); }
+.entitas-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-height: 220px; align-content: start; }
+.entitas-col { min-width: 0; }
+.entitas-col-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground); margin-bottom: 6px; }
+.entitas-col-head .icon { width: 14px; height: 14px; }
+.entitas-list { display: flex; flex-direction: column; gap: 7px; }
+.entitas-row { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.entitas-bar { display: block; height: 6px; border-radius: 9999px; background: var(--muted); margin-top: 3px; overflow: hidden; }
+.entitas-bar i { display: block; height: 100%; border-radius: inherit; }
+.entitas-bar.tipe-PER i { background: var(--chart-1); }
+.entitas-bar.tipe-ORG i { background: var(--chart-4); }
+.entitas-bar.tipe-LOC i { background: var(--chart-3); }
+.entitas-card .chart-empty .text-xs { max-width: 32ch; margin-top: 2px; }
+@media (max-width: 1099px) {
+  .peta-body { grid-template-columns: minmax(0, 1fr); }
+  .peta-top { min-height: 0; }
+}
+@media (max-width: 640px) { .entitas-grid { grid-template-columns: minmax(0, 1fr); } }

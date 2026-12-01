@@ -21,6 +21,8 @@ type HasilVM struct {
 	Stats       any // stats awal (JSON ke #stats-awal)
 	Baru        []BaruVM
 	Notifs      []NotifVM
+	Peta        PetaVM    // kartu peta provinsi (M3)
+	Entitas     EntitasVM // kartu entitas teratas (M3)
 }
 
 // HasilChannelVM satu kanal: strip progres + carousel galeri.
@@ -217,8 +219,8 @@ templ HasilPage(p PageVM, vm HasilVM) {
 						@ChartCard("hashtag", "Hashtag teratas", "", true)
 						@ChartCard("domain", "Domain & tautan teratas", "Domain berita + tautan yang dibagikan", true)
 						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
-						@ChartCard("peta", "Peta provinsi", "Tersedia setelah pengayaan lokasi", false)
-						@ChartCard("entitas", "Entitas teratas", "Aktif setelah M3", false)
+						@EntitasCard(vm.Entitas)
+						@PetaCard(vm.Peta)
 						@ChartCard("klaster", "Klaster isu awal", "Pratinjau, aktif setelah M4", false)
 					</div>
 				</div>

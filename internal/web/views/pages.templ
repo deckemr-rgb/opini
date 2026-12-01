@@ -272,8 +272,8 @@ templ DevKomponen(p PageVM) {
 						@ChartCard("hashtag", "Hashtag teratas", "", true)
 						@ChartCard("domain", "Domain teratas", "", true)
 						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
-						@ChartCard("peta", "Peta provinsi", "", false)
-						@ChartCard("entitas", "Entitas teratas", "Aktif setelah M3", false)
+						@EntitasCard(devEntitas())
+						@PetaCard(devPeta())
 						@ChartCard("klaster", "Klaster isu", "Pratinjau, aktif setelah M4", false)
 					</div>
 					<h2 class="dev-h">Skeleton</h2>

@@ -20,7 +20,7 @@ import (
 	"sync"
 )
 
-//go:embed all:vendor all:fonts all:css all:js all:img
+//go:embed all:vendor all:fonts all:css all:js all:img all:geo
 var FS embed.FS
 
 // MinGzipSize ambang ukuran aset yang dipra-kompres.

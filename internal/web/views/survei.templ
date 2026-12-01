@@ -1,0 +1,58 @@
+package views
+
+// SurveiDasborVM dasbor satu survei (M3: ringkasan + entitas teratas + peta provinsi aktif).
+type SurveiDasborVM struct {
+	ID          int64
+	Judul       string
+	Deskripsi   string
+	Periode     string // "1 Okt 26 – 30 Nov 26" atau ""
+	Kanal       []string
+	Total       string // jumlah post masuk (ringkas)
+	Terpetakan  string // persen post terpetakan
+	Sumber      string // sumber unik (ringkas)
+	Peta        PetaVM
+	Entitas     EntitasVM
+}
+
+// SurveiDasbor halaman /survei/{id}. Tanpa SSE: data survei tidak berubah secepat sesi pencarian;
+// kartu entitas memperbarui diri berkala selama NER berjalan.
+templ SurveiDasbor(p PageVM, vm SurveiDasborVM) {
+	@LayoutCharts(p) {
+		<div class="flex flex-col gap-3" data-survei={ itoa64(vm.ID) }>
+			<section class="section-card glass">
+				<div class="section-head">
+					<div>
+						<h2 class="section-title">{ vm.Judul }</h2>
+						if vm.Deskripsi != "" {
+							<p class="section-sub">{ vm.Deskripsi }</p>
+						}
+					</div>
+					if vm.Periode != "" {
+						<span class="chip">
+							@Icon("calendar")
+							{ vm.Periode }
+						</span>
+					}
+				</div>
+				<div class="flex flex-wrap gap-1.5">
+					for _, k := range vm.Kanal {
+						<span class="chip">
+							@channelBadgeInline(k)
+							{ platformLabel(k) }
+						</span>
+					}
+				</div>
+			</section>
+			<div class="grid grid-cols-2 gap-2 lg:grid-cols-3">
+				@kpiMini("kpi-survei-total", "layers", "red", "Post masuk", vm.Total)
+				@kpiMini("kpi-survei-sumber", "users", "blue", "Sumber unik", vm.Sumber)
+				@kpiMini("kpi-survei-peta", "map", "green", "Post terpetakan", vm.Terpetakan)
+			</div>
+			<div class="chart-grid">
+				@EntitasCard(vm.Entitas)
+				@ChartCard("klaster", "Klaster isu", "Aktif setelah M4", false)
+				@PetaCard(vm.Peta)
+			</div>
+		</div>
+	}
+}

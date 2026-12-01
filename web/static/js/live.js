@@ -132,6 +132,7 @@
     var by = s.by_channel || {};
     Object.keys(by).forEach(function (ch) { setText('[data-lihat-count="' + cssEsc(ch) + '"]', penuh(by[ch])); });
     if (window.Charts) window.Charts.update(s);
+    if (window.Peta) window.Peta.update(s);
   }
 
   // ---- card-update: ganti kartu terkirim (id card-{pk}) ----
@@ -140,11 +141,13 @@
     tpl.innerHTML = html; // HTML kartu dari server (templ ter-escape), bukan data JSON
     Array.prototype.slice.call(tpl.content.querySelectorAll('article[id^="card-"]')).forEach(function (baru) {
       baru.removeAttribute('hx-swap-oob');
-      var lama = document.getElementById(baru.id);
-      if (lama) {
-        lama.replaceWith(baru);
-        if (window.htmx) window.htmx.process(baru);
-      }
+      // kartu yang sama bisa tampil dua kali (galeri + panel filter provinsi M3) → ganti semua
+      if (!/^card-\d+$/.test(baru.id)) return;
+      Array.prototype.slice.call(document.querySelectorAll('article[id="' + baru.id + '"]')).forEach(function (lama, i) {
+        var el = i === 0 ? baru : baru.cloneNode(true);
+        lama.replaceWith(el);
+        if (window.htmx) window.htmx.process(el);
+      });
     });
   }
 

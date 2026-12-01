@@ -37,6 +37,13 @@
       <path d="M15 13v2" />
       <path d="M9 13v2" />
     </symbol>
+    <symbol id="building-complex" viewBox="0 0 24 24">
+      <path d="M10 12h4" />
+      <path d="M10 8h4" />
+      <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
+      <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
+      <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+    </symbol>
     <symbol id="calendar" viewBox="0 0 24 24">
       <path d="M8 2v3" />
       <path d="M16 2v3" />
@@ -139,6 +146,11 @@
     <symbol id="flame" viewBox="0 0 24 24">
       <path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" />
     </symbol>
+    <symbol id="funnel-x" viewBox="0 0 24 24">
+      <path d="M12.531 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14v6a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341l.427-.473" />
+      <path d="m16.5 3.5 5 5" />
+      <path d="m21.5 3.5-5 5" />
+    </symbol>
     <symbol id="funnel" viewBox="0 0 24 24">
       <path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" />
     </symbol>
@@ -228,6 +240,10 @@
       <path d="M13 5h8" />
       <path d="M13 12h8" />
       <path d="M13 19h8" />
+    </symbol>
+    <symbol id="map-pin" viewBox="0 0 24 24">
+      <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+      <circle cx="12" cy="10" r="3" />
     </symbol>
     <symbol id="map" viewBox="0 0 24 24">
       <path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" />
@@ -463,11 +479,17 @@
     <symbol id="zap" viewBox="0 0 24 24">
       <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" />
     </symbol>
+    <symbol id="building-2" viewBox="0 0 24 24">
+      <use href="#building-complex" />
+    </symbol>
     <symbol id="circle-alert" viewBox="0 0 24 24">
       <use href="#circle-exclamation-point" />
     </symbol>
     <symbol id="music-2" viewBox="0 0 24 24">
       <use href="#eighth-note" />
+    </symbol>
+    <symbol id="filter-x" viewBox="0 0 24 24">
+      <use href="#funnel-x" />
     </symbol>
     <symbol id="filter" viewBox="0 0 24 24">
       <use href="#funnel" />
