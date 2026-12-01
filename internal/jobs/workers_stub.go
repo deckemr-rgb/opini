@@ -79,14 +79,15 @@ func mainWorkers(d *Deps) *river.Workers {
 }
 
 // gpuWorkers set worker opini-gpu: worker sentiment (+ ner bila tidak nil) asli + stub untuk semua kind
-// milik opini.exe. ner nil (mis. model NER belum diekspor) → stub ner: job ditunda, tidak dibuang.
+// milik opini.exe. ner nil (mis. model NER belum diekspor) → nerUnavailableWorker: job ditunda, tidak
+// dibuang, dan job yang melewati NERJobTTL diselesaikan agar antrean tidak menumpuk tanpa batas.
 func gpuWorkers(sentiment river.Worker[SentimentArgs], ner river.Worker[NERArgs], log *slog.Logger) *river.Workers {
 	ws := river.NewWorkers()
 	river.AddWorker(ws, sentiment)
-	if ner != nil {
-		river.AddWorker(ws, ner)
+	if ner == nil {
+		ner = &nerUnavailableWorker{log: log}
 	}
-	addStub[NERArgs](ws, nerTimeout, "opini-gpu (model NER belum tersedia)", log)
+	river.AddWorker(ws, ner)
 	addStub[CollectArgs](ws, collectTimeout, "opini.exe", log)
 	addStub[ThumbsArgs](ws, thumbsTimeout, "opini.exe", log)
 	addStub[EnrichArticleArgs](ws, enrichTimeout, "opini.exe", log)

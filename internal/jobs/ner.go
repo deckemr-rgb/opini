@@ -125,6 +125,33 @@ func NERExpired(created, now time.Time) bool {
 	return !created.IsZero() && now.Sub(created) > NERJobTTL
 }
 
+// nerUnavailableSnooze jeda tunda job ner saat opini-gpu berjalan tanpa model NER.
+const nerUnavailableSnooze = 10 * time.Minute
+
+// nerUnavailableWorker worker ner opini-gpu bila model NER belum ada. Stub generik menunda job tanpa
+// batas, sehingga job ner dari setiap collect menumpuk dan terus berputar di antrean gpu (MaxWorkers 1).
+// Di sini job yang lebih tua dari NERJobTTL diselesaikan tanpa kerja (sama dengan worker asli; post-nya
+// di-enqueue ulang oleh collect bila terlihat lagi), sisanya ditunda nerUnavailableSnooze.
+type nerUnavailableWorker struct {
+	river.WorkerDefaults[NERArgs]
+	log *slog.Logger
+}
+
+func (w *nerUnavailableWorker) Timeout(*river.Job[NERArgs]) time.Duration { return nerTimeout }
+
+func (w *nerUnavailableWorker) Work(_ context.Context, job *river.Job[NERArgs]) error {
+	l := w.log
+	if l == nil {
+		l = slog.Default()
+	}
+	if NERExpired(job.CreatedAt, time.Now()) {
+		l.Info("job NER kedaluwarsa (model NER tidak tersedia), dilewati", "job", job.ID, "post", len(job.Args.PostPKs))
+		return nil
+	}
+	l.Warn("model NER tidak tersedia, job ner ditunda", "job", job.ID)
+	return river.JobSnooze(nerUnavailableSnooze)
+}
+
 // nerText teks input NER = teks input sentimen (judul + ". " + teks, judul tidak diulang).
 // entities.start_pos/end_pos adalah offset karakter pada string ini.
 func nerText(title, text string) string { return sentimentText(title, text) }

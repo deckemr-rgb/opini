@@ -224,8 +224,12 @@ func cutPoint(text string, off, limit int) int {
 	return limit
 }
 
-// ExtractEntities memotong setiap teks (SplitChunks), menjalankan semua potongan dalam satu panggilan
-// TagTokens, mengagregasi per potongan, lalu menggeser offset ke teks asal. Hanya tipe NamedEntityTypes
+// NERTagBatch jumlah potongan maksimal per panggilan TagTokens (= batch bench M3, 32 × 512 token
+// BERT-base ≈ ratusan MB aktivasi, sesuai OPINI_GPU_NEED_NER_BATCH_MB 600).
+var NERTagBatch = 32
+
+// ExtractEntities memotong setiap teks (SplitChunks), menjalankan potongan per sub-batch ≤ NERTagBatch
+// lewat TagTokens, mengagregasi per potongan, lalu menggeser offset ke teks asal. Hanya tipe NamedEntityTypes
 // yang dikembalikan bila namedOnly. Urutan keluaran = urutan input.
 func ExtractEntities(tt TokenTagger, texts []string, maxBytes, maxChunks int, namedOnly bool) ([][]Entity, error) {
 	if tt == nil {
@@ -245,12 +249,19 @@ func ExtractEntities(tt TokenTagger, texts []string, maxBytes, maxChunks int, na
 	if len(in) == 0 {
 		return out, nil
 	}
-	tags, err := tt.TagTokens(in)
-	if err != nil {
-		return nil, err
-	}
-	if len(tags) != len(in) {
-		return nil, fmt.Errorf("nlp: keluaran NER %d != potongan %d", len(tags), len(in))
+	// Sub-batch ≤ NERTagBatch potongan per panggilan: satu job (128 post × ≤ 8 potongan = 1.024 urutan
+	// hingga 512 token) dalam SATU RunPipeline akan butuh tensor atensi belasan GB (OOM CUDA, §2.3).
+	var tags [][]TokenTag
+	for i := 0; i < len(in); i += NERTagBatch {
+		part := in[i:min(i+NERTagBatch, len(in))]
+		tg, err := tt.TagTokens(part)
+		if err != nil {
+			return nil, err
+		}
+		if len(tg) != len(part) {
+			return nil, fmt.Errorf("nlp: keluaran NER %d != potongan %d", len(tg), len(part))
+		}
+		tags = append(tags, tg...)
 	}
 	for k, tk := range tags {
 		for _, e := range AggregateFirst(in[k], tk) {

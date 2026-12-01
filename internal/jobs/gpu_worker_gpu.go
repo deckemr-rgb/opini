@@ -200,7 +200,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	}()
 
 	// NER (M3): pipeline kedua di sesi ORT bersama. Model belum diekspor → worker ner tidak aktif
-	// (stub: job ditunda, tidak dibuang) dan sentimen tetap berjalan.
+	// (nerUnavailableWorker: job ditunda, yang kedaluwarsa diselesaikan) dan sentimen tetap berjalan.
 	var ner river.Worker[NERArgs]
 	nerModel := firstNonEmpty(os.Getenv("OPINI_NER_MODEL"), filepath.Join(modelsDir, "onnx", "indonesian-ner"))
 	var np *NERProcessor

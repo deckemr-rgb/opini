@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -199,4 +200,28 @@ func TestRescuerTidakMembuangKindProsesLain(t *testing.T) {
 		}
 		run(t, c, r.Job.ID)
 	})
+}
+
+// opini-gpu tanpa model NER: job ner baru ditunda (tidak dibuang), job yang melewati NERJobTTL
+// diselesaikan agar tidak menumpuk tanpa batas di antrean gpu.
+func TestNERUnavailableWorker(t *testing.T) {
+	w := &nerUnavailableWorker{log: slog.New(slog.DiscardHandler)}
+	if w.Timeout(nil) != nerTimeout {
+		t.Fatal("timeout harus sama dengan worker ner asli")
+	}
+	job := func(age time.Duration) *river.Job[NERArgs] {
+		return &river.Job[NERArgs]{JobRow: &rivertype.JobRow{ID: 1, CreatedAt: time.Now().Add(-age)}, Args: NERArgs{PostPKs: []int64{1}}}
+	}
+	var snooze *river.JobSnoozeError
+	if err := w.Work(context.Background(), job(time.Minute)); !errors.As(err, &snooze) || snooze.Duration != nerUnavailableSnooze {
+		t.Fatalf("job baru harus ditunda %v: %v", nerUnavailableSnooze, err)
+	}
+	if err := w.Work(context.Background(), job(NERJobTTL+time.Minute)); err != nil {
+		t.Fatalf("job kedaluwarsa harus selesai tanpa galat: %v", err)
+	}
+	// gpuWorkers(…, nil, …) memakai worker ini (bukan stub generik yang menunda tanpa batas)
+	ws := gpuWorkers(fakeSentimentWorker{}, nil, slog.New(slog.DiscardHandler))
+	if river.AddWorkerSafely(ws, &nerUnavailableWorker{}) == nil {
+		t.Fatal("kind ner tidak terdaftar")
+	}
 }

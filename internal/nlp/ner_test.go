@@ -160,6 +160,39 @@ func (f *fakeTagger) TagTokens(texts []string) ([][]TokenTag, error) {
 
 func (f *fakeTagger) Close() error { return nil }
 
+// Satu job (banyak post × banyak potongan) tidak boleh dikirim dalam satu RunPipeline: sub-batch
+// ≤ NERTagBatch, urutan & offset tetap benar.
+func TestExtractEntitiesSubBatch(t *testing.T) {
+	old := NERTagBatch
+	NERTagBatch = 4
+	defer func() { NERTagBatch = old }()
+	var texts []string
+	for i := 0; i < 5; i++ {
+		// tiap teks 3 potongan (maxBytes 30) → 15 potongan → 4 panggilan (4,4,4,3)
+		texts = append(texts, strings.Repeat("kata biasa di sini. ", 3)+"lalu Budi datang")
+	}
+	ft := &fakeTagger{}
+	got, err := ExtractEntities(ft, texts, 30, 10, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, c := range ft.calls {
+		if len(c) > NERTagBatch {
+			t.Fatalf("panggilan TagTokens %d potongan > %d", len(c), NERTagBatch)
+		}
+		total += len(c)
+	}
+	if len(ft.calls) < 2 || total < 10 {
+		t.Fatalf("harus dipecah ke beberapa panggilan: %d panggilan, %d potongan", len(ft.calls), total)
+	}
+	for i, es := range got {
+		if len(es) != 1 || es[0].Text != "Budi" || texts[i][es[0].Start:es[0].End] != "Budi" {
+			t.Fatalf("teks %d: %+v", i, es)
+		}
+	}
+}
+
 func TestExtractEntities(t *testing.T) {
 	long := strings.Repeat("kata biasa di sini. ", 8) + "lalu Budi datang Senin"
 	texts := []string{"Ani bertemu Senin", "", long}

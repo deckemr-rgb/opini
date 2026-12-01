@@ -238,7 +238,9 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
      entitas) agar enqueue hanya untuk post yang belum diproses model kini (pola sentimen).
   5. Job River `ner` di antrean `gpu`, prioritas 2 (setelah sentimen sesi = 1, sebelum survei 3–4), ≤ 128 post/job,
      TTL 6 jam, cek VRAM fail-closed sama dengan sentimen (`OPINI_GPU_NEED_NER_MB` 1200, `_BATCH_MB` 600).
-     Model NER tidak ada → worker ner tidak aktif (stub: job ditunda, tidak dibuang), sentimen tetap jalan.
+     Model NER tidak ada → `nerUnavailableWorker` (job ditunda 10 menit, yang > TTL diselesaikan agar tidak menumpuk),
+     sentimen tetap jalan. Potongan dikirim ke ORT per sub-batch ≤ 32 (`nlp.NERTagBatch`), bukan satu RunPipeline
+     per job (128 post × 8 potongan × 512 token akan OOM CUDA).
   6. Chart entitas di halaman hasil pencarian: top 20 per kunci normal, dihitung per jumlah post berbeda, nama tampilan
      = bentuk asli tersering, warna per tipe, tabel menyertakan cakupan NER sesi (`entity_coverage`).
 - **Konsekuensi.** Agregasi di Go harus tetap sama dengan HF bila transformers mengubah heuristik subword; cek silang
