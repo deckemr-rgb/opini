@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014). M2 bagian tanpa akun sedang dikerjakan.
+
 **M1 SELESAI (tag `m1-done`, 2026-12-01 19.05 WIB).** M0a selesai (tag `m0a-done`), M0b(1) lulus.
 Berita (portal/GDELT/GNews) + YouTube + collector Telegram (gotd; bukti live menunggu akun pengguna), pencarian live SSE,
 Mode Riset (antrean `collect_riset`, bukti 7 hari 1.178 item unik, 0 duplikat), galeri, chart live, peta wilayah dari
@@ -57,6 +59,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-02 00.10 — M0b selesai (tag m0b-done): e5 16× CPU, SEA-LION E2B 6.193 klasifikasi/jam, whisper turbo 39× real-time, Postgres 1 juta post (FTS p95 hangat 0,12 s setelah ADR-015), RAM puncak +0,6 GiB, uji 30 menit lulus; Google News 20/20 ter-resolve (ADR-016).
 - 2026-12-01 19.05 — M1 selesai (tag m1-done): review r2 (25 temuan) → 4 agen perbaikan (riset, telegram, gpu-jobs, geo) → merge + test penuh + E2E 25/25. Dua kali terputus karena laptop sleep.
 - 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.
 - 2026-12-01 03.10 — M0a selesai (tag m0a-done): gelombang 1 (7 agen) + gelombang 2 (4 agen) + review adversarial 3 lensa (29 temuan) + 1 putaran perbaikan (4 agen) + fix regresi YouTube.
