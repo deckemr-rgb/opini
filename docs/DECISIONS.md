@@ -230,7 +230,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
     (`yt-dlp -f bestaudio -x --match-filter "duration <= N"` → `ffmpeg -ac 1 -ar 16000 pcm_s16le`) di
     `E:\opini-data\tmp\transkrip\v<pk>-*`, dihapus setelah job; (5) whisper-server dinyalakan oleh `media.WhisperManager`
     (127.0.0.1, port acak, model turbo q5_0, `-l id`), dimatikan setelah menganggur `OPINI_WHISPER_IDLE_S` (60 s).
-  - **Gerbang GPU (pengganti antrean `gpu` untuk whisper):** sebelum mengunduh audio, job ditunda bila antrean `gpu`
+  - **Gerbang GPU (pengganti antrean `gpu` untuk whisper):** sebelum mengunduh audio dan sekali lagi tepat sebelum whisper-server dinyalakan (unduhan bisa memakan menit; sesi pencarian juga dicek ulang), job ditunda bila antrean `gpu`
     berisi job `available/running` (ONNX/LLM didahulukan, snooze 30 s), atau bila whisper-server belum hidup dan VRAM
     bebas (nvidia-smi host) < `OPINI_WHISPER_NEED_MB` (1300) + 500 MB (snooze 10 s; VRAM tak terbaca = snooze terbatas
     30× lalu galat biasa, sama dengan job sentimen). Setelah inferensi, bila antrean `gpu` berisi job, whisper-server

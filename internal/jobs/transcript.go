@@ -263,6 +263,12 @@ func (t *Transcriber) Process(ctx context.Context, pk int64, snoozes int) (Trans
 			return out, &snoozeErr{transcriptSessionSnooze, "sesi pencarian aktif"}
 		}
 	}
+	if t.WorkDir != "" {
+		// <tmp>\transkrip belum tentu ada: config tidak membuatnya (hanya CLI `transkrip uji` yang membuat).
+		if err := os.MkdirAll(t.WorkDir, 0o755); err != nil {
+			return out, fmt.Errorf("buat folder kerja: %w", err)
+		}
+	}
 	dir, err := os.MkdirTemp(t.WorkDir, "v"+strconv.FormatInt(pk, 10)+"-")
 	if err != nil {
 		return out, fmt.Errorf("buat folder kerja: %w", err)
@@ -328,6 +334,19 @@ ON CONFLICT (post_pk) DO UPDATE SET status = 'perlu_whisper', duration_s = EXCLU
 		return t.finish(ctx, pk, "tidak_tersedia", err.Error(), durS)
 	}
 	if err != nil {
+		return out, err
+	}
+	// Unduh audio bisa memakan menit: periksa ulang gerbang sesi & GPU tepat sebelum whisper-server
+	// dinyalakan (§2.3 "cek VRAM sebelum setiap batch"), agar whisper tidak dinyalakan di atas job
+	// ONNX/LLM atau sesi pencarian yang mulai selama unduhan.
+	if !t.skipSession {
+		if busy, err := sessionActive(ctx, t.DB); err != nil {
+			return out, err
+		} else if busy {
+			return out, &snoozeErr{transcriptSessionSnooze, "sesi pencarian aktif"}
+		}
+	}
+	if err := t.gpuGate(ctx, snoozes); err != nil {
 		return out, err
 	}
 	cl, release, err := t.Whisper.Acquire(ctx)

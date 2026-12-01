@@ -35,6 +35,8 @@ type ytTiruan struct {
 	probes  int
 	audios  int
 	ffmpegs int
+	// onAudio (opsional) dipanggil saat audio "diunduh" (meniru kejadian selama unduhan).
+	onAudio func()
 }
 
 func (y *ytTiruan) run(_ context.Context, bin string, args, _ []string) ([]byte, []byte, error) {
@@ -66,6 +68,9 @@ func (y *ytTiruan) run(_ context.Context, bin string, args, _ []string) ([]byte,
 		return nil, nil, nil
 	}
 	y.audios++
+	if y.onAudio != nil {
+		y.onAudio()
+	}
 	return nil, nil, os.WriteFile(filepath.Join(dir, "a.webm"), []byte("audio"), 0o644)
 }
 
@@ -405,6 +410,52 @@ func TestTranskripDB(t *testing.T) {
 		// antrean gpu kosong saat release → server dibiarkan hidup (dimatikan setelah menganggur)
 		if len(e.wh.releases) != 1 || e.wh.releases[0] {
 			t.Fatalf("release: %v", e.wh.releases)
+		}
+	})
+
+	t.Run("gerbang diperiksa ulang setelah unduh audio", func(t *testing.T) {
+		clearGPU(t)
+		e := newTranskripEnv(t, pool)
+		// folder kerja belum ada (produksi: <tmp>\transkrip tidak dibuat config) → dibuat oleh Process
+		e.tr.WorkDir = filepath.Join(e.work, "belum", "ada")
+		pk := insertVideo(t, ctx, pool, "youtube", "regate01")
+		e.yt.info = map[string]any{"duration": 120}
+		// job ONNX/LLM tiba selama unduhan → whisper-server tidak boleh dinyalakan
+		e.yt.onAudio = func() {
+			if err := EnqueueSentiment(ctx, pool, "", []int64{pk}, 1); err != nil {
+				t.Error(err)
+			}
+		}
+		_, err := e.tr.Process(ctx, pk, 0)
+		if d, ok := AsSnooze(err); !ok || d != 30*time.Second {
+			t.Fatalf("gpu sibuk setelah unduh: %v", err)
+		}
+		if e.yt.audios != 1 || e.wh.acquires != 0 {
+			t.Fatalf("audios=%d acquires=%d", e.yt.audios, e.wh.acquires)
+		}
+		dirKosong(t, e.tr.WorkDir)
+		// sesi pencarian dimulai selama unduhan → snooze 60 s, tanpa whisper
+		clearGPU(t)
+		var sid string
+		e.yt.onAudio = func() {
+			if err := pool.QueryRow(ctx, `INSERT INTO search_sessions (id, query, mode, status) VALUES (gen_random_uuid(), 'banjir', 'cepat', 'berjalan') RETURNING id::text`).Scan(&sid); err != nil {
+				t.Error(err)
+			}
+		}
+		_, err = e.tr.Process(ctx, pk, 0)
+		if d, ok := AsSnooze(err); !ok || d != time.Minute {
+			t.Fatalf("sesi aktif setelah unduh: %v", err)
+		}
+		if e.wh.acquires != 0 {
+			t.Fatalf("acquires=%d", e.wh.acquires)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE search_sessions SET status = 'selesai' WHERE id = $1::uuid`, sid); err != nil {
+			t.Fatal(err)
+		}
+		e.yt.onAudio = nil
+		out, err := e.tr.Process(ctx, pk, 0)
+		if err != nil || out.Source != "whisper" || e.wh.acquires != 1 {
+			t.Fatalf("%+v %v acquires=%d", out, err, e.wh.acquires)
 		}
 	})
 
