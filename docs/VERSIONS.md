@@ -161,3 +161,21 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M2-IG (worker Instagram, `workers/instagram`)
+
+Python 3.12.13 (uv, `E:\uv\python`), venv `E:\opini-data\venv\instagram`, versi di-pin di `workers/instagram/uv.lock`.
+
+| Pustaka | Versi | Lisensi | Integritas |
+|---|---|---|---|
+| instagrapi | 3.2.24 (PyPI, diunggah 2026-11-30) | MIT | wheel sha256 `056a4cfc50071b7481107ef6690670de2dc1912900227aaf54d304ae8d5ee8b6` |
+| ↳ curl-cffi | 0.17.0 | MIT | uv.lock |
+| ↳ pydantic / pydantic-core | 2.12.5 / 2.41.5 | MIT | uv.lock |
+| ↳ requests / urllib3 | 2.34.2 / 2.8.0 | Apache-2.0 / MIT | uv.lock |
+| ↳ pycryptodomex | 3.23.0 | BSD-2-Clause + Public Domain | uv.lock |
+| ↳ pillow | 13.0.0 | MIT-CMU (HPND) | uv.lock |
+| ↳ pysocks | 1.7.1 | BSD-3-Clause | uv.lock |
+| pytest (dev) | 8.3.4 | MIT | uv.lock |
+
+Catatan: instagrapi rilis hampir harian (mengikuti perubahan API Instagram); versi terbaru dipilih sengaja agar
+pemetaan respons mutakhir. Naikkan dengan `uv lock --upgrade-package instagrapi` lalu jalankan pytest + test kontrak.

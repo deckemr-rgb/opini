@@ -1,0 +1,7 @@
+{
+ "raise": {
+  "exc": "ChallengeRequired",
+  "msg": "challenge_required",
+  "at_call": 1
+ }
+}

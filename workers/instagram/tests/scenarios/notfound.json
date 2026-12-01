@@ -1,0 +1,7 @@
+{
+ "raise": {
+  "exc": "HashtagNotFound",
+  "msg": "not found",
+  "at_call": 1
+ }
+}

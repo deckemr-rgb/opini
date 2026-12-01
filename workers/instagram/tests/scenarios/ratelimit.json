@@ -1,0 +1,7 @@
+{
+ "raise": {
+  "exc": "PleaseWaitFewMinutes",
+  "msg": "Please wait a few minutes",
+  "at_call": 1
+ }
+}
