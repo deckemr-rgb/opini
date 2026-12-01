@@ -109,6 +109,16 @@ func errorCode(err error) (code string, kind collect.ErrKind) {
 	return "galat", collect.ErrRetry
 }
 
+// msgBusyGiveUp pesan final run yang menyerah setelah collector terus sibuk melewati busyGiveUp.
+func msgBusyGiveUp(platform string) string {
+	name := "Collector " + platform
+	if platform == collect.Telegram {
+		name = "Telegram"
+	}
+	return fmt.Sprintf("%s sibuk lebih dari %d menit (sesi lain terus berjalan); run dihentikan — jalankan pencarian lagi nanti",
+		name, int(busyGiveUp/time.Minute))
+}
+
 func truncMsg(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -329,7 +339,8 @@ loop:
 					_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
 					return river.JobSnooze(sz.SnoozeFor())
 				}
-				return d.failRun(ctx, r, "sibuk", res.err.Error())
+				// pesan BusyError ("dicoba lagi dalam Ns") menyesatkan di sini: run sudah final
+				return d.failRun(ctx, r, "sibuk", msgBusyGiveUp(r.Platform))
 			}
 			// rate limit: snooze sampai jeda platform usai bila diketahui (RetryAfter, mis. FLOOD_WAIT Telegram),
 			// selama masih dalam batas rateLimitGiveUp; selebihnya gagal 'ratelimit' dengan sisa jeda di pesan.

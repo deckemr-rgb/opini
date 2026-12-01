@@ -191,3 +191,50 @@ func TestR2PeerCachePerAccount(t *testing.T) {
 		t.Fatalf("resolve = %d, mau 2 (sekali per akun)", a.resolves)
 	}
 }
+
+// R2 minor #1: galat DB saat NextCooldown → ErrRetry (sementara), bukan ErrPermanent "tambahkan akun".
+func TestR2NextCooldownErrorIsRetry(t *testing.T) {
+	ch := []accounts.Channel{{ID: 1, Username: "kanala", Active: true}}
+	st := &fakeStore{noAcc: true, chans: ch, cdErr: errors.New("conn reset by peer")}
+	_, err := drain(t, New(st, nil), collect.Request{Query: "x"})
+	var ce *collect.Error
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrRetry {
+		t.Fatalf("galat NextCooldown harus ErrRetry, dapat %v", err)
+	}
+	if strings.Contains(err.Error(), "tambahkan akun") || !strings.Contains(err.Error(), "conn reset") {
+		t.Fatalf("pesan: %v", err)
+	}
+}
+
+// R2 minor #3: supergrup yang ditolak (K-3) dinonaktifkan → run berikutnya tidak me-resolve ulang.
+func TestR2RejectedMegagroupDisabled(t *testing.T) {
+	base := int(time.Now().Unix())
+	a := &fakeAPI{peers: map[string]peer{"kanala": {ID: 10, AccessHash: 1}}, msgs: map[int64][]*tg.Message{10: msgs(base, 3, 50)},
+		errFor: map[string]error{"grupdiskusi": fmt.Errorf("resolve: %w", errNotChannel)}}
+	st := &fakeStore{secret: testSecret(t), chans: []accounts.Channel{
+		{ID: 1, Username: "kanala", Active: true}, {ID: 2, Username: "grupdiskusi", Active: true}}}
+	for i := 0; i < 3; i++ {
+		items, err := drain(t, newTestCollector(t, st, a, false), collect.Request{RunID: int64(i + 1), Query: "x", Limit: 10})
+		if err != nil || len(items) != 3 {
+			t.Fatalf("run %d: n=%d err=%v", i, len(items), err)
+		}
+	}
+	if a.resolves != 2 { // kanala sekali (lalu cache) + grupdiskusi sekali (lalu nonaktif)
+		t.Fatalf("resolve = %d, mau 2", a.resolves)
+	}
+	if msg := st.disabled["grupdiskusi"]; !strings.Contains(msg, "bukan kanal siaran") {
+		t.Fatalf("alasan nonaktif: %q", msg)
+	}
+	if _, off := st.disabled["kanala"]; off {
+		t.Fatal("kanal siaran tidak boleh dinonaktifkan")
+	}
+	// galat kanal lain (mis. USERNAME_NOT_OCCUPIED) hanya dicatat, kanal tetap aktif
+	st2 := &fakeStore{secret: testSecret(t), chans: []accounts.Channel{{ID: 3, Username: "hilang", Active: true},
+		{ID: 1, Username: "kanala", Active: true}}}
+	if _, err := drain(t, newTestCollector(t, st2, a, false), collect.Request{Query: "x", Limit: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, off := st2.disabled["hilang"]; off || st2.chErr["hilang"] == "" {
+		t.Fatalf("USERNAME_NOT_OCCUPIED: nonaktif=%v galat=%q", off, st2.chErr["hilang"])
+	}
+}

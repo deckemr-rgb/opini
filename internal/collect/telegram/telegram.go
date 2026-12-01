@@ -38,6 +38,7 @@ type Store interface {
 	ChannelPeers(ctx context.Context, accountID int64) (map[int64]accounts.Peer, error)
 	SaveResolved(ctx context.Context, username string, accountID, channelID, accessHash int64, title string) error
 	SetChannelError(ctx context.Context, username, msg string) error
+	DisableChannel(ctx context.Context, username, msg string) error
 	UpdateSecret(ctx context.Context, id int64, prevEnc, secret []byte) ([]byte, error)
 	SetStatusIfSecret(ctx context.Context, id int64, prevEnc []byte, status string, until *time.Time) error
 }
@@ -139,7 +140,12 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	if errors.Is(err, accounts.ErrNoAccount) {
 		// Akun ada tetapi sedang jeda FLOOD_WAIT → rate limit (job di-snooze sampai jeda usai), BUKAN "tambahkan
 		// akun": mengikuti pesan itu (login ulang) mereset cooldown dan memicu flood lagi.
-		if until, cerr := c.store.NextCooldown(ctx, collect.Telegram); cerr == nil && time.Until(until) > 0 {
+		until, cerr := c.store.NextCooldown(ctx, collect.Telegram)
+		if cerr != nil {
+			// galat DB sementara: belum tahu apakah ada akun yang jeda → coba lagi, jangan vonis "tambahkan akun"
+			return "", &collect.Error{Kind: collect.ErrRetry, Err: fmt.Errorf("telegram: cek jeda akun: %w", cerr)}
+		}
+		if time.Until(until) > 0 {
 			return "", &collect.Error{Kind: collect.ErrRateLimit, Err: &CooldownError{Until: until}}
 		}
 		return "", &collect.Error{Kind: collect.ErrPermanent, Err: fmt.Errorf("%s", accounts.MsgTelegramNoAccount)} // pesan langkah aktivasi untuk pengguna
@@ -317,9 +323,18 @@ func (c *Collector) collectAll(ctx context.Context, a api, accID int64, peers ma
 				continue
 			}
 			if isChannelError(err) {
-				c.log.Warn("telegram: kanal dilewati", "kanal", cs.ch.Username, "err", err)
 				wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				_ = c.store.SetChannelError(wctx, cs.ch.Username, err.Error())
+				if errorsIsNotChannel(err) {
+					// supergrup/grup tidak akan pernah diterima: nonaktifkan agar run berikutnya tidak me-resolve
+					// ulang (contacts.resolveUsername berbatas ketat). Aktifkan lagi: opini telegram channel add.
+					c.log.Warn("telegram: kanal dinonaktifkan (bukan kanal siaran)", "kanal", cs.ch.Username, "err", err)
+					if derr := c.store.DisableChannel(wctx, cs.ch.Username, msgNotChannel(err)); derr != nil {
+						c.log.Warn("telegram: nonaktifkan kanal gagal", "kanal", cs.ch.Username, "err", derr)
+					}
+				} else {
+					c.log.Warn("telegram: kanal dilewati", "kanal", cs.ch.Username, "err", err)
+					_ = c.store.SetChannelError(wctx, cs.ch.Username, err.Error())
+				}
 				cancel()
 				continue
 			}
@@ -338,6 +353,12 @@ func (c *Collector) collectAll(ctx context.Context, a api, accID int64, peers ma
 		return firstErr
 	}
 	return nil
+}
+
+// msgNotChannel catatan last_error untuk kanal yang dinonaktifkan karena bukan kanal siaran.
+func msgNotChannel(err error) string {
+	return fmt.Sprintf("dinonaktifkan otomatis: %v — hapus (opini telegram channel remove) atau aktifkan lagi "+
+		"(opini telegram channel add) bila username kini kanal siaran", err)
 }
 
 // collectChannel me-resolve kanal bila akun ini belum punya peer-nya (cache per (kanal, akun)), lalu mencari

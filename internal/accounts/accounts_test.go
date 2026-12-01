@@ -163,6 +163,22 @@ func TestStoreDB(t *testing.T) {
 	if err != nil || len(chans) != 1 || chans[0].ChannelID != 99 || chans[0].Title != "Kanal Uji" {
 		t.Fatalf("channels: %+v %v", chans, err)
 	}
+	// R2 minor #3: kanal yang ditolak (supergrup) dinonaktifkan + alasan; channel add mengaktifkan & membersihkan galat
+	if err := s.DisableChannel(ctx, "kanaluji", "dinonaktifkan otomatis: bukan kanal siaran"); err != nil {
+		t.Fatal(err)
+	}
+	if act, _ := s.Channels(ctx, true); len(act) != 0 {
+		t.Fatalf("kanal nonaktif masih dibaca collector: %+v", act)
+	}
+	if all, _ := s.Channels(ctx, false); len(all) != 1 || all[0].Active || all[0].LastError == "" {
+		t.Fatalf("kanal nonaktif: %+v", all)
+	}
+	if _, err := s.AddChannel(ctx, "kanaluji"); err != nil {
+		t.Fatal(err)
+	}
+	if act, _ := s.Channels(ctx, true); len(act) != 1 || act[0].LastError != "" {
+		t.Fatalf("aktifkan ulang: %+v", act)
+	}
 	if err := s.SetStatus(ctx, id, StatusNonaktif, nil); err != nil {
 		t.Fatal(err)
 	}

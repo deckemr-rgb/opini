@@ -58,3 +58,25 @@ Branch `wt/telegram`. gotd `github.com/gotd/td v0.166.1` (MIT, cek 2026-12-01; r
   > 20 menit (di bawah sweep 30 menit).
 - Perubahan di `internal/jobs/collect.go` (bukan file milik): satu blok di cabang `found == 0` + konstanta
   `busyGiveUp`; antarmuka struktural `SnoozeFor()`/`RetryAfter()` (generik, bisa dipakai collector lain).
+
+## R2 (ringkasan review M1 putaran 2 + 3 temuan minor reviewer)
+| Temuan | Perbaikan | Test |
+|---|---|---|
+| F-1 | Akun cooldown FLOOD_WAIT -> `ErrRateLimit` + `CooldownError` (RetryAfter); job di-snooze sampai jeda usai atau gagal `ratelimit`. | `TestR2CooldownIsRateLimit`, `TestCollectSnoozeHints` |
+| F-2 | Cache `access_hash` per (kanal, akun) di `telegram_channel_peers` (migrasi 00005). | `TestR2PeerCachePerAccount`, `TestStoreR2` |
+| K-2 | Jatah adil water-filling tanpa minimum per kanal + rotasi urutan kanal per run. | `TestR2FairShareAllChannels` |
+| K-3 | Hanya kanal siaran; supergrup ditolak saat resolve dan saat search dari cache. | `TestR2RejectMegagroup` |
+| K-4 | `UpdateSecret`/`SetStatusIfSecret` optimistik (`secret_enc` sebagai versi). | `TestR2StaleSessionDoesNotOverwrite`, `TestStoreR2` |
+| F/P-7 | Semafor sibuk -> `BusyError`/`SnoozeFor`; run kembali `antri`, snooze tanpa memegang slot. | `TestR2BusyDoesNotBlock`, `TestCollectSnoozeHints` |
+
+Tiga temuan minor reviewer (commit lanjutan di wt/tg2):
+1. **NextCooldown galat** - `Collect` dulu mengabaikan `cerr`, sehingga galat DB sementara menjadi `ErrPermanent`
+   "tambahkan akun". Kini `cerr != nil` -> `ErrRetry` ("telegram: cek jeda akun: ..."). Test `TestR2NextCooldownErrorIsRetry`.
+2. **Pesan gagal 'sibuk'** - setelah `busyGiveUp` terlampaui, `failRun` kode `sibuk` dulu menyimpan pesan `BusyError`
+   "dicoba lagi dalam Ns" padahal run sudah final. Kini `msgBusyGiveUp`: "Telegram sibuk lebih dari 20 menit (sesi
+   lain terus berjalan); run dihentikan - jalankan pencarian lagi nanti". Subtest baru di `TestCollectSnoozeHints`.
+3. **Supergrup yang ditolak di-resolve ulang tiap run** - kini kanal dinonaktifkan (`aktif = false`, alasan di
+   `last_error`) lewat `Store.DisableChannel`; collector hanya membaca kanal aktif, jadi `contacts.resolveUsername`
+   tidak dipanggil lagi. Tanpa migrasi baru (kolom `aktif`/`last_error` yang sudah ada). `opini telegram channel add`
+   mengaktifkan lagi dan membersihkan `last_error`. Galat kanal lain (mis. `USERNAME_NOT_OCCUPIED`) tetap hanya dicatat.
+   Test `TestR2RejectedMegagroupDisabled` (unit) + blok baru di `TestStoreDB` (DB).

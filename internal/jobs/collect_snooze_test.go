@@ -70,6 +70,29 @@ func TestCollectSnoozeHints(t *testing.T) {
 		}
 	})
 
+	t.Run("sibuk melewati busyGiveUp → gagal 'sibuk' dengan pesan final (bukan 'dicoba lagi')", func(t *testing.T) {
+		id := e.errRun(t, &errCollector{name: "stub-sibuk-lama",
+			err: &collect.Error{Kind: collect.ErrRetry, Err: &telegram.BusyError{Wait: 17 * time.Second}}})
+		if _, err := e.pool.Exec(context.Background(), `UPDATE search_sessions SET created_at = now() - interval '25 minutes'
+			WHERE id = (SELECT search_session_id FROM collection_runs WHERE id = $1)`, id); err != nil {
+			t.Fatal(err)
+		}
+		err := e.w.Work(context.Background(), job(id, 1, 3))
+		if _, ok := snoozeDur(err); ok {
+			t.Fatal("melewati busyGiveUp tidak boleh di-snooze")
+		}
+		var msg string
+		if err := e.pool.QueryRow(context.Background(), `SELECT COALESCE(error_msg,'') FROM collection_runs WHERE id=$1`, id).Scan(&msg); err != nil {
+			t.Fatal(err)
+		}
+		if st, code, _ := e.state(t, id); st != "gagal" || code != "sibuk" {
+			t.Fatalf("status %s/%s", st, code)
+		}
+		if strings.Contains(msg, "dicoba lagi") || !strings.Contains(msg, "lebih dari 20 menit") || !strings.Contains(msg, "run dihentikan") {
+			t.Fatalf("pesan tidak final/jujur: %q", msg)
+		}
+	})
+
 	t.Run("cooldown 5 menit → snooze sampai jeda usai", func(t *testing.T) {
 		id := e.errRun(t, &errCollector{name: "stub-cooldown",
 			err: &collect.Error{Kind: collect.ErrRateLimit, Err: &telegram.CooldownError{Until: time.Now().Add(5 * time.Minute)}}})

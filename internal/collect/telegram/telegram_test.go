@@ -127,6 +127,8 @@ type fakeStore struct {
 	accSeq   []int64                           // urutan id akun yang dipilih Acquire (kosong = selalu 7)
 	peers    map[int64]map[int64]accounts.Peer // akun → kanal (Channel.ID) → peer
 	writes   int
+	cdErr    error             // galat NextCooldown (DB sementara)
+	disabled map[string]string // kanal dinonaktifkan → alasan
 }
 
 func (s *fakeStore) Acquire(context.Context, string) (*accounts.Lease, error) {
@@ -145,12 +147,34 @@ func (s *fakeStore) Acquire(context.Context, string) (*accounts.Lease, error) {
 	return &accounts.Lease{ID: id, Label: "riset1", Secret: append([]byte(nil), s.secret...), Enc: bytes.Clone(s.current)}, nil
 }
 func (s *fakeStore) NextCooldown(context.Context, string) (time.Time, error) {
+	if s.cdErr != nil {
+		return time.Time{}, s.cdErr
+	}
 	if s.cooldown == nil {
 		return time.Time{}, nil
 	}
 	return *s.cooldown, nil
 }
-func (s *fakeStore) Channels(context.Context, bool) ([]accounts.Channel, error) { return s.chans, nil }
+func (s *fakeStore) Channels(_ context.Context, onlyActive bool) ([]accounts.Channel, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []accounts.Channel
+	for _, c := range s.chans {
+		if _, off := s.disabled[c.Username]; !(onlyActive && off) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+func (s *fakeStore) DisableChannel(_ context.Context, u, msg string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.disabled == nil {
+		s.disabled = map[string]string{}
+	}
+	s.disabled[u] = msg
+	return nil
+}
 func (s *fakeStore) ChannelPeers(_ context.Context, acc int64) (map[int64]accounts.Peer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

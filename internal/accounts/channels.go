@@ -44,7 +44,8 @@ func NormalizeUsername(s string) (string, error) {
 	return u, nil
 }
 
-// AddChannel menambah (atau mengaktifkan kembali) kanal kurasi. Mengembalikan true bila baris baru.
+// AddChannel menambah (atau mengaktifkan kembali, sekaligus menghapus last_error) kanal kurasi. Mengembalikan
+// true bila baris baru.
 func (s *Store) AddChannel(ctx context.Context, username string) (bool, error) {
 	u, err := NormalizeUsername(username)
 	if err != nil {
@@ -52,7 +53,7 @@ func (s *Store) AddChannel(ctx context.Context, username string) (bool, error) {
 	}
 	var inserted bool
 	if err := s.DB.QueryRow(ctx, `INSERT INTO telegram_channels (username) VALUES ($1)
-		ON CONFLICT (username) DO UPDATE SET aktif = true RETURNING (xmax = 0)`, u).Scan(&inserted); err != nil {
+		ON CONFLICT (username) DO UPDATE SET aktif = true, last_error = NULL RETURNING (xmax = 0)`, u).Scan(&inserted); err != nil {
 		return false, fmt.Errorf("tambah kanal %s: %w", u, err)
 	}
 	return inserted, nil
@@ -151,6 +152,16 @@ func (s *Store) SetChannelError(ctx context.Context, username, msg string) error
 	}
 	if _, err := s.DB.Exec(ctx, `UPDATE telegram_channels SET last_error = $2 WHERE username = $1`, username, v); err != nil {
 		return fmt.Errorf("catat galat kanal %s: %w", username, err)
+	}
+	return nil
+}
+
+// DisableChannel menonaktifkan kanal kurasi dan mencatat alasannya di last_error (mis. username ternyata supergrup):
+// collector hanya membaca kanal aktif, jadi kanal ini tidak di-resolve ulang setiap run. AddChannel mengaktifkannya lagi.
+func (s *Store) DisableChannel(ctx context.Context, username, msg string) error {
+	if _, err := s.DB.Exec(ctx, `UPDATE telegram_channels SET aktif = false, last_error = $2 WHERE username = $1`,
+		username, truncate(msg, 300)); err != nil {
+		return fmt.Errorf("nonaktifkan kanal %s: %w", username, err)
 	}
 	return nil
 }
