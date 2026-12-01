@@ -229,3 +229,13 @@ Python 3.12.13 (uv, `E:\uv\python`), venv `E:\opini-data\venv\facebook`, versi d
 Catatan: pustaka sangat muda (rilis 0.5.1 → 0.12.0 dalam beberapa minggu). Kode sumber wheel 0.12.0 dibaca
 sebelum dipakai (tanpa telemetri; jaringan hanya ke facebook.com/fbcdn.net). Naik versi = baca diff + rekam ulang
 fixture (`workers/facebook/tests/make_scenarios.py` lalu `record_fixtures.py`).
+
+## Format impor 4CAT/Zeeschuimer (M2, `opini import`)
+
+Tidak ada pustaka baru (importer murni Go stdlib). Struktur yang dibaca diambil dari kode sumber kedua proyek
+(dibaca, tidak di-vendor):
+
+| Proyek | Commit acuan | Lisensi | Berkas acuan |
+|---|---|---|---|
+| digitalmethodsinitiative/zeeschuimer (v1.14.4) | `1df252be7296a5914c34d4f32d2a7fcfb1fa2e0b` | MPL-2.0 | `js/zs-background.js` (field item: nav_index, item_id, timestamp_collected, last_updated, source_platform, source_platform_url, source_url, user_agent, data), `popup/interface.js` `get_ndjson_blob`, `modules/*.js` (ID modul twitter.com, tiktok.com, tiktok-comments, instagram.com, threads.net) |
+| digitalmethodsinitiative/4cat | `407c13ad38b9759c300adf193add29f8f3e2ee9d` | MPL-2.0 | `common/lib/helpers.py` `format_import_item` (`{...data, "__import_meta": {...}}`), `datasources/{twitter-import,tiktok,tiktok_comments,instagram,threads}/search_*.py` `map_item` |

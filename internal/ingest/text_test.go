@@ -284,6 +284,12 @@ func TestPublicURLAndStrip(t *testing.T) {
 		{collect.RawItem{Platform: "facebook", NativeID: "pfbid0abc", URL: "https://www.facebook.com/profile.php?id=1000123"}, ""},
 		// TikTok native_id bukan angka + URL tak ter-parse → kosong, bukan URL mentah ber-handle
 		{collect.RawItem{Platform: "tiktok", NativeID: "abc", URL: "%zz/@budi/video/1", Author: collect.Author{Handle: "budi"}}, ""},
+		// Instagram native_id = pk angka: bukan shortcode → pakai url_public (tanpa handle)
+		{collect.RawItem{Platform: "instagram", NativeID: "4040349378936833234", URL: "https://www.instagram.com/p/AnonCode01/",
+			URLPublic: "https://www.instagram.com/p/AnonCode01/", Author: collect.Author{Handle: "budi"}}, "https://www.instagram.com/p/AnonCode01"},
+		// komentar TikTok (native_id c<cid>): url_public "@_" dipertahankan, handle asli tetap dibuang
+		{collect.RawItem{Platform: "tiktok", NativeID: "c7400000000000000001", URL: "https://www.tiktok.com/@budi/video/7300000000000000001?share_comment_id=1",
+			URLPublic: "https://www.tiktok.com/@_/video/7300000000000000001", Author: collect.Author{Handle: "budi"}}, "https://www.tiktok.com/@_/video/7300000000000000001"},
 		// url_public dari worker juga di-strip
 		{collect.RawItem{Platform: "kaskus", NativeID: "k1", URL: "https://www.kaskus.co.id/thread/k1/judul?ref=budi",
 			URLPublic: "https://www.kaskus.co.id/thread/k1/judul?ref=budi#post1"}, "https://www.kaskus.co.id/thread/k1/judul"},
