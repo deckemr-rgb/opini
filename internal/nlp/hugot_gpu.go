@@ -25,15 +25,43 @@ type hugotClassifier struct {
 	ctx      context.Context
 	session  *hugot.Session
 	pipeline *pipelines.TextClassificationPipeline
-	// trunc tokenizer terpisah (tanpa token khusus, dengan span) untuk memotong teks ke MaxTokens.
-	// Tokenizer Go hugot tidak menerapkan MaxLen, jadi pemotongan dilakukan di sini.
-	trunc     *hftokenizer.Tokenizer
-	maxTokens int
+	tr       truncator
 }
 
-// New membuat sesi ORT (CPU atau CUDA EP) dan pipeline klasifikasi teks hugot.
-// Hanya satu sesi ORT boleh aktif per proses (batasan hugot); tutup dengan Close.
-func New(ctx context.Context, o Options) (Classifier, error) {
+// truncator memotong teks ke maxTokens token memakai tokenizer terpisah (tanpa token khusus, dengan
+// span). Tokenizer Go hugot tidak menerapkan MaxLen, jadi pemotongan dilakukan di sini.
+type truncator struct {
+	tk        *hftokenizer.Tokenizer // nil = hanya pra-potong byte
+	maxTokens int
+	preCut    int
+}
+
+// newTruncator memuat tokenizer.json dari modelPath bila maxTokens > 0.
+func newTruncator(modelPath string, maxTokens, preCut int) (truncator, error) {
+	t := truncator{preCut: preCut}
+	if maxTokens <= 0 {
+		return t, nil
+	}
+	if maxTokens < 3 {
+		return t, fmt.Errorf("nlp: MaxTokens %d terlalu kecil", maxTokens)
+	}
+	b, err := os.ReadFile(filepath.Join(modelPath, "tokenizer.json"))
+	if err != nil {
+		return t, fmt.Errorf("nlp: baca tokenizer.json: %w", err)
+	}
+	tk, err := hftokenizer.NewFromContent(nil, b)
+	if err != nil {
+		return t, fmt.Errorf("nlp: muat tokenizer pemotong: %w", err)
+	}
+	if err := tk.With(api.EncodeOptions{IncludeSpans: true}); err != nil {
+		return t, fmt.Errorf("nlp: opsi tokenizer pemotong: %w", err)
+	}
+	t.tk, t.maxTokens = tk, maxTokens
+	return t, nil
+}
+
+// newORTSession membuat sesi ORT hugot (CPU atau CUDA EP) sesuai Options.
+func newORTSession(ctx context.Context, o Options) (*hugot.Session, error) {
 	if o.ModelPath == "" {
 		return nil, errors.New("nlp: ModelPath kosong")
 	}
@@ -60,6 +88,16 @@ func New(ctx context.Context, o Options) (Classifier, error) {
 	if err != nil {
 		return nil, fmt.Errorf("nlp: buat sesi ORT (%s): %w", o.Device, err)
 	}
+	return session, nil
+}
+
+// New membuat sesi ORT (CPU atau CUDA EP) dan pipeline klasifikasi teks hugot.
+// Hanya satu sesi ORT boleh aktif per proses (batasan hugot); tutup dengan Close.
+func New(ctx context.Context, o Options) (Classifier, error) {
+	session, err := newORTSession(ctx, o)
+	if err != nil {
+		return nil, err
+	}
 	cfg := hugot.TextClassificationConfig{
 		ModelPath:    o.ModelPath,
 		Name:         "sentimen",
@@ -70,25 +108,11 @@ func New(ctx context.Context, o Options) (Classifier, error) {
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("nlp: buat pipeline dari %s: %w", o.ModelPath, err), session.Destroy())
 	}
-	c := &hugotClassifier{ctx: ctx, session: session, pipeline: p}
-	if o.MaxTokens > 0 {
-		if o.MaxTokens < 3 {
-			return nil, errors.Join(fmt.Errorf("nlp: MaxTokens %d terlalu kecil", o.MaxTokens), session.Destroy())
-		}
-		b, err := os.ReadFile(filepath.Join(o.ModelPath, "tokenizer.json"))
-		if err != nil {
-			return nil, errors.Join(fmt.Errorf("nlp: baca tokenizer.json: %w", err), session.Destroy())
-		}
-		tk, err := hftokenizer.NewFromContent(nil, b)
-		if err != nil {
-			return nil, errors.Join(fmt.Errorf("nlp: muat tokenizer pemotong: %w", err), session.Destroy())
-		}
-		if err := tk.With(api.EncodeOptions{IncludeSpans: true}); err != nil {
-			return nil, errors.Join(fmt.Errorf("nlp: opsi tokenizer pemotong: %w", err), session.Destroy())
-		}
-		c.trunc, c.maxTokens = tk, o.MaxTokens
+	tr, err := newTruncator(o.ModelPath, o.MaxTokens, PreCutBytes)
+	if err != nil {
+		return nil, errors.Join(err, session.Destroy())
 	}
-	return c, nil
+	return &hugotClassifier{ctx: ctx, session: session, pipeline: p, tr: tr}, nil
 }
 
 // ClassifyBatch mengembalikan label teratas (softmax) untuk setiap teks, urutan sama dengan input.
@@ -98,7 +122,7 @@ func (c *hugotClassifier) ClassifyBatch(texts []string) ([]Label, error) {
 	}
 	in := make([]string, len(texts))
 	for i, t := range texts {
-		in[i] = c.truncate(t)
+		in[i] = c.tr.truncate(t)
 	}
 	out, err := c.pipeline.RunPipeline(c.ctx, in)
 	if err != nil {
@@ -131,14 +155,14 @@ func (c *hugotClassifier) Close() error {
 }
 
 // truncate memotong teks ke maxTokens token (2 slot disisakan untuk <s> dan </s>) memakai span byte
-// tokenizer, setelah pra-potong PreCutBytes. Tanpa pemotong aktif hanya pra-potong yang berlaku.
-func (c *hugotClassifier) truncate(s string) string {
-	s = PreCut(s, PreCutBytes)
-	if c.trunc == nil {
+// tokenizer, setelah pra-potong preCut byte. Tanpa pemotong aktif hanya pra-potong yang berlaku.
+func (t truncator) truncate(s string) string {
+	s = PreCut(s, t.preCut)
+	if t.tk == nil {
 		return s
 	}
-	limit := c.maxTokens - 2
-	enc := c.trunc.EncodeWithAnnotations(s)
+	limit := t.maxTokens - 2
+	enc := t.tk.EncodeWithAnnotations(s)
 	if len(enc.IDs) <= limit || len(enc.Spans) < limit {
 		return s
 	}

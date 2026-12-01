@@ -31,6 +31,10 @@ RUN set -eux; mkdir -p /ort/lib /tmp/m; \
 # ---- 2. build Go (CGO, tag gpu,ORT) ----
 FROM ${GO_IMAGE} AS build
 ARG HUGOT_VERSION=v0.9.0
+# go-huggingface >= v0.4.41: tokenizer Unigram (XLM-R/e5, mDeBERTa) memakai Viterbi seperti HF tokenizers.
+# v0.4.40 (bawaan hugot v0.9.0) memakai longest-match serakah sehingga "query:" ditokenisasi berbeda
+# dari Python (M0b(2), docs/BENCH.md). Tokenizer BPE/WordPiece tidak terpengaruh.
+ARG GOHF_VERSION=v0.4.41
 ENV CGO_ENABLED=1 GOOS=linux GOARCH=amd64 GOFLAGS=-mod=mod GOTOOLCHAIN=local
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -39,9 +43,9 @@ COPY . .
 # go.mod repo utama TIDAK diubah: hugot ditambahkan hanya di dalam stage ini.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     set -eux; \
-    go get github.com/knights-analytics/hugot@${HUGOT_VERSION}; \
+    go get github.com/knights-analytics/hugot@${HUGOT_VERSION} github.com/gomlx/go-huggingface@${GOHF_VERSION}; \
     go mod tidy; \
-    go list -m github.com/knights-analytics/hugot github.com/microsoft/onnxruntime/go | tee /src/hugot-versions.txt; \
+    go list -m github.com/knights-analytics/hugot github.com/microsoft/onnxruntime/go github.com/gomlx/go-huggingface | tee /src/hugot-versions.txt; \
     go vet -tags gpu,ORT ./internal/nlp ./internal/jobs ./internal/bench ./cmd/opini; \
     go build -tags gpu,ORT -trimpath -o /out/opini ./cmd/opini
 
