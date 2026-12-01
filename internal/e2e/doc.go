@@ -46,7 +46,7 @@ semua post bertekst berlabel di DB (latensi & distribusi dicatat). Container uji
 5. Satu proses Chrome (` + "`UserDataDir`" + ` ` + "`E:\\opini-data\\tmp\\chrome-e2e`" + `), viewport 1536×730:
    login → ` + "`/pencarian`" + ` → "banjir Jakarta" mode Cepat → submit → time-to-first-card → scroll 10 s (p95 frame, long task)
    → chart ≥1 seri → streaming 60 s (CLS, node DOM, heap) → semua ChartCard aktif ≥1 seri → sesi selesai (DB)
-   → tautan "Buka Sumber"/"Tonton" = ` + "`posts.source_url`" + ` → XSS → axe light/dark + screenshot (1536×730, 1280×600, 1920×960)
+   → tautan "Buka Sumber"/"Tonton" = ` + "`posts.source_url`" + ` DAN = URL mentah item collector fixture (` + "`RawItem.URL`" + `; hanya URL redirect Google News yang sudah di-resolve worker boleh beda; berita & YouTube wajib terwakili) → XSS → axe light/dark + screenshot (1536×730, 1280×600, 1920×960)
    → semua halaman menu → tab coder (BrowserContext terpisah): kartu tanpa ` + "`source_url`" + ` (bila ≠ ` + "`url_public`" + `) & nama asli (hanya di ` + "`.author-name`" + ` kartu non-berita; outlet berita = lembaga publik).
 6. Sepanjang jalan: error konsol (` + "`Runtime.exceptionThrown`" + `, ` + "`Log.entryAdded`" + ` level error), pelanggaran CSP
    (listener ` + "`securitypolicyviolation`" + ` dipasang lewat ` + "`Page.addScriptToEvaluateOnNewDocument`" + `), dialog JS
