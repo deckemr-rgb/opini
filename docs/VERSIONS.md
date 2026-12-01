@@ -161,3 +161,16 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M2 TikTok (worker `tiktokapi`, `workers/tiktok`)
+
+Dipasang 2026-12-01 dengan `uv sync` (Python 3.12.13 uv, venv `E:\opini-data\venv\tiktok`, cache `E:\uv\cache`).
+Versi di-pin di `workers/tiktok/pyproject.toml` dan dikunci `workers/tiktok/uv.lock` (sha256 semua wheel/sdist di sana).
+
+| Pustaka | Versi | Lisensi | sha256 sdist (PyPI) | Catatan |
+|---|---|---|---|---|
+| TikTokApi (davidteather) | 7.3.6 | MIT | `c87096ce412b7c91008243477f62eedd968be720cefca2d598a2fcce3edb93ce` | sesi Playwright + penandatanganan X-Bogus; endpoint `api/search/item/full/`, `api/challenge/detail/`, `api/challenge/item_list/` |
+| yt-dlp | 2026.11.23 | Unlicense | `1db83772a8de7855a2dab551a94d7f617c88629dfdf506531c06b369b47f88a4` | hanya pengayaan cover/audio bila respons TikTok tanpa cover (maks 10/run, tanpa unduh) |
+| playwright (dependensi TikTokApi) | 1.65.2 | Apache-2.0 | `8b031f81de9cdbe8550d8fe8b58dba47d96239e53177ee4cd47dab0fff07a87e` | browser: `python -m playwright install chromium` → `E:\opini-data\ms-playwright` (chromium-1255 = Chromium 159.0.8154.6, + headless shell, ffmpeg-1013) |
+| proxyproviders (dependensi TikTokApi) | 0.3.0 | MIT | `d28374c391db5c3fee8ba833bf8907c25579f6a5b8b008233aa7c0f37d4cc692` | tidak dipakai |
+| pytest (dev) | 9.2.0 | MIT | lihat uv.lock | test unit worker |

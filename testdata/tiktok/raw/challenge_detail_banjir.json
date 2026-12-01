@@ -1,0 +1,39 @@
+{
+ "challengeInfo": {
+  "challenge": {
+   "id": "19271",
+   "title": "banjir",
+   "desc": "",
+   "profileLarger": "",
+   "profileMedium": "",
+   "profileThumb": "",
+   "coverLarger": "",
+   "coverMedium": "",
+   "coverThumb": "",
+   "isCommerce": false
+  },
+  "stats": {
+   "videoCount": 512000,
+   "viewCount": 2300000000
+  },
+  "statsV2": {
+   "videoCount": "512000",
+   "viewCount": "2300000000"
+  }
+ },
+ "extra": {
+  "fatal_item_ids": [],
+  "logid": "ANON",
+  "now": 1796020320000
+ },
+ "log_pb": {
+  "impr_id": "ANON"
+ },
+ "shareMeta": {
+  "desc": "",
+  "title": ""
+ },
+ "statusCode": 0,
+ "status_code": 0,
+ "status_msg": ""
+}

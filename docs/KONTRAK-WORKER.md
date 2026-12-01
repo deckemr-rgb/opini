@@ -9,7 +9,7 @@ acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 | Kanal | Collector (`collection_runs.collector`) | Program bawaan | Akun |
 |---|---|---|---|
 | x | `twscrape` | `E:\opini-data\venv\x\Scripts\python.exe -I -X utf8 -u workers\python\x.py` | wajib |
-| tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\python\tiktok.py` | wajib |
+| tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\tiktok\tiktok.py` (pyproject + uv.lock sendiri, lihat `workers/tiktok/README.md`) | wajib |
 | instagram | `instagrapi` | `…\venv\instagram\…\python.exe … workers\python\instagram.py` | wajib |
 | facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\python\facebook.py` | wajib |
 | threads | `threads` | `…\venv\threads\…\python.exe … workers\python\threads.py` | wajib |

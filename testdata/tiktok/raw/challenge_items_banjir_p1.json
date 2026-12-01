@@ -1,0 +1,869 @@
+{
+ "cursor": "30",
+ "extra": {
+  "fatal_item_ids": [],
+  "logid": "ANON",
+  "now": 1796020320000
+ },
+ "hasMore": true,
+ "itemList": [
+  {
+   "id": "7580000000000158380",
+   "desc": "Anak-anak malah main air banjir, hati-hati penyakit kulit ya bun #banjir #kesehatan",
+   "createTime": 1796002000,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002094580",
+    "uniqueId": "pengguna_cc2aa1d6",
+    "nickname": "Warga CE91",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/2033db067e905124ef78ea8237c71990~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/2033db067e905124ef78ea8237c71990~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAc9f9b435ea28e08508a8cde57592bc1c430a6eaf",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1651840000
+   },
+   "authorStats": {
+    "followerCount": 1740,
+    "followingCount": 120,
+    "heart": 5020,
+    "heartCount": 5020,
+    "videoCount": 60,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000020",
+    "title": "original sound - pengguna_cc2aa1d6",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/b98236d8cafd383b17becb1c5ecfdb23.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/fc7fe9c12d74a4246c13f9200b5209ea.jpeg",
+    "authorName": "Warga CE91",
+    "original": true,
+    "duration": 35
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1420,
+    "shareCount": 50,
+    "commentCount": 105,
+    "playCount": 65000,
+    "collectCount": 32
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Anak-anak malah main air banjir, hati-hati penyakit kulit ya bun #banjir #kesehatan",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1420",
+    "shareCount": "50",
+    "commentCount": "105",
+    "playCount": "65000",
+    "collectCount": "32",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1740",
+    "followingCount": "120",
+    "heart": "5020",
+    "heartCount": "5020",
+    "videoCount": "60",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000158380",
+    "height": 1024,
+    "width": 576,
+    "duration": 72,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/947162f1b37ea74e53f6086a197d6c74~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/8142a37e0a93ddb744855aa810b963d1~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/53ee14622490b9d5244afc4a386428ea",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/8896a419e63d84e2acffddfac5c1a493/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/bc8b65643dec2985b6d36d874c8c549b/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000166299",
+   "desc": "Harga sayur naik gara-gara banjir di jalur distribusi #banjir #ekonomi",
+   "createTime": 1796005600,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002199309",
+    "uniqueId": "pengguna_edf596cc",
+    "nickname": "Warga 917D",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/ea00d1a0450c556a8e3289e1eb7f382e~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/ea00d1a0450c556a8e3289e1eb7f382e~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAec59dfc2f1a7cc0d5086701d438f37bc7ac0775b",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 0
+   },
+   "authorStats": {
+    "followerCount": 1777,
+    "followingCount": 120,
+    "heart": 5021,
+    "heartCount": 5021,
+    "videoCount": 61,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000021",
+    "title": "original sound - pengguna_edf596cc",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/b8734faf726d77e6af0ae94ad87a1f85.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/a9f6815747c1b2f9466e778c2c0c95c0.jpeg",
+    "authorName": "Warga 917D",
+    "original": true,
+    "duration": 36
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1431,
+    "shareCount": 51,
+    "commentCount": 106,
+    "playCount": 66000,
+    "collectCount": 33
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Harga sayur naik gara-gara banjir di jalur distribusi #banjir #ekonomi",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1431",
+    "shareCount": "51",
+    "commentCount": "106",
+    "playCount": "66000",
+    "collectCount": "33",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1777",
+    "followingCount": "120",
+    "heart": "5021",
+    "heartCount": "5021",
+    "videoCount": "61",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000166299",
+    "height": 1024,
+    "width": 576,
+    "duration": 75,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/0e4a1b71a8e1df8f87a964dcc0b897b7~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/2e0d6c177d108bbe4bb3bf564c7bd3ec~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/fde37047f95c8f6f229e54648b03c2d4",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/456fffeec1ea6aa6406fb74b71c8f030/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/2b93edc1cb6eadb7bceb0e1ed486a4ac/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000174218",
+   "desc": "Prediksi BMKG hujan lebat sampai minggu depan, siaga banjir! #bmkg #banjir",
+   "createTime": 1796009200,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002304038",
+    "uniqueId": "pengguna_8a663667",
+    "nickname": "Warga 8CF8",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/e2a8db59374ecd02f11773fa882efcbe~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/e2a8db59374ecd02f11773fa882efcbe~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAf4f7b3d7e1dcdcb61d7894dce87d2217fbf1071e",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1657024000
+   },
+   "authorStats": {
+    "followerCount": 1814,
+    "followingCount": 120,
+    "heart": 5022,
+    "heartCount": 5022,
+    "videoCount": 62,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000022",
+    "title": "original sound - pengguna_8a663667",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/f24882524fefbfb58007716060403ea7.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/44bac339ae3a5d63babca7865ede63ce.jpeg",
+    "authorName": "Warga 8CF8",
+    "original": true,
+    "duration": 37
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1442,
+    "shareCount": 52,
+    "commentCount": 107,
+    "playCount": 67000,
+    "collectCount": 34
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Prediksi BMKG hujan lebat sampai minggu depan, siaga banjir! #bmkg #banjir",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1442",
+    "shareCount": "52",
+    "commentCount": "107",
+    "playCount": "67000",
+    "collectCount": "34",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1814",
+    "followingCount": "120",
+    "heart": "5022",
+    "heartCount": "5022",
+    "videoCount": "62",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000174218",
+    "height": 1024,
+    "width": 576,
+    "duration": 78,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/0b8fc9580cdd4e33bc5c14db43f6dbb4~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/3d00c3aea34475b6aac5c90f84551601~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/780f56d7749bcb211bbd8ef497d46a3d",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/ce5cc27e7f6fed9ba5fedf69da490a9e/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/603fd8df800bf5a8aef269f4e207b3c5/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000182137",
+   "desc": "Foto-foto kondisi rumah setelah banjir surut 📸 #banjir",
+   "createTime": 1796012800,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002408767",
+    "uniqueId": "pengguna_b6c81578",
+    "nickname": "Warga 0F9B",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/9ef87905207eafeced71da38a9226071~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/9ef87905207eafeced71da38a9226071~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAA10166c04ba9c4b64370abfaa0f6074df0308289b",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1659616000
+   },
+   "authorStats": {
+    "followerCount": 1851,
+    "followingCount": 120,
+    "heart": 5023,
+    "heartCount": 5023,
+    "videoCount": 63,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000023",
+    "title": "original sound - pengguna_b6c81578",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/1965a0ed71cf90544a84aabc1525f071.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/0b5000b1e9479ad1a8271295bc977bbf.jpeg",
+    "authorName": "Warga 0F9B",
+    "original": true,
+    "duration": 38
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1453,
+    "shareCount": 53,
+    "commentCount": 108,
+    "playCount": 68000,
+    "collectCount": 35
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Foto-foto kondisi rumah setelah banjir surut 📸 #banjir",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1453",
+    "shareCount": "53",
+    "commentCount": "108",
+    "playCount": "68000",
+    "collectCount": "35",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1851",
+    "followingCount": "120",
+    "heart": "5023",
+    "heartCount": "5023",
+    "videoCount": "63",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000182137",
+    "height": 1024,
+    "width": 576,
+    "duration": 81,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/6f568a7e009178d11fe5261f16b47ae3~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/4ba73dbb8f60ee57805069ab58f6692c~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/4ec9207816fb120473e86d717bf508a5",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/0fedbd25f79f8bfb290a14c9d342e3a5/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/326e878e49af4b58c80448dca5af1cb9/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000190056",
+   "desc": "Banjir lagi di Kampung Melayu, air sudah sepinggang 😭 #banjir #jakarta #banjirjakarta",
+   "createTime": 1796016400,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002513496",
+    "uniqueId": "pengguna_752364b7",
+    "nickname": "Warga D077",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/952532c3c79c0a600a6ca16b8b80c6f9~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/952532c3c79c0a600a6ca16b8b80c6f9~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAeefefd2b42ee468b46da4597e68fd6f69d89b0ca",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 0
+   },
+   "authorStats": {
+    "followerCount": 1888,
+    "followingCount": 120,
+    "heart": 5024,
+    "heartCount": 5024,
+    "videoCount": 64,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000024",
+    "title": "original sound - pengguna_752364b7",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/b8eb9bede31921daba6c9db54502a666.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/601c218b06bd8acf858fae088f77b00c.jpeg",
+    "authorName": "Warga D077",
+    "original": true,
+    "duration": 39
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1464,
+    "shareCount": 54,
+    "commentCount": 109,
+    "playCount": 69000,
+    "collectCount": 36
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Banjir lagi di Kampung Melayu, air sudah sepinggang 😭 #banjir #jakarta #banjirjakarta",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1464",
+    "shareCount": "54",
+    "commentCount": "109",
+    "playCount": "69000",
+    "collectCount": "36",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1888",
+    "followingCount": "120",
+    "heart": "5024",
+    "heartCount": "5024",
+    "videoCount": "64",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000190056",
+    "height": 1024,
+    "width": 576,
+    "duration": 84,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/c747f3646963f5be94a54bdbbbc15ee7~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/45be80197b00c439ae8b996d44088d15~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/bd1b0c65645c06249f1e1ea9b63894e4",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/0726fed7d327462e163e350dd7c14b21/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/fb2a18c67cdabcb9c53311939c7b578b/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000197975",
+   "desc": "Pompa air di Pluit katanya rusak, warga ngungsi ke masjid 🙏 #banjir",
+   "createTime": 1796020000,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002618225",
+    "uniqueId": "pengguna_fa96ed5d",
+    "nickname": "Warga 1C95",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/bad9a6f0e28076da5c45d47f5cd8b3c0~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/bad9a6f0e28076da5c45d47f5cd8b3c0~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAA1082e1f98805fd1761c78e996f1fb246f887cb26",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1664800000
+   },
+   "authorStats": {
+    "followerCount": 1925,
+    "followingCount": 120,
+    "heart": 5025,
+    "heartCount": 5025,
+    "videoCount": 65,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000025",
+    "title": "original sound - pengguna_fa96ed5d",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/ded9dbf2c7379bd51131b246e070b8e1.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/30994f805c4776d662660ba6840d75a1.jpeg",
+    "authorName": "Warga 1C95",
+    "original": true,
+    "duration": 40
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1475,
+    "shareCount": 55,
+    "commentCount": 110,
+    "playCount": 70000,
+    "collectCount": 37
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Pompa air di Pluit katanya rusak, warga ngungsi ke masjid 🙏 #banjir",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1475",
+    "shareCount": "55",
+    "commentCount": "110",
+    "playCount": "70000",
+    "collectCount": "37",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1925",
+    "followingCount": "120",
+    "heart": "5025",
+    "heartCount": "5025",
+    "videoCount": "65",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000197975",
+    "height": 1024,
+    "width": 576,
+    "duration": 87,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/f09116e554021da514197565eca30ad0~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/3cce5a55affa8b851abebc12bc14179f~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/9a4678252c717c1662e5feb1a176e815",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/cf311e0f5ed79648de598b17ad81ea38/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/5536bf7585a33170c26e3488284636c5/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  }
+ ],
+ "log_pb": {
+  "impr_id": "ANON"
+ },
+ "statusCode": 0,
+ "status_code": 0,
+ "status_msg": ""
+}

@@ -1,0 +1,13 @@
+{
+ "status_code": 2483,
+ "status_msg": "Please log in to continue",
+ "item_list": null,
+ "extra": {
+  "api_debug_info": null,
+  "fatal_item_ids": [],
+  "logid": "2026113008120000000000000000ANON",
+  "now": 1796020320000,
+  "search_request_id": "",
+  "unavailable_query": false
+ }
+}
