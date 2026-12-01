@@ -353,6 +353,13 @@ func checkNvidia(ctx context.Context) []Result {
 	return []Result{r}
 }
 
+// OllamaContainerFix adalah saran perbaikan bila Ollama tidak terjangkau dari container.
+// OLLAMA_HOST cukup 127.0.0.1: Docker Desktop meneruskan host.docker.internal ke loopback host,
+// sedangkan 0.0.0.0 membuka port 11434 ke seluruh LAN (ADR-014).
+const OllamaContainerFix = `pasang/jalankan Ollama (E:\Ollama, OLLAMA_MODELS di E:) dengan OLLAMA_HOST=127.0.0.1:11434 ` +
+	`(jangan 0.0.0.0: membuka port ke LAN); container menjangkaunya lewat http://host.docker.internal:11434 ` +
+	`yang diteruskan Docker Desktop. Cek: docker run --rm ` + CurlImage + ` -s http://host.docker.internal:11434/api/version`
+
 func checkOllamaFromContainer(ctx context.Context) []Result {
 	r := Result{Group: "ollama", Name: "Ollama dari container"}
 	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
@@ -369,7 +376,7 @@ func checkOllamaFromContainer(ctx context.Context) []Result {
 		if err != nil {
 			r.Detail += fmt.Sprintf(" (%v)", err)
 		}
-		r.Fix = `pasang/jalankan Ollama (E:\Ollama, OLLAMA_MODELS di E:) dan set OLLAMA_HOST=0.0.0.0:11434 agar container bisa menjangkau`
+		r.Fix = OllamaContainerFix
 		return []Result{r}
 	}
 	r.Status, r.Detail = OK, line

@@ -9,6 +9,15 @@ import (
 	"strings"
 )
 
+// DefaultOllamaURL: Ollama native di host. Container menjangkaunya lewat host.docker.internal
+// (diteruskan Docker Desktop), jadi OLLAMA_HOST cukup 127.0.0.1 (ADR-014).
+const DefaultOllamaURL = "http://127.0.0.1:11434"
+
+// DefaultLLMModel adalah model SEA-LION bawaan untuk laptop RTX 4060 8 GB (ADR-014, BENCH M0b(3)).
+// Nama lokal hasil `ollama create` dari GGUF aisingapore/Gemma-SEA-LION-v5-E2B-GGUF (lihat VERSIONS.md).
+// Ganti lewat env OPINI_LLM_MODEL.
+const DefaultLLMModel = "sealion-e2b:q4_k_m"
+
 // Version diisi lewat -ldflags "-X github.com/opini-riset/opini/internal/config.Version=...".
 var Version = "0.1.0-dev"
 
@@ -23,6 +32,7 @@ type Config struct {
 	DBURL           string // postgres://opini:<pw>@127.0.0.1:5433/opini
 	Dev             bool   // OPINI_DEV=1 → /dev/komponen, template reload
 	OllamaURL       string
+	LLMModel        string // tag model Ollama untuk klasifikasi LLM (OPINI_LLM_MODEL)
 	ThumbQuotaBytes int64
 }
 
@@ -38,7 +48,8 @@ func Load() (*Config, error) {
 		ModelsDir:       filepath.Join(data, "models"),
 		Listen:          getenv("OPINI_LISTEN", "127.0.0.1:8080"),
 		Dev:             os.Getenv("OPINI_DEV") == "1",
-		OllamaURL:       getenv("OPINI_OLLAMA_URL", "http://127.0.0.1:11434"),
+		OllamaURL:       getenv("OPINI_OLLAMA_URL", DefaultOllamaURL),
+		LLMModel:        getenv("OPINI_LLM_MODEL", DefaultLLMModel),
 		ThumbQuotaBytes: 5 << 30,
 	}
 	sec, err := readEnvFile(filepath.Join(c.SecretsDir, "opini.env"))
