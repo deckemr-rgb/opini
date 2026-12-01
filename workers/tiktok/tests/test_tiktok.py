@@ -355,7 +355,7 @@ def test_proses_cancel():
 
 
 def test_endpoint_sama_dengan_pustaka():
-    """Paging sendiri memakai endpoint/parameter yang sama dengan TikTokApi (ADR-M2-TikTok)."""
+    """Paging sendiri memakai endpoint/parameter yang sama dengan TikTokApi (ADR-018)."""
     pytest.importorskip("TikTokApi")
     import inspect
 

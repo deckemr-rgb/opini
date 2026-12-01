@@ -540,3 +540,44 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .status-chip-sesi { min-width: 5.5rem; justify-content: center; }
 /* Saran varian di hero: tinggi minimum satu baris chip agar hasil fetch tidak mendorong form. */
 #variant-chips { min-height: 34px; }
+
+/* ===== Operasional (M2): status worker, pool akun, form akun ===== */
+.ops-flash { padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid; }
+.ops-flash-ok { background: #d1fae5; color: #065f46; border-color: #a7f3d0; }
+.ops-flash-warn { background: #fef3c7; color: #78350f; border-color: #fde68a; }
+.dark .ops-flash-ok { background: #064e3b80; color: #a7f3d0; border-color: #065f46; }
+.dark .ops-flash-warn { background: #78350f80; color: #fde68a; border-color: #92400e; }
+.ops-table-wrap { overflow-x: auto; border-radius: 12px; background: var(--glass-bg-strong); border: 1px solid var(--border); }
+.ops-table-wrap:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ops-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ops-table th, .ops-table td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.ops-table thead th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground); white-space: nowrap; }
+.ops-table tbody th { font-weight: 400; }
+.ops-table tbody tr:last-child > * { border-bottom: 0; }
+.ops-table-sm th, .ops-table-sm td { padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.ops-table-wrap + .ops-table-wrap, .health-list + .ops-table-wrap { margin-top: 10px; }
+.ops-kanal { display: inline-flex; align-items: flex-start; gap: 8px; }
+.ops-kanal .ch-badge { flex: none; }
+.ops-strong { font-weight: 700; }
+.ops-block { display: block; }
+.ops-err { max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-st { display: inline-block; padding: 2px 9px; border-radius: 9999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #e2e8f0; color: #334155; }
+.ops-st-siap, .ops-st-akun-aktif { background: #d1fae5; color: #065f46; }
+.ops-st-belum_terpasang, .ops-st-akun-nonaktif { background: #e2e8f0; color: #334155; }
+.ops-st-butuh_akun, .ops-st-akun_jeda, .ops-st-ratelimit, .ops-st-galat, .ops-st-akun-cooldown { background: #fef3c7; color: #78350f; }
+.ops-st-jeda, .ops-st-akun-banned, .ops-st-akun-checkpoint { background: #fee2e2; color: #991b1b; }
+.dark .ops-st { background: #334155; color: #e2e8f0; }
+.dark .ops-st-siap, .dark .ops-st-akun-aktif { background: #064e3b; color: #a7f3d0; }
+.dark .ops-st-butuh_akun, .dark .ops-st-akun_jeda, .dark .ops-st-ratelimit, .dark .ops-st-galat, .dark .ops-st-akun-cooldown { background: #78350f; color: #fde68a; }
+.dark .ops-st-jeda, .dark .ops-st-akun-banned, .dark .ops-st-akun-checkpoint { background: #7f1d1d; color: #fecaca; }
+.ops-h-ok { color: #047857; } .ops-h-warn { color: #92400e; } .ops-h-bad { color: #b91c1c; }
+.dark .ops-h-ok { color: #6ee7b7; } .dark .ops-h-warn { color: #fcd34d; } .dark .ops-h-bad { color: #fca5a5; }
+.ops-inline { margin: 0; }
+.ops-btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
+.ops-form { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.ops-form textarea.input { height: auto; min-height: 96px; padding: 10px 14px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; resize: vertical; }
+.ops-form input[type=file].input { padding: 8px 10px; height: auto; }
+/* Isian cookie disamarkan seperti kata sandi (rahasia tidak pernah tampil di layar/rekaman layar). */
+.ops-secret { -webkit-text-security: disc; }
+.ops-note { font-size: 13px; color: var(--foreground); margin: 0; }
+.ops-nowrap { white-space: nowrap; }

@@ -3,7 +3,7 @@
 Worker eksternal kanal **facebook** untuk runner `internal/collect/external` (kontrak JSONL v1,
 `docs/KONTRAK-WORKER.md`). Spec bawaan: collector `fbgql`, program
 `E:\opini-data\venv\facebook\Scripts\python.exe -I -X utf8 -u workers\facebook\facebook.py`, butuh akun,
-istirahat akun 3 menit setelah run. Keputusan desain: `docs/DECISIONS.md` ADR-M2-FB.
+istirahat akun 3 menit setelah run. Keputusan desain: `docs/DECISIONS.md` ADR-020.
 
 ## Pasang venv (sekali, tanpa menulis ke C:)
 

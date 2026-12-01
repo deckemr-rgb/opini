@@ -1,6 +1,6 @@
 # Worker TikTok (`tiktokapi`)
 
-Kontrak: `docs/KONTRAK-WORKER.md`. Keputusan: `docs/DECISIONS.md` (ADR-M2-TikTok).
+Kontrak: `docs/KONTRAK-WORKER.md`. Keputusan: `docs/DECISIONS.md` (ADR-018).
 
 | Berkas | Isi |
 |---|---|

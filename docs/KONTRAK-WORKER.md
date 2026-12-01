@@ -219,5 +219,5 @@ Ketentuan tambahan:
 Kanal yang belum punya akun atau scraper-nya sedang rusak (exit 12) bisa diisi manual: kumpulkan dengan ekstensi
 Zeeschuimer (ekspor ".ndjson (original)") atau unduh dataset `.ndjson` dari 4CAT, lalu
 `opini import --format zeeschuimer|4cat <berkas> [--query "kata kunci"] [--session <uuid>]`. Item dipetakan ke
-kontrak yang sama (§3.1) dan di-ingest seperti keluaran worker (ADR-018). `--dry-run --out -` mencetak baris
+kontrak yang sama (§3.1) dan di-ingest seperti keluaran worker (ADR-021). `--dry-run --out -` mencetak baris
 kontrak tanpa menyentuh DB.

@@ -35,7 +35,7 @@ Worker **tidak pernah** login dengan kata sandi dan tidak mencetak cookie/token 
 - Exit: 10 rate limit (`PleaseWaitFewMinutes`, `RateLimitError`, 429), 11 sesi/akun (`LoginRequired`,
   `Challenge*`, `FeedbackRequired`, sesi tidak dikenali), 12 skema berubah (pydantic `ValidationError`,
   `KeyError`, JSON rusak), 13 input buruk, 1 galat jaringan sementara. Hashtag tidak ada → `done` 0 item.
-- **Threads tidak didukung** (instagrapi tidak punya API Threads) — lihat DECISIONS ADR-M2-IG.
+- **Threads tidak didukung** (instagrapi tidak punya API Threads) — lihat DECISIONS ADR-019.
 
 ## Test (tanpa jaringan/login)
 

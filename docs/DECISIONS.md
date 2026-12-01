@@ -237,7 +237,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   tabel status kanal + alarm UI menyusul di Operasional). Migrasi dinomori ulang 00007 → 00006 saat
   digabung ke main (FTS tidak menambah migrasi), sehingga nomor tetap berurutan.
 
-## ADR-M2-TikTok — Worker TikTok (`tiktokapi`): paging sendiri, pemetaan status, cookie (2026-12-01)
+## ADR-018 — Worker TikTok (`tiktokapi`): paging sendiri, pemetaan status, cookie (2026-12-01)
 - **Konteks:** PROMPT §M2 meminta worker TikTok-Api (+ yt-dlp untuk cover/audio). `TikTokApi.search.search_type`
   dan `Hashtag.videos` memaging di dalam generator, sehingga checkpoint per halaman (KONTRAK §3.2) tidak bisa
   dikirim; pencarian video (`api/search/item/full/`) juga butuh sesi login. Tidak ada akun TikTok untuk uji.
@@ -277,7 +277,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   tidak masalah bagi goose; bila FTS memakai 00006 dan DB sudah menerapkan 00007 lebih dulu, goose menolak
   migrasi "hilang" — gabungkan FTS lebih dulu atau terapkan berurutan.
 
-## ADR-M2-IG — Worker Instagram via instagrapi; Threads tidak didukung (2026-12-01)
+## ADR-019 — Worker Instagram via instagrapi; Threads tidak didukung (2026-12-01)
 
 - **Konteks:** M2 meminta worker instagrapi (+Threads bila didukung). Belum ada akun media sosial; test tidak boleh
   login/jaringan.
@@ -297,7 +297,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   (mencari simpul `media` ber-`pk`/`code`/`taken_at`) agar tahan perubahan pembungkus; respons tanpa
   `status`/`items` → exit 12.
 
-## ADR-M2-FB — Worker Facebook memakai facebook-gql-scraper, parser pustaka sebagai sumber kebenaran (2026-12-02)
+## ADR-020 — Worker Facebook memakai facebook-gql-scraper, parser pustaka sebagai sumber kebenaran (2026-12-02)
 - **Konteks:** PROMPT §M2 menetapkan `facebook-gql-scraper`. Pustaka ini memakai endpoint GraphQL internal
   (`/api/graphql/`) dengan sesi cookie, menemukan ulang `doc_id` dengan V8 (mini-racer), dan mencetak pesan
   diagnostik dengan `print()` ke stdout. Belum ada akun Facebook untuk uji nyata.
@@ -319,7 +319,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   akun); jika Facebook mengabaikannya, worker tetap benar karena penyaringan lokal, hanya kurang efisien. SERP
   memberi ±5 hasil per halaman → 100 item ≈ 20 halaman (jeda 1,5–4 dtk). Akun diistirahatkan 3 menit setelah run.
 
-## ADR-018 — Importer NDJSON 4CAT/Zeeschuimer (M2) (2026-12-02)
+## ADR-021 — Importer NDJSON 4CAT/Zeeschuimer (M2) (2026-12-02)
 - **Konteks:** PROMPT §M2 meminta importer NDJSON 4CAT/Zeeschuimer sebagai cadangan kanal sosial yang tanpa akun
   atau scraper-nya rusak (KONSEP §5 "Zeeschuimer sebagai cadangan").
 - **Keputusan:**
@@ -346,3 +346,26 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   lewat pipeline M3. Catatan untuk worker Instagram: `ingest.canonicalByID` menganggap native_id angka (pk) sebagai
   shortcode (`isShortcode` menerima digit) sehingga `url_public` menjadi `instagram.com/p/<pk>/` yang tidak valid —
   perlu diperbaiki di ingest (bukan berkas importer).
+
+## ADR-022 — Halaman Operasional (M2): akses, form akun, status worker dari DB (2026-12-02)
+- **Konteks:** PROMPT §5 (tabel halaman) dan M2 meminta halaman Operasional: status collector, pool akun (cookie
+  tidak pernah ditampilkan), form tambah akun yang langsung mengenkripsi. ADR-016 menyimpan jeda kanal exit 12
+  hanya di memori proses worker, sedangkan web bisa berjalan di proses lain.
+- **Keputusan:**
+  - Paket `internal/ops` (didaftarkan lewat `server.Extras`; `/operasional` dikeluarkan dari placeholder).
+    Lihat halaman: `admin` + `peneliti`; tambah/login ulang/aktifkan/nonaktifkan akun: **hanya `admin`**
+    (`RequireRole` + CSRF). `coder` ditolak 403.
+  - Form `POST /operasional/akun` (multipart, berkas cookie **atau** textarea yang disamarkan) → validasi sama dengan
+    CLI (`accounts.ValidateGenericSecret`, label ≤ 64 tanpa spasi) → `accounts.Store.Upsert` (AES-256-GCM) → redirect
+    303 (PRG). Rahasia tidak pernah dirender ulang (juga saat galat validasi: hanya platform & label yang
+    dipertahankan), tidak di-log, buffer di-nol-kan setelah dipakai, audit_log hanya `account_id`/platform.
+    Telegram tetap lewat terminal (login OTP).
+  - Nonaktifkan akun juga memutus lease (`leased_until`/`lease_token` = NULL) agar `Release` run yang sedang berjalan
+    tidak mengembalikan status ke `aktif`.
+  - Status worker per kanal diturunkan dari DB (lintas proses): spec terpasang, akun siap/total per platform,
+    run terakhir per collector (`collection_runs`, 7 hari) — exit 12 terbaca sebagai `error_code=platform_berubah`
+    → "Dijeda" sampai `finished_at + PlatformPause`, jumlah run/gagal 24 jam. Kesehatan runner: ping DB,
+    `worker_heartbeat` (worker/gpu < 45 s), antrean River per status, RAM fisik, ruang kosong C:/E:.
+  - Polling htmx `every 20s` pada tabel worker (outerHTML) + `hx-swap-oob` untuk KPI & kesehatan (tanpa eval, CSP aman).
+- **Konsekuensi:** Jeda "Dijeda" di halaman = perkiraan dari run terakhir (sama dengan jeda memori worker selama
+  proses tidak restart). Ikon platform memakai ikon Lucide pengganti (sprite tanpa ikon merek).
