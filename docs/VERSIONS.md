@@ -37,7 +37,20 @@ diverifikasi lewat `go.sum`).
 | Node.js | v22.23.0 | 2026-12-01 | https://nodejs.org | MIT | `17347995af08dadcc73a1a154f0942559fbc3f37b9ba57d4576b4d2bcb2834a2` | C: (hermes, ADR-004 "!") |
 | ffmpeg (gyan.dev full_build) | 8.1.1 | 2026-12-01 | https://www.gyan.dev/ffmpeg/builds/ | GPL-3.0 (full build) | `09948d4cdd0650da6ff5a87577469f2a218dc2615ae379f8f734d24c49de0f73` | C: (WinGet, ADR-004 "!") |
 | Docker Desktop (engine) | 29.8.2 | 2026-12-01 | https://www.docker.com/products/docker-desktop/ | Docker Subscription Service Agreement | - | VHDX di `E:\DockerDesktopWSL` (ADR-003) |
+| whisper.cpp whisper-server (CUDA prebuilt, `whisper-cublas-12.4.0-bin-x64.zip`) | v1.9.2 (rilis 2026-08-04) | 2026-12-01 | https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.2 | MIT | zip: `443110ddaad70d4290ab2e77179e31cf712035bbc4fad56bb4519a90c917b39c` (cocok dengan digest halaman rilis); whisper-server.exe: `d1bf781d1614ed159dd3b915e3e42e615457811e00df3d917eac6ab46821dde5`; whisper.dll: `566a333465a90e6b2c28881b843dab75056c067d2f5f4d8ecdeff85580fdf1b1`; ggml-cuda.dll: `2a4b77087c9f32ccb4e64d4e0ad8fb86b547dce884b5e2ea2f784de8742a0811` | `E:\opini-data	ools\whisper1.9.2\cublas-12.4.0\Release` (CUDA runtime 12.4 dibundel; v1.9.3–v1.9.6 tanpa aset biner) |
 | Ollama | belum terpasang | 2026-12-01 | https://ollama.com | MIT | - | rencana `E:\Ollama` |
+
+## Model whisper (GGML, M0b(4))
+
+Sumber: HF `ggerganov/whisper.cpp` revisi `5359861c739e955e79d9a303bcbc70fb988958b1` (lastModified 2024-10-29),
+lisensi MIT (cardData HF). sha256 = LFS oid dari API HF `tree/<rev>`, dicocokkan dengan `sha256sum` berkas lokal.
+Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/ggerganov/whisper.cpp/resolve/<rev>/<berkas>`.
+
+| Berkas | Ukuran (byte) | Tanggal cek | Lisensi | sha256 |
+|---|---|---|---|---|
+| ggml-large-v3-turbo-q5_0.bin | 574.041.195 | 2026-12-01 | MIT | `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2` |
+| ggml-large-v3-turbo-q8_0.bin | 874.188.075 | 2026-12-01 | MIT | `317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1` |
+| ggml-small.bin | 487.601.967 | 2026-12-01 | MIT | `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b` |
 
 ## Vendor JS & ikon (`web/static/vendor`)
 

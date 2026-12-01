@@ -65,3 +65,79 @@ docker run --rm --gpus all -v E:/opini-data/models:/models opini-gpu:dev bench e
 ```
 
 Catatan: di Git Bash tambahkan `MSYS_NO_PATHCONV=1` agar `/models` tidak diubah menjadi path Windows.
+
+## M0b(4): whisper-server CUDA, **smoke test 1 klip** (bench penuh 3 klip menyusul)
+
+Tanggal: 2026-12-01 19:44 (jam laptop, `date`: `Tue Dec  1 19:44:47 SEAST 2026`).
+
+| Parameter | Nilai |
+|---|---|
+| Biner | whisper.cpp **v1.9.2** rilis resmi, aset `whisper-cublas-12.4.0-bin-x64.zip` (rilis terbaru yang memuat aset Windows CUDA; v1.9.3–v1.9.6 hanya berisi source). Runtime CUDA 12.4 dibundel (cudart64_12/cublas64_12), jalan di driver 591.66 (CUDA 13.1) |
+| Model | `ggml-large-v3-turbo-q5_0.bin` (HF `ggerganov/whisper.cpp` @ `5359861c739e955e79d9a303bcbc70fb988958b1`) |
+| Server | `whisper-server.exe -m <model> -l id --host 127.0.0.1 --port 8178` (default: 4 thread, flash-attn on, beam -1/greedy best-of 2, tanpa VAD) |
+| Permintaan | `POST /inference` multipart `file`, `temperature=0.0`, `temperature_inc=0.0`, `response_format=json`, `language=id`; berurutan |
+| Ukuran | `x_realtime` = detik audio (header WAV) / detik dinding permintaan HTTP (termasuk upload + decode WAV). 1 permintaan pemanasan (klip yang sama) tidak diukur |
+| Perintah | `$env:WHISPER_LIMIT='1'; .\tasks.ps1 bench-whisper` → `bin\opini.exe bench whisper --server http://127.0.0.1:8178 --clips E:\opini-data\tmp\whisper-clips --limit 1 --runs 1 --transcript --json` |
+
+### Bukti CUDA aktif (`m0b-whisper-server-ggml-large-v3-turbo-q5_0-20261201-194427.log.err`)
+
+```
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 8187 MiB):
+  Device 0: NVIDIA GeForce RTX 4060 Laptop GPU, compute capability 8.9, VMM: yes, VRAM: 8187 MiB
+load_backend: loaded CUDA backend from E:\opini-data\tools\whisper\v1.9.2\cublas-12.4.0\Release\ggml-cuda.dll
+whisper_init_with_params_no_state: use gpu    = 1
+whisper_init_with_params_no_state: flash attn = 1
+whisper_model_load:        CUDA0 total size =   573.45 MB
+whisper_backend_init_gpu: using CUDA0 backend
+```
+
+### Hasil smoke test
+
+| Klip | Audio | Proses | Kelipatan real-time | Kata | Pemanasan |
+|---|---|---|---|---|---|
+| `klip1-cnn.wav` | 90,0 s | 2,00 s | **44,9×** | 134 | 1,95 s |
+
+Transkrip terbaca baik (nama tempat "Tapanuli Selatan", "Sumatera Utara", "Aek Garoga", "Huta Godang" benar;
+salah kecil: "dasyat", "Kepupaten", "menunturkan"). Catatan: `text` JSON whisper-server menggabungkan segmen
+dengan `\n` dan kadang memotong di tengah kata ("Bat\nangboru"), jadi hitungan kata sedikit berlebih.
+Log: `E:\opini-data\logs\m0b-whisper-bench-ggml-large-v3-turbo-q5_0-20261201-194427.log`.
+
+### Kondisi mesin
+
+| Item | Sebelum | Sesudah |
+|---|---|---|
+| Mode daya | `381b4222-f694-41f0-9685-ff5bb260df2e (Balanced)` | sama |
+| Status AC | BatteryStatus=2 (AC), baterai 52% | sama |
+| GPU (suhu / SM / daya / VRAM terpakai) | 45 °C / 210 MHz / 2,23 W / 2.421 MiB | 55 °C / 2640 MHz / 30,03 W / 3.327 MiB (server masih hidup) |
+
+VRAM terpakai saat itu termasuk container `opini-gpu` demo dan desktop; whisper-server turbo q5_0 menambah sekitar 0,9 GB.
+
+### Klip uji (hanya lokal, tidak di-commit)
+
+Diunduh audio-saja dengan yt-dlp 2026.11.23 (`--download-sections`), dikonversi `ffmpeg -ar 16000 -ac 1 -c:a pcm_s16le`
+ke `E:\opini-data\tmp\whisper-clips\`.
+
+| Berkas | Sumber | Rentang | sha256 WAV |
+|---|---|---|---|
+| `klip1-cnn.wav` | CNN Indonesia, "Bencana Banjir di Utara Sumatra, Apa Penyebabnya?" https://www.youtube.com/watch?v=5QaJuQNwUqk | 00:00:20–00:01:50 (90 s) | `479bb244cd58838b624c9e0a43bd5b950225ce3f7896aa3ad8bdf178a9a7c55f` |
+| `klip2-kompastv.wav` | KOMPASTV, "Prabowo Ngaku Jadi Target Pembunuhan, Ini Analisis Mantan Kepala BAIS TNI-Pengamat" https://www.youtube.com/watch?v=rx-jyVhZtNY | 00:02:00–00:03:00 (60 s, dialog) | `62051fb8e3f94c3e67388ddecfe49302e589d6fd2d0cba05d1df4f5f08b6e2e1` |
+| `klip3-tvri.wav` | TVRI Nasional, "Siaran TVRI Nasional Berita Siang \| 02 Oktober 2026" https://www.youtube.com/watch?v=wVaF2YjMzsM | 00:05:00–00:06:45 (105 s) | (unduhan masih berjalan saat smoke test) |
+
+Perintah unduh klip (Git Bash, contoh klip 1):
+
+```bash
+yt-dlp --no-cache-dir -f bestaudio --download-sections "*00:00:20-00:01:50" --force-keyframes-at-cuts \
+  -o "klip1-cnn-raw.%(ext)s" "https://www.youtube.com/watch?v=5QaJuQNwUqk"
+ffmpeg -nostdin -y -i klip1-cnn-raw.webm -ar 16000 -ac 1 -c:a pcm_s16le klip1-cnn.wav
+```
+
+### Reproduksi
+
+```powershell
+.\tasks.ps1 bench-whisper                         # semua klip, turbo q5_0, unduh + cek sha256 bila belum ada
+$env:WHISPER_MODEL='ggml-small.bin'; .\tasks.ps1 bench-whisper     # pembanding
+$env:WHISPER_LIMIT='1'; .\tasks.ps1 bench-whisper  # smoke test 1 klip (yang dicatat di atas)
+```
+
+**Belum dikerjakan (fase berikutnya):** 3 klip × beberapa putaran untuk turbo q5_0 / q8_0 dan `ggml-small`,
+VRAM puncak per model, dan perbandingan kualitas transkrip.
