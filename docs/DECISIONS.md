@@ -369,3 +369,48 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   - Polling htmx `every 20s` pada tabel worker (outerHTML) + `hx-swap-oob` untuk KPI & kesehatan (tanpa eval, CSP aman).
 - **Konsekuensi:** Jeda "Dijeda" di halaman = perkiraan dari run terakhir (sama dengan jeda memori worker selama
   proses tidak restart). Ikon platform memakai ikon Lucide pengganti (sprite tanpa ikon merek).
+
+## ADR-M3-pemilik-gpu — Pemilik tunggal GPU lewat lease Postgres + prioritas sesi live (2026-12-02)
+- **Konteks:** PROMPT §2.3 mewajibkan satu pemilik VRAM (RTX 4060 8 GB, ±6,5–7 GB terpakai) di antara encoder ONNX
+  (opini-gpu di container: sentimen/NER/embedding), LLM Ollama (ADR-014), dan whisper-server (opini.exe di host,
+  on-demand). Antrean River `gpu` (MaxWorkers 1) hanya menyerialkan job di dalam opini-gpu. whisper-server dikelola
+  proses lain (opini.exe), dan container tidak bisa menghentikan proses Windows. Sesi ORT juga lengket (dipanaskan saat
+  start), sehingga VRAM-nya tidak pernah kembali untuk LLM/whisper. Target M3: sentimen kartu pencarian ≤ 15 s saat
+  batch berjalan. PROMPT §5.4: LLM dan whisper di-snooze 60 s selama sesi pencarian aktif.
+- **Keputusan:**
+  - Paket `internal/gpuown`: lease satu baris `gpu_lease` (holder `encoder|llm|whisper`, instance `peran@host#pid`,
+    priority, `expires_at` TTL 15 s yang diperpanjang `Coordinator.Run` tiap 1 s) dan `gpu_waiters` (penunggu,
+    berlaku 45 s sejak daftar ulang terakhir). Migrasi `00007_gpu_pemilik.sql` (semula nomor sementara 0090, dinomori ulang saat merge). Advisory lock tidak
+    dipakai karena terikat koneksi dan tidak bisa menyatakan "penunggu yang lebih berhak" lintas proses.
+  - Peringkat = (priority River, jenis): angka priority kecil menang; pada priority sama encoder > llm > whisper.
+    Penunggu yang lebih berhak membuat pemilik diminta berhenti di tengah pekerjaan (`Work.Preempted`/`Work.Context`).
+    Penunggu lain menunggu sampai pemilik menganggur ≥ 3 s. Lease lengket: encoder yang menganggur tetap memegang
+    GPU (sesi ORT tetap hangat) selama tidak ada penunggu.
+  - Selama sesi live aktif (`search_sessions` berjalan ≤ 30 menit, atau masih ada job antrean `gpu` priority 1 yang
+    belum selesai), Acquire LLM/whisper → `ErrSesiAktif` (snooze 60 s), dan pemilik LLM/whisper diminta berhenti lalu
+    melepas. Status sesi yang tidak terbaca dianggap aktif (fail-closed).
+  - Pindah tangan: pemilik lama menjalankan hook Release miliknya DULU (encoder: tutup sesi ORT; llm: unload Ollama;
+    whisper: hentikan whisper-server), baru lease dikosongkan. Pemilik baru menjalankan hook Prepare (encoder: unload
+    semua model Ollama `keep_alive:0` lalu menunggu `/api/ps` kosong), lalu mengukur VRAM lewat nvidia-smi
+    (total/terpakai/bebas): bebas ≥ butuh + 500 MB DAN terpakai + butuh ≤ anggaran (`OPINI_GPU_BUDGET_MB`, bawaan
+    7.168 MiB, minimum 6.656). nvidia-smi gagal → `ErrVRAMTakDiketahui` (fail-closed, maks 30 snooze seperti r2).
+    Kebutuhan + cadangan > anggaran → `ErrMelebihiAnggaran` (galat biasa, bukan snooze).
+  - Integrasi: `SentimentProcessor.GPU` (diisi `jobs.NewGPUOwner` di opini-gpu) mengambil GPU sebagai encoder dengan
+    priority job River sebelum tiap batch; galat koordinator dipetakan `SentimentSnooze` → `river.JobSnooze` (tanpa
+    memakai attempt). Warm saat start juga lewat koordinator. Bila tabel lease belum dimigrasi, opini-gpu berjalan
+    tanpa koordinator (WARN, perilaku r2). Stub worker semua kind dan cek VRAM fail-closed per batch tidak berubah.
+  - Perbaikan: `BeforeSession` (unload Ollama) kini dijalankan SEBELUM cek VRAM sesi ORT; sebelumnya model Ollama
+    yang masih termuat membuat cek gagal sehingga job tertunda tanpa pernah meng-unload.
+  - `opini gpu status`: pemilik, penunggu, status sesi live, dan VRAM.
+  - Shutdown: `main` kini menangkap SIGTERM (`docker stop`). opini-gpu menghentikan River, lalu `Coordinator.Close`
+    menutup sesi ORT dan mengosongkan lease. Sebelumnya proses langsung mati tanpa shutdown bersih. `Run` tidak
+    melepas lease sendiri saat berhenti, supaya lease tidak kosong selagi job terakhir masih memakai VRAM.
+- **Konsekuensi:** Uji integrasi GPU tiruan (`TestSentimenSesiMerebutGPUDariWhisper`, River + Postgres uji): whisper
+  yang sedang mentranskrip dihentikan, Ollama di-unload, sesi ORT dibuat, dan label sesi muncul ±2 s setelah enqueue.
+  Pekerjaan whisper/LLM yang direbut dibatalkan dan diulang (snooze), sehingga transkrip tertunda selama ada backlog
+  encoder. Itu memang aturan §2.3. Kontrak untuk pemakai lain: job LLM (M5) memanggil `Acquire(KindLLM)` di
+  opini-gpu (hook Release llm sudah terpasang). Transkrip (opini.exe) memanggil `Acquire(KindWhisper, 4, ±1.300 MB)`,
+  memakai `Work.Context` untuk transkripsi, mendaftarkan `Release[KindWhisper]` = hentikan whisper-server, dan
+  menjalankan `Coordinator.Run` di worker opini.exe. Penyambungan ini dilakukan saat merge dengan cabang transkrip.
+  Lease kedaluwarsa 15 s setelah pemilik mati. VRAM whisper-server yang ditinggal opini.exe yang crash tetap
+  terdeteksi lewat cek VRAM.

@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/opini-riset/opini/internal/config"
+	"github.com/opini-riset/opini/internal/gpuown"
 	"github.com/opini-riset/opini/internal/nlp"
 )
 
@@ -185,30 +186,26 @@ func firstNonEmpty(a, b string) string {
 }
 
 // ErrVRAMKurang: VRAM bebas di bawah kebutuhan+cadangan; worker men-snooze job 10 s.
-var ErrVRAMKurang = errors.New("VRAM bebas kurang")
+// Sama dengan gpuown.ErrVRAMKurang (koordinator pemilik GPU) agar errors.Is konsisten.
+var ErrVRAMKurang = gpuown.ErrVRAMKurang
 
 // ErrVRAMTakDiketahui: VRAM bebas tidak dapat dibaca (nvidia-smi gagal/timeout/keluaran rusak).
 // PROMPT §2.3 mewajibkan menunda bila VRAM tidak cukup — saat tidak diketahui, kita juga menunda
 // (fail-closed), dengan batas jumlah snooze (SentimentSnooze) agar job tidak macet selamanya.
-var ErrVRAMTakDiketahui = errors.New("VRAM bebas tidak diketahui")
+var ErrVRAMTakDiketahui = gpuown.ErrVRAMTakDiketahui
 
 // vramSnooze jeda bila VRAM bebas kurang/tidak diketahui.
-const vramSnooze = 10 * time.Second
+const vramSnooze = gpuown.VRAMSnooze
 
 // VRAMUnknownMaxSnoozes batas snooze job (metadata River `snoozes`) saat VRAM tidak diketahui
 // (±5 menit dengan jeda 10 s). Lewat batas → galat biasa: River memakai jatah attempt + backoff.
-const VRAMUnknownMaxSnoozes = 30
+const VRAMUnknownMaxSnoozes = gpuown.VRAMUnknownMaxSnoozes
 
 // SentimentSnooze memutuskan penanganan galat Process: (jeda, true) = snooze tanpa memakai attempt.
-// snoozes = jumlah snooze job sejauh ini (metadata River).
+// snoozes = jumlah snooze job sejauh ini (metadata River). Selain VRAM, galat koordinator pemilik GPU
+// (GPU dipegang LLM/whisper → 2–10 s sambil meminta pemilik melepas) juga di-snooze.
 func SentimentSnooze(err error, snoozes int) (time.Duration, bool) {
-	switch {
-	case errors.Is(err, ErrVRAMKurang):
-		return vramSnooze, true
-	case errors.Is(err, ErrVRAMTakDiketahui) && snoozes < VRAMUnknownMaxSnoozes:
-		return vramSnooze, true
-	}
-	return 0, false
+	return gpuown.SnoozeFor(err, snoozes)
 }
 
 // SentimentJobTTL umur maksimal job sentiment. Job lebih tua (backlog saat opini-gpu mati)
@@ -222,7 +219,12 @@ func SentimentExpired(created, now time.Time) bool {
 }
 
 // VRAMReserveMB cadangan VRAM yang wajib tersisa (CLAUDE.md §3: butuh + 500 MB).
-const VRAMReserveMB = 500
+const VRAMReserveMB = gpuown.DefaultReserveMB
+
+// GPUGate koordinator pemilik tunggal GPU (*gpuown.Coordinator; PROMPT §2.3).
+type GPUGate interface {
+	Acquire(ctx context.Context, r gpuown.Request) (*gpuown.Work, error)
+}
 
 // GPUDB antarmuka DB minimal untuk SentimentProcessor.
 type GPUDB interface {
@@ -245,6 +247,10 @@ type SentimentProcessor struct {
 	// NeedSessionMB kebutuhan VRAM untuk membuat sesi (model + arena), NeedBatchMB untuk satu batch
 	// saat sesi sudah ada. Pengecekan: bebas ≥ butuh + VRAMReserveMB.
 	NeedSessionMB, NeedBatchMB int
+	// GPU koordinator pemilik VRAM. nil = tanpa koordinasi (perilaku lama: cek VRAM saja). Bila diisi,
+	// setiap batch memegang GPU sebagai encoder dengan priority job (sesi live = 1 mengalahkan batch,
+	// LLM, dan whisper); hook Release encoder koordinator wajib memanggil Close.
+	GPU GPUGate
 
 	mu  sync.Mutex
 	cls nlp.Classifier
@@ -290,11 +296,13 @@ func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, er
 	if p.NewClassifier == nil {
 		return nil, errors.New("NewClassifier nil")
 	}
-	if err := p.checkVRAM(ctx, p.NeedSessionMB); err != nil {
-		return nil, err
-	}
+	// unload Ollama DULU, baru cek VRAM: model Ollama yang masih termuat (keep_alive) memakai VRAM
+	// yang justru hendak dibebaskan — cek lebih dulu akan menunda job tanpa pernah melepasnya.
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
+	}
+	if err := p.checkVRAM(ctx, p.NeedSessionMB); err != nil {
+		return nil, err
 	}
 	start := time.Now()
 	c, err := p.NewClassifier(ctx)
@@ -308,6 +316,13 @@ func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, er
 
 // Warm membuat sesi ORT lebih awal (saat worker start) agar label pertama tidak menunggu pemuatan model.
 func (p *SentimentProcessor) Warm(ctx context.Context) error {
+	if p.GPU != nil {
+		w, err := p.GPU.Acquire(ctx, gpuown.Request{Kind: gpuown.KindEncoder, Priority: gpuown.PriorityBatch, NeedMB: p.NeedSessionMB})
+		if err != nil {
+			return err
+		}
+		defer w.End()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	_, err := p.classifier(ctx)
@@ -326,8 +341,24 @@ func (p *SentimentProcessor) Close() error {
 	return err
 }
 
-// Process melabeli post args.PostPKs. Idempoten: labels ON CONFLICT DO UPDATE.
+// Process melabeli post args.PostPKs dengan priority sesi (bawaan InsertOpts). Lihat ProcessPriority.
 func (p *SentimentProcessor) Process(ctx context.Context, args SentimentArgs) (SentimentResult, error) {
+	return p.ProcessPriority(ctx, args, PrioritySession)
+}
+
+// gpuNeedMB kebutuhan VRAM encoder saat GPU diambil alih: sesi ORT baru bila belum ada.
+func (p *SentimentProcessor) gpuNeedMB() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cls == nil {
+		return p.NeedSessionMB
+	}
+	return p.NeedBatchMB
+}
+
+// ProcessPriority melabeli post args.PostPKs; priority = priority job River (dipakai koordinator GPU).
+// Idempoten: labels ON CONFLICT DO UPDATE.
+func (p *SentimentProcessor) ProcessPriority(ctx context.Context, args SentimentArgs, priority int) (SentimentResult, error) {
 	start := time.Now()
 	res := SentimentResult{Counts: map[string]int{}}
 	if len(args.PostPKs) == 0 {
@@ -366,6 +397,15 @@ func (p *SentimentProcessor) Process(ctx context.Context, args SentimentArgs) (S
 		return res, nil
 	}
 
+	if p.GPU != nil {
+		// pemilik tunggal GPU: ambil (atau pertahankan) VRAM sebagai encoder. JANGAN memegang p.mu di
+		// sini — hook Release encoder (Close) dipanggil koordinator dan mengunci p.mu.
+		w, err := p.GPU.Acquire(ctx, gpuown.Request{Kind: gpuown.KindEncoder, Priority: priority, NeedMB: p.gpuNeedMB()})
+		if err != nil {
+			return res, err
+		}
+		defer w.End()
+	}
 	p.mu.Lock()
 	cls, err := p.classifier(ctx)
 	var labels []nlp.Label

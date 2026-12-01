@@ -200,8 +200,9 @@ func TestSentimentProcessorDB(t *testing.T) {
 	if _, err := p.Process(ctx, args); !errors.Is(err, ErrVRAMKurang) {
 		t.Fatalf("ingin ErrVRAMKurang, dapat %v", err)
 	}
-	if created != 0 || beforeCalled != 0 {
-		t.Fatal("sesi tidak boleh dibuat saat VRAM kurang")
+	// Ollama di-unload DULU (PROMPT §2.3: sebelum job ONNX), baru VRAM dicek; tetap kurang → sesi tidak dibuat
+	if created != 0 || beforeCalled != 1 {
+		t.Fatalf("sesi tidak boleh dibuat saat VRAM kurang (sesi %d×, unload %d×)", created, beforeCalled)
 	}
 
 	free = 4000
@@ -212,7 +213,7 @@ func TestSentimentProcessorDB(t *testing.T) {
 	if res.Labeled != 3 || res.Skipped != 2 || res.Counts["pos"] != 1 || res.Counts["neg"] != 1 || res.Counts["neu"] != 1 {
 		t.Fatalf("hasil %+v", res)
 	}
-	if created != 1 || beforeCalled != 1 {
+	if created != 1 || beforeCalled != 2 {
 		t.Fatalf("sesi dibuat %d×, unload ollama %d×", created, beforeCalled)
 	}
 	if fc.seen[0] != "Banjir Jakarta. penanganan bagus" {
