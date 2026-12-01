@@ -563,3 +563,39 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** Halaman hasil +±10 KB gzip HTML (SVG). Provinsi kecil (DKI, DIY) sulit diklik di peta → daftar
   "Provinsi teratas" dan tabel provinsi menyediakan tautan filter yang sama. Pulau sangat kecil tidak tampak di peta
   (post tetap terhitung).
+
+## ADR-M3-finetune-multihead — Model multihead: satu ONNX berkeluaran `logits` gabungan, emosi "belum tersedia" sampai dipasang (2026-12-02)
+- **Konteks:** KONSEP §7 langkah 7 meminta satu encoder multi-head (sentimen + emosi, satu pass). Pipeline
+  `TextClassification` hugot v0.9.0 hanya membaca keluaran ONNX pertama (`OutputsMeta[0]`) dan satu `id2label`.
+  Fine-tune dijalankan pengguna di Kaggle (MANUAL, PROMPT M3), jadi model bisa belum ada untuk waktu lama.
+- **Keputusan:**
+  - Notebook mengekspor **satu** `model.onnx` dengan keluaran tunggal `logits [batch, Σlabel]` = gabungan logit
+    head (urut `heads.json`), `config.json` `id2label` = `"task:label"`. Go memuat lewat hugot dengan
+    `WithSoftmax()+WithMultiLabel()` (softmax atas semua logit, semua skor dikembalikan), lalu
+    `MultiheadSpec.SplitHeads` menormalisasi ulang tiap irisan head. Penyebut softmax global saling meniadakan,
+    jadi hasilnya identik dengan softmax per head (diuji Go dan di sel Verifikasi notebook). Batas: bila selisih
+    logit antar-head > ±100, irisan bisa underflow ke nol → galat eksplisit, bukan label salah.
+  - Folder baku `<models>/onnx/indobertweet-multihead` dengan manifest `heads.json` (`format opini-multihead/1`).
+    `nlp.DetectMultihead` membedakan **tidak ada** (folder/heads.json belum ada → normal) dan **rusak** (berkas
+    hilang, id2label tidak urut) → worker WARN lalu tetap memakai baseline w11wo.
+  - Label ditulis dengan `model_id = opini/indobertweet-multihead`, `model_version` dari `heads.json`.
+    Selama model multihead belum terpasang (dicek opini.exe di `<models>/onnx/indobertweet-multihead`, cache 30 s),
+    `UnlabeledSentimentFor` menganggap post sudah berlabel bila punya label baseline versi kini **atau** label
+    multihead versi apa pun. Setelah terpasang, hanya label multihead yang dihitung: post lama berlabel baseline
+    saja di-enqueue ulang saat muncul lagi di pencarian, sehingga mendapat emosi dan status sesi tidak tertahan di
+    "menunggu". Label terbaru per post yang dibaca stats/kartu. Bila worker dipaksa baseline
+    (`OPINI_MULTIHEAD_MODEL=off`) padahal folder model ada, post itu dilabeli ulang baseline setiap kali muncul
+    (idempoten, hanya biaya GPU): pindahkan folder model bila ingin mematikan multihead sepenuhnya.
+  - Teks dinormalisasi `indobertweet-v1` (karakter Cf/Co/Cs/Cn dibuang dan Zl/Zp → spasi, URL → `httpurl`,
+    mention → `@user`, huruf kecil) identik di Python dan Go; kasus bersama `ml/testdata/normalize_cases.json`.
+    Pembersihan karakter diperlukan karena tokenizer Go hugot (gomlx `hftokenizer` v0.4.41) tidak membuang
+    karakter format seperti BertNormalizer Rust (`tweet<U+200B>dengan` → `[UNK]` di Go, `tweet ##dengan` di
+    Python). Setelah normalisasi, id token Go = Python pada 31 teks uji (emoji, aksen, CJK, Arab, fullwidth,
+    kontrol) dengan `tokenizer.json` revisi `32e28c05`. Emoji tidak di-*demojize* (berbeda dari praproses asli
+    IndoBERTweet) agar tidak butuh tabel emoji di Go; pelatihan dan inferensi tetap konsisten.
+  - `stats.emotion.status`: `belum_tersedia` (model tidak terdeteksi oleh server, tanpa label), `menunggu` (model
+    ada, label belum), `tersedia` (ada label). Kartu Emosi di halaman hasil selalu dirender dan menampilkan
+    keterangan, bukan galat atau grafik kosong.
+- **Konsekuensi:** satu sesi ORT melayani sentimen + emosi (VRAM sama dengan baseline ±1 model BERT-base).
+  Routing bahasa (KONSEP §7 langkah 6: hanya `id` ke IndoBERTweet) belum diterapkan di job sentiment; ikut
+  agen deteksi bahasa saat merge.

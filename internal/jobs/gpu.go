@@ -109,7 +109,7 @@ func EnqueueSentiment(ctx context.Context, pool *pgxpool.Pool, sid string, pks [
 // untuk model_version kini (dan belum menunggu di job sentiment yang masih berlaku) yang di-enqueue
 // (F/P-3). Galat hanya di-log.
 func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
-	todo, err := UnlabeledSentiment(ctx, d.DB, pks)
+	todo, err := UnlabeledSentimentFor(ctx, d.DB, pks, multiheadInstalled(d.ModelsDir))
 	if err != nil {
 		d.Log.Warn("saring post sentimen", "jumlah", len(pks), "err", err)
 		return
@@ -122,7 +122,16 @@ func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
 // UnlabeledSentiment menyaring pks: buang post yang bahasanya tidak layak sentimen Indonesia (KONSEP §7,
 // lang.SentimentEligibleSQL), yang sudah punya label sentimen untuk model kini, dan yang sudah ada di job
 // sentiment tertunda yang belum kedaluwarsa (run varian lain melihat post yang sama). Urutan pks dipertahankan.
+// Setara UnlabeledSentimentFor(..., false).
 func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, error) {
+	return UnlabeledSentimentFor(ctx, db, pks, false)
+}
+
+// UnlabeledSentimentFor seperti UnlabeledSentiment. multihead=true (model multihead terpasang): hanya label
+// multihead (versi apa pun) yang dihitung, sehingga post lama yang baru berlabel baseline w11wo di-enqueue
+// ulang dan mendapat emosi. Tanpa ini status emosi sesi berisi post lama tertahan di "menunggu" selamanya.
+// multihead=false: label baseline versi kini atau label multihead versi apa pun dihitung.
+func UnlabeledSentimentFor(ctx context.Context, db GPUDB, pks []int64, multihead bool) ([]int64, error) {
 	if len(pks) == 0 {
 		return nil, nil
 	}
@@ -130,13 +139,14 @@ func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, er
 SELECT u.pk FROM unnest($1::bigint[]) WITH ORDINALITY AS u(pk, ord)
 WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.post_pk = u.pk AND NOT `+lang.SentimentEligibleSQL+`)
   AND NOT EXISTS (SELECT 1 FROM labels l
-                  WHERE l.post_pk = u.pk AND l.task = $2 AND l.model_id = $3 AND l.model_version = $4)
+                  WHERE l.post_pk = u.pk AND l.task = $2
+                    AND ((NOT $8 AND l.model_id = $3 AND l.model_version = $4) OR l.model_id = $7))
   AND NOT EXISTS (SELECT 1 FROM river_job j
                   WHERE j.kind = $5 AND j.state IN ('available','scheduled','retryable','running','pending')
                     AND j.created_at > now() - make_interval(secs => $6)
                     AND j.args->'post_pks' @> to_jsonb(u.pk))
 ORDER BY u.ord`, pks, SentimentTask, SentimentModelID, SentimentModelVersion,
-		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds())
+		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds(), nlp.MultiheadModelID, multihead)
 	if err != nil {
 		return nil, fmt.Errorf("saring post belum berlabel: %w", err)
 	}
@@ -257,6 +267,9 @@ type SentimentProcessor struct {
 	// Slot kunci GPU bersama processor ORT lain di proses yang sama (satu sesi ORT per proses). nil =
 	// processor ini satu-satunya pemakai ORT.
 	Slot *ORTSlot
+	// ModelID/ModelVersion untuk label yang ditulis; kosong = baseline (SentimentModelID/Version).
+	// Diisi dari heads.json saat model multihead dipakai (emotion.go).
+	ModelID, ModelVersion string
 
 	mu  sync.Mutex
 	cls nlp.Classifier
@@ -295,10 +308,13 @@ func (p *SentimentProcessor) closeLocked() error {
 
 // SentimentResult ringkasan satu pemrosesan.
 type SentimentResult struct {
-	Labeled  int
-	Skipped  int
-	Counts   map[string]int
-	Duration time.Duration
+	Labeled int
+	Skipped int
+	Counts  map[string]int
+	// Emotions label emosi tertulis (0 bila classifier bukan multihead) + hitungan per label.
+	Emotions      int
+	EmotionCounts map[string]int
+	Duration      time.Duration
 }
 
 func (p *SentimentProcessor) log() *slog.Logger {
@@ -451,8 +467,9 @@ WHERE post_pk = ANY($1) AND `+lang.SentimentEligibleSQL+` ORDER BY post_pk`, arg
 	unlock := p.lockGPU()
 	cls, err := p.classifier(ctx)
 	var labels []nlp.Label
+	var heads []map[string]nlp.Label
 	if err == nil {
-		labels, err = cls.ClassifyBatch(texts)
+		labels, heads, err = classifyAll(cls, texts)
 	}
 	unlock()
 	if err != nil {
@@ -487,11 +504,16 @@ FROM unnest($1::bigint[], $2::text[], $3::real[]) AS u(pk, label, score)
 JOIN posts ON posts.post_pk = u.pk
 ON CONFLICT (post_pk, task, model_id, model_version)
 DO UPDATE SET label = EXCLUDED.label, score = EXCLUDED.score, created_at = now()`,
-		outPK, outLabel, outScore, SentimentTask, SentimentModelID, SentimentModelVersion)
+		outPK, outLabel, outScore, SentimentTask, p.modelID(), p.modelVersion())
 	if err != nil {
 		return res, fmt.Errorf("upsert labels sentimen (%d): %w", len(outPK), err)
 	}
 	res.Labeled = int(tag.RowsAffected())
+	if heads != nil {
+		if res.Emotions, res.EmotionCounts, err = p.upsertEmotion(ctx, pks, heads); err != nil {
+			return res, err
+		}
+	}
 	if err := NotifyPostUpdates(ctx, p.DB, outPK); err != nil {
 		p.log().Warn("notify post_updates sentimen", "err", err)
 	}

@@ -73,3 +73,18 @@ func TestPencarianVarianChip(t *testing.T) {
 		t.Errorf("teks varian tidak di-escape: %s", s)
 	}
 }
+
+// M3: kartu emosi selalu dirender (aktif); status "belum tersedia" digambar charts.js dari stats.emotion.
+func TestHasilKartuEmosi(t *testing.T) {
+	var b bytes.Buffer
+	vm := HasilVM{ID: "11111111-2222-4333-8444-555555555555", Query: "banjir", Stats: devStats()}
+	if err := HasilPage(contohPage("Hasil pencarian", "", "pencarian"), vm).Render(context.Background(), &b); err != nil {
+		t.Fatal(err)
+	}
+	s := b.String()
+	for _, want := range []string{`data-chart="emosi"`, `data-chart-table="emosi"`, `"emotion":{"counts":{},"labeled":0,"pending":0,"share":{},"status":"belum_tersedia"}`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("halaman hasil tidak memuat %q", want)
+		}
+	}
+}

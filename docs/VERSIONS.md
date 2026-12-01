@@ -307,3 +307,49 @@ Tidak ada dependensi Go baru (stdlib + pgx/river yang sudah di-pin).
 |---|---|---|---|---|---|
 | cahyadsn/wilayah_boundaries (batas ADM1, SUMBER) | commit `2c0d8c791af7ca55ee06d17b8f34813e8e6bf1b1` (`db/prov/wilayah_boundaries_prov_{1..8}.sql`, Kepmendagri 300.2.2-2430/2025) | 2026-12-02 | https://github.com/cahyadsn/wilayah_boundaries | MIT, (c) cahya dsn (dicek via GitHub API `license.spdx_id` + `LICENSE` + header DDL) | 38 provinsi, kode = kode `internal/geo` (penulis & kodifikasi sama dengan gazetteer). Sumber ±4,6 MB TIDAK di-commit; sha256 kedelapan berkas di-pin di `internal/tools/petagen/main.go` (`srcSHA`): prov_1 `a1d6d5d419df444298fdb3647ec533770e80f13a673cc44860e5d6c1cd16127d`, prov_2 `ab881f05e54fa8594d5faeac1ef203c90fc61d8f6c4d1ae16152da8832fe58b7`, prov_3 `6345c0fbb8be3d246b160ae8e25e1f4fd5c587da401c66e01cbab960130ee487`, prov_4 `6d32082f68ee0ffb741b0eb98ad4f18ef0f160f37bf4928887253054c73af911`, prov_5 `fcad3531c4ddce92dc7f4b55a844b57aa21262daaf2a094707c0fd3dd81a5202`, prov_6 `5f139f7161860c89ce844215bffd4471f49245c9eef297bb8413801c07526cd4`, prov_7 `ba9717155950a68f32f2f11187e1401584827c46593581d3d2381dfef9a01ad4`, prov_8 `600f347431d4083980d9be57f1f46ecebd518091110cf6f922e760054bea343c`. |
 | provinsi-38.json (geometri DILAYANI, turunan) | petagen `-tol 0.45 -min-area 1.2` | 2026-12-02 | turunan baris di atas: `go run ./internal/tools/petagen -src <folder unduhan>` | MIT (atribusi di field `sumber`/`lisensi` berkas) | `e761eb7f7771a6fc0e33b2302245389deff6ad72258f849752dde765412a4560` (`web/static/geo/provinsi-38.json`, 31 KB, ±10 KB gzip). Proyeksi ekuirektangular viewBox `0 0 1000 376`, Douglas–Peucker, pulau < 1,2 satuan² dibuang (cincin terbesar tiap provinsi dipertahankan). |
+
+## Tambahan agen M3 fine-tune (multihead sentimen + emosi, 2026-12-02)
+
+Model dan data untuk `ml/finetune_multihead.ipynb` (dijalankan pengguna di Kaggle, [MANUAL]). Hasilnya
+(`E:\opini-data\models\onnx\indobertweet-multihead\`) belum ada; sha256-nya tercatat di `SHA256SUMS` dan
+`heads.json` folder itu setelah dijalankan.
+
+### Model dasar
+
+| Model | Revisi HF (sha) | Tanggal cek | Lisensi | Berkas | sha256 / blob | Catatan |
+|---|---|---|---|---|---|---|
+| indolem/indobertweet-base-uncased | `32e28c05b47e33b6675d2670a1745c50a65e987a` (lastModified 2021-09-18) | 2026-12-02 | Apache-2.0 (kartu model HF, tag `license:apache-2.0`) | `pytorch_model.bin` (444.780.374 B) | `0458da00a6c97795f5ada15c8c430871e33b400d81a72059a5ee2f28ce272202` | diunduh notebook di Kaggle (tidak ada safetensors/ONNX/tokenizer.json resmi) |
+| 〃 | 〃 | 〃 | 〃 | `vocab.txt` (235.395 B) | `1c492f12ad395806f313d89806ab91c5b99938c4eff7f964b1f3a414666a29b6` | WordPiece uncased, vocab 31.923; `tokenizer.json` dibangun transformers dari berkas ini |
+| 〃 | 〃 | 〃 | 〃 | `config.json` (1.101 B) | `aad42ac5e0c6790dec18d3a27ef444834c172499c2e576596e75119fc3d23c19` | BERT-base |
+
+`tokenizer.json` hasil konversi transformers 5.25.0 / tokenizers 0.23.3 (lokal, untuk smoke): sha256
+`068a96671777e643fa986d4791570cb8cdee705624ee62152fc121bb4c05f790` (BertNormalizer lowercase, BertPreTokenizer, WordPiece).
+
+### Dataset (IndoNLU, commit dipin)
+
+Sumber: https://github.com/IndoNLP/indonlu commit `ce728f6926a36174b9923dfe49d6a6839b6e9bb7` (master, dicek
+2026-12-02 via GitHub API). **Lisensi:** berkas `LICENSE` repo = **Apache-2.0** (GitHub API `license.spdx_id`);
+badge README dan kartu dataset HF `indonlp/indonlu` (revisi `939bfb4e87cd0f4f717f4222ec19c55cdc302982`) menyebut
+**MIT**. Keduanya permisif; dicatat apa adanya. Sitasi wajib: Wilie dkk. (AACL-IJCNLP 2020); SmSA (Purwarianti &
+Crisdayanti 2019); EmoT (Saputri dkk. 2018).
+
+| Berkas (`dataset/…`) | Baris | sha256 |
+|---|---|---|
+| `smsa_doc-sentiment-prosa/train_preprocess.tsv` | 11.000 | `50f38ceed9b31521bf1581e126620532cc9b790712938159a2cdcf6906977a9b` |
+| `smsa_doc-sentiment-prosa/valid_preprocess.tsv` | 1.260 | `6ab41ddc9d58a35086f05ebd2e209c74cb03d87d4f51d6abdfba674eafbefa74` |
+| `smsa_doc-sentiment-prosa/test_preprocess.tsv` | 500 | `4e8016daa8e4e1b193f2a28a79d3a7804dd4e3f926a3ab7e8a64264f5f416a6f` |
+| `emot_emotion-twitter/train_preprocess.csv` | 3.521 (+header) | `51bb4e77d989004d0ca49c158f404d7eda956015a18b805401f7dee9b4d85fc1` |
+| `emot_emotion-twitter/valid_preprocess.csv` | 440 (+header) | `3cba3d7b2cc3afa5cdd452a13df2498ff8a32b420f59ed10a48e41a452c98f50` |
+| `emot_emotion-twitter/test_preprocess.csv` | 440 (+header) | `e983b8e4b079a3b76f299cc801305f1098e35281f5b95636432981a2f2a1b461` |
+
+### Pustaka Python (notebook Kaggle + uji lokal `ml/check_notebook.py`, via `uv`, cache `E:\uv\cache`)
+
+| Nama | Versi | Tanggal cek | URL | Lisensi | Catatan |
+|---|---|---|---|---|---|
+| transformers | 5.25.0 | 2026-12-02 | https://pypi.org/project/transformers/ | Apache-2.0 | dipin `%pip` di notebook; diuji lokal (tokenisasi, tanpa torch) |
+| tokenizers | 0.23.3 | 2026-12-02 | https://pypi.org/project/tokenizers/ | Apache-2.0 | 〃 |
+| onnx | 1.23.2 | 2026-12-02 | https://pypi.org/project/onnx/ | Apache-2.0 | `onnx.checker` di sel ekspor; dipakai lokal untuk model ONNX tiruan smoke |
+| onnxruntime | 1.32.0 | 2026-12-02 | https://pypi.org/project/onnxruntime/ | MIT | sel Verifikasi (CPU EP), sama dengan versi ORT di `opini-gpu` |
+| nbformat | 5.11.1 | 2026-12-02 | https://pypi.org/project/nbformat/ | BSD-3-Clause | validasi statis notebook |
+| pandas | 3.1.2 | 2026-12-02 | https://pypi.org/project/pandas/ | BSD-3-Clause | baca TSV/CSV IndoNLU (lokal); di Kaggle memakai bawaan image |
+| torch, scikit-learn, numpy | bawaan image Kaggle | — | — | BSD/Apache | tidak dipin (torch harus cocok dengan CUDA image Kaggle); versi aktual ditulis ke `heads.json` → `training.versions` |

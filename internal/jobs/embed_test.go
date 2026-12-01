@@ -177,8 +177,13 @@ func TestEmbedDanBahasaDB(t *testing.T) {
 		if _, err := pool.Exec(ctx, `UPDATE posts SET lang = 'jv' WHERE post_pk = $1`, pID); err != nil {
 			t.Fatal(err)
 		}
+		// label model multihead (sentimen + emosi) untuk post yang sama juga dihapus
+		if _, err := pool.Exec(ctx, `INSERT INTO labels (post_pk, task, label, score, model_id, model_version) VALUES
+			($1, 'sentiment', 'pos', .9, 'uji/multihead', 'v1'), ($1, $2, 'senang', .8, 'uji/multihead', 'v1')`, pID, EmotionTask); err != nil {
+			t.Fatal(err)
+		}
 		n, err := DeleteNonIndonesianSentiment(ctx, pool, []int64{pID, pNull})
-		if err != nil || n != 1 {
+		if err != nil || n != 3 {
 			t.Fatalf("hapus label non-id: %d %v", n, err)
 		}
 		var left int

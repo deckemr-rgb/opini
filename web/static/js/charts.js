@@ -155,6 +155,30 @@
       if (st.pending) rows.push(['Menunggu analisis', fmt(st.pending), '', '']);
       return { option: opt, table: { head: ['Kanal', 'Positif', 'Netral', 'Negatif'], rows: rows } };
     },
+    // Emosi (M3): selama model multihead belum dipasang (status belum_tersedia) atau label masih antre
+    // (menunggu), kanvas menampilkan keterangan, bukan grafik kosong. setOption tanpa notMerge: opsi
+    // bar menyembunyikan judul keterangan secara eksplisit.
+    emosi: function (s) {
+      var e = s.emotion || {};
+      var nama = { anger: 'Marah', fear: 'Takut', happy: 'Senang', love: 'Cinta', sadness: 'Sedih' };
+      var status = e.status || 'belum_tersedia';
+      if (status !== 'tersedia') {
+        var teks = status === 'menunggu' ? 'Emosi sedang dianalisis' : 'Emosi belum tersedia';
+        var sub = status === 'menunggu' ? fmt(Number(e.pending) || 0) + ' post menunggu analisis' : 'Model fine-tune emosi belum dipasang';
+        return {
+          option: { title: { show: true, text: teks, subtext: sub, left: 'center', top: 'middle', textStyle: { fontSize: 14 } } },
+          table: { head: ['Emosi', 'Status'], rows: [['Semua', teks + ' — ' + sub]] }
+        };
+      }
+      var counts = e.counts && typeof e.counts === 'object' ? e.counts : {};
+      var share = e.share && typeof e.share === 'object' ? e.share : {};
+      var ks = Object.keys(counts).sort(function (a, b) { return (Number(counts[b]) || 0) - (Number(counts[a]) || 0); });
+      var opt = barH(ks.map(function (k) { return [nama[k] || String(k), Number(counts[k]) || 0]; }), 'Post');
+      opt.title = { show: false };
+      var rows = ks.map(function (k) { return [nama[k] || String(k), fmt(Number(counts[k]) || 0), pct(share[k]) + '%']; });
+      if (e.pending) rows.push(['Menunggu analisis', fmt(Number(e.pending) || 0), '']);
+      return { option: opt, table: { head: ['Emosi', 'Post', 'Porsi'], rows: rows } };
+    },
     kanal: function (s) {
       var by = s.by_channel || {};
       var rows = Object.keys(by).map(function (k) { return [label(k), Number(by[k]) || 0]; }).sort(function (a, b) { return b[1] - a[1]; });

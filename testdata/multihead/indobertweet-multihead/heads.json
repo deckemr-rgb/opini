@@ -1,0 +1,15 @@
+{
+  "format": "opini-multihead/1",
+  "model_id": "opini/indobertweet-multihead",
+  "model_version": "uji-20261202-000000000000",
+  "base_model": "indolem/indobertweet-base-uncased",
+  "base_revision": "32e28c05b47e33b6675d2670a1745c50a65e987a",
+  "max_tokens": 128,
+  "normalize": "indobertweet-v1",
+  "onnx_file": "model.onnx",
+  "output": "logits",
+  "heads": [
+    {"task": "sentiment", "labels": ["positive", "neutral", "negative"]},
+    {"task": "emotion", "labels": ["anger", "fear", "happy", "love", "sadness"]}
+  ]
+}

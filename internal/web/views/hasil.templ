@@ -214,6 +214,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 					<div class="chart-grid">
 						@ChartCard("volume", "Volume per waktu", "Area bertumpuk per kanal (WIB)", true)
 						@ChartCard("sentimen", "Sentimen", "Donut + bar per kanal", true)
+						@ChartCard("emosi", "Emosi", "Model IndoBERTweet multihead (fine-tune M3)", true)
 						@ChartCard("kanal", "Hasil per kanal", "", true)
 						@ChartCard("kata", "Kata/frasa teratas", "Dari teks ternormalisasi, tanpa stopword", true)
 						@ChartCard("hashtag", "Hashtag teratas", "", true)

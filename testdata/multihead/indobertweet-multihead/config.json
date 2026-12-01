@@ -1,0 +1,6 @@
+{
+  "architectures": ["MultiheadForSequenceClassification"],
+  "model_type": "bert",
+  "id2label": {"0": "sentiment:positive", "1": "sentiment:neutral", "2": "sentiment:negative", "3": "emotion:anger", "4": "emotion:fear", "5": "emotion:happy", "6": "emotion:love", "7": "emotion:sadness"},
+  "label2id": {"sentiment:positive": 0, "sentiment:neutral": 1, "sentiment:negative": 2, "emotion:anger": 3, "emotion:fear": 4, "emotion:happy": 5, "emotion:love": 6, "emotion:sadness": 7}
+}

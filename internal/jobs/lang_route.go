@@ -9,16 +9,17 @@ import (
 	"github.com/opini-riset/opini/internal/lang"
 )
 
-// DeleteNonIndonesianSentiment menghapus label sentimen model Indonesia untuk post yang bahasanya kini
+// DeleteNonIndonesianSentiment menghapus label sentimen & emosi model Indonesia untuk post yang bahasanya kini
 // final non-Indonesia (KONSEP §7: post non-Indonesia tidak masuk sentimen Indonesia). Post yang dilabeli
 // sementara saat ingest (prefilter ragu, mis. teks Jawa terbaca "id") dikoreksi di sini. Idempoten.
 func DeleteNonIndonesianSentiment(ctx context.Context, db GPUDB, pks []int64) (int, error) {
 	if len(pks) == 0 {
 		return 0, nil
 	}
+	// semua model sentimen/emosi Indonesia: baseline w11wo dan multihead fine-tune (model_id dari heads.json).
 	tag, err := db.Exec(ctx, `DELETE FROM labels l USING posts p
-WHERE l.post_pk = ANY($1) AND l.task = $2 AND l.model_id = $3 AND p.post_pk = l.post_pk
-  AND NOT `+lang.SentimentEligibleSQL, pks, SentimentTask, SentimentModelID)
+WHERE l.post_pk = ANY($1) AND l.task = ANY($2) AND p.post_pk = l.post_pk
+  AND NOT `+lang.SentimentEligibleSQL, pks, []string{SentimentTask, EmotionTask})
 	if err != nil {
 		return 0, fmt.Errorf("hapus label sentimen post non-Indonesia (%d): %w", len(pks), err)
 	}
