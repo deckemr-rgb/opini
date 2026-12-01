@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,10 @@ func checkStats(t *testing.T, pool *pgxpool.Pool, sid string) {
 	}
 	if len(s.TopLinks) != 10 || s.TopLinks[0].Shares != 1 || s.TopLinks[0].Img == "" || s.TopLinks[0].Title == "" {
 		t.Fatalf("top_links: %+v", s.TopLinks)
+	}
+	// P/K-01: geoparse di ingest → peta provinsi terisi (semua judul menyebut "Jakarta" → DKI 31)
+	if !reflect.DeepEqual(s.Regions, map[string]int{"31": 33}) || s.GeoCoverage != 1 {
+		t.Fatalf("regions/geo_coverage: %v %v", s.Regions, s.GeoCoverage)
 	}
 	if s.UniqueSources != 3 { // kompas, detik, 1 penulis youtube
 		t.Fatalf("unique_sources = %d", s.UniqueSources)
