@@ -292,6 +292,7 @@ func (l *Live) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 		vm.Channels = append(vm.Channels, channelVM(ch, pm, int(sv.ByChannel[ch]), cards))
 	}
+	vm.Validasi = l.validasiVM(ctx, s.ID)
 	if vm.Baru, err = l.recent(ctx, v); err != nil {
 		l.Log.Error("halaman hasil: baru masuk", "err", err)
 	}

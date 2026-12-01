@@ -59,6 +59,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-02 — M4 statistik (wt/m4-stat): α Krippendorff nominal/ordinal (cocok Krippendorff 2011 + 12 kasus `krippendorff==0.8.1`), F1 per kanal/bahasa, ACC/PACC, bootstrap per penulis, gerbang 0,80/0,667; panel "Sentimen terkoreksi" + badge gerbang di halaman hasil (ADR-M4-gerbang-validasi). Halaman survei tinggal memanggil `validasi.Hitung` dengan `Scope{SurveyID}`.
 - 2026-12-02 00.10 — M0b selesai (tag m0b-done): e5 16× CPU, SEA-LION E2B 6.193 klasifikasi/jam, whisper turbo 39× real-time, Postgres 1 juta post (FTS p95 hangat 0,12 s setelah ADR-015), RAM puncak +0,6 GiB, uji 30 menit lulus; Google News 20/20 ter-resolve (ADR-016).
 - 2026-12-01 19.05 — M1 selesai (tag m1-done): review r2 (25 temuan) → 4 agen perbaikan (riset, telegram, gpu-jobs, geo) → merge + test penuh + E2E 25/25. Dua kali terputus karena laptop sleep.
 - 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.

@@ -212,3 +212,36 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
   Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
   `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
+
+## ADR-M4-gerbang-validasi — Statistik validasi, koreksi ACC, bootstrap per penulis, dan gerbang publikasi (2026-12-02)
+- **Konteks:** PROMPT M4 dan KONSEP §8 mewajibkan α Krippendorff, F1 per kanal/bahasa, koreksi kuantifikasi ACC/PACC,
+  bootstrap per penulis, dan gerbang α (≥ 0,80 terbit, 0,667–0,80 tentatif, < 0,667 blokir). UI harus menampilkan
+  sentimen terkoreksi + CI + status gerbang secara jujur, termasuk saat belum ada anotasi.
+- **Keputusan:**
+  - Paket murni `internal/analysis` (tanpa DB, deterministik per seed): `KrippendorffAlpha` (nominal/ordinal, matriks
+    koinsidensi Krippendorff 2011), `Confusion`/`MacroF1` (konvensi sklearn `average="macro"`, `zero_division=0`,
+    kelas yang tidak muncul di emas maupun prediksi tidak dihitung), `EvalByGroup` (kanal × bahasa + agregat "*"),
+    `Quantify` (ACC dengan prediksi keras; PACC dengan posterior bila tersedia), `BootstrapClusters`, `Gate`.
+  - Nilai referensi: contoh baku Krippendorff (2011) §C (nominal .743, ordinal .815) + 12 kasus acak yang dihitung
+    paket PyPI `krippendorff==0.8.1` (`testdata/krippendorff_ref.json`, diverifikasi ulang dengan
+    `scripts/ref/krippendorff_ref.py`); macro-F1 dicocokkan dengan angka sklearn; persentil dengan numpy tipe 7; ACC
+    biner dengan rumus Forman (p̂ = (q − fpr)/(tpr − fpr)).
+  - ACC multikelas: inversi eksak Mᵀp = q; bila singular atau di luar simpleks → kuadrat terkecil terkendala pada
+    simpleks (gradien terproyeksi, setara QuaPy "optim"), ditandai "solusi dibatasi ke simpleks" di UI.
+    Halaman hasil memakai ACC karena label sentimen yang tersimpan adalah label keras; PACC tersedia di paket untuk
+    model yang menyimpan posterior.
+  - Bootstrap per penulis: unit resampling = `author_hash` scope (ADR-001; post tanpa hash = klaster sendiri), data
+    test dan validasi diresampel independen tiap replikasi, CI persentil 95%, B = 1.000, seed 20261202 (dicetak di UI).
+  - Gerbang: α (nominal, label coder non-adjudikasi) menentukan status dasar. Syarat lain KONSEP §8 yang belum
+    terpenuhi (macro-F1 agregat/per kanal < target, sampel tervalidasi per kanal < 100) hanya **menurunkan** terbit →
+    tentatif dan dicatat sebagai alasan, tidak pernah menaikkan. Target macro-F1 baku 0,70 sampai kodebuku menetapkan.
+    Tanpa anotasi → "Belum divalidasi" (satu kueri EXISTS, aman tiap render). α tak terdefinisi → tetap "belum".
+  - Label emas = anotasi adjudikasi bila ada, selain itu mayoritas tunggal; seri tanpa adjudikasi tidak dipakai.
+  - UI: panel rail "Sentimen terkoreksi" di halaman hasil (`views.ValidasiPanel`). Angka terkoreksi + CI hanya tampil
+    bila status terbit/tentatif; status blokir menampilkan α/F1 dan alasan tanpa angka terkoreksi; galat hitung
+    ditampilkan sebagai "Status validasi gagal dihitung", bukan "belum divalidasi". `validasi.Scope{SurveyID}` sudah
+    didukung untuk halaman survei (dipasang saat halaman survei M4 tersedia).
+- **Konsekuensi:** Angka terkoreksi tidak pernah tampil tanpa badge gerbang. CI bootstrap B = 1.000 dihitung saat render
+  halaman hasil bila ada anotasi (puluhan–ratusan ms untuk ribuan post); bila menjadi berat, pindahkan ke job River +
+  cache per sesi. `krippendorff==0.8.1` berlisensi GPL-3.0 tetapi hanya dipakai sebagai alat verifikasi pengembang,
+  tidak ditautkan atau didistribusikan bersama binary.

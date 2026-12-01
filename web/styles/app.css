@@ -540,3 +540,22 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .status-chip-sesi { min-width: 5.5rem; justify-content: center; }
 /* Saran varian di hero: tinggi minimum satu baris chip agar hasil fetch tidak mendorong form. */
 #variant-chips { min-height: 34px; }
+
+/* ===== Panel validasi (M4): badge gerbang + sentimen terkoreksi + CI ===== */
+.gate-chip { height: 24px; font-size: 12px; }
+.gate-terbit { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+.gate-tentatif { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.gate-blokir { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+.gate-belum { background: var(--glass-bg-strong); color: #475569; border-style: dashed; border-color: #94a3b8; }
+.dark .gate-terbit { background: #064e3b99; color: #6ee7b7; border-color: #065f46; }
+.dark .gate-tentatif { background: #78350f66; color: #fcd34d; border-color: #92400e; }
+.dark .gate-blokir { background: #7f1d1d99; color: #fca5a5; border-color: #991b1b; }
+.dark .gate-belum { color: #cbd5e1; }
+.val-track { position: relative; height: 8px; border-radius: 9999px; background: var(--muted); margin: 3px 0 1px; overflow: hidden; }
+.val-bar { position: absolute; inset: 0 auto 0 0; border-radius: 9999px; }
+.val-pos { background: var(--pos); } .val-neu { background: var(--neu); } .val-neg { background: var(--neg); }
+.val-ci { position: absolute; top: 2px; bottom: 2px; border-radius: 9999px; background: #0f172a59; }
+.dark .val-ci { background: #f8fafc73; }
+.val-reasons { list-style: disc; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.val-hint { font-size: 12px; color: #475569; }
+.dark .val-hint { color: #cbd5e1; }

@@ -161,3 +161,13 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M4 statistik (alat verifikasi referensi, tidak didistribusikan)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha256 |
+|---|---|---|---|---|---|
+| krippendorff (PyPI, wheel `py3-none-any`) | 0.8.1 | 2026-12-02 | https://pypi.org/project/krippendorff/0.8.1/ | GPL-3.0-or-later | afd9ba1adf8866f567abb643312aedc92d39b5b8612f99b68998508e3591c437 |
+| numpy (PyPI, wheel `cp312-cp312-win_amd64`) | 2.2.6 | 2026-12-02 | https://pypi.org/project/numpy/2.2.6/ | BSD-3-Clause | c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2 |
+
+Dipakai hanya oleh `scripts/ref/krippendorff_ref.py` (uv, cache `E:\uv\cache`) untuk memverifikasi
+`testdata/krippendorff_ref.json`; tidak ada dependensi Go baru.
