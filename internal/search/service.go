@@ -65,6 +65,8 @@ type CreateReq struct {
 	Since, Until       time.Time
 	Mode               string
 	Targets            map[string]int
+	// tg kesiapan kanal Telegram (akun aktif + kanal kurasi); diisi CreateSession lewat telegramReadiness.
+	tg tgReadiness
 }
 
 // ErrBadRequest galat validasi masukan (pesan aman ditampilkan ke pengguna).
@@ -259,9 +261,9 @@ func planRuns(req CreateReq) []runSpec {
 						continue
 					}
 				}
-				if ch == collect.Telegram {
+				if ch == collect.Telegram && !req.tg.ready {
 					out = append(out, runSpec{platform: ch, collector: col, variant: v, since: req.Since, until: req.Until,
-						failCode: "belum_tersedia", failMsg: jobs.MsgTelegram})
+						failCode: "belum_tersedia", failMsg: req.tg.message()})
 					continue
 				}
 				if req.Mode == ModeRiset && col == "gdelt" {
@@ -343,6 +345,9 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 	priority := 1
 	if req.Mode == ModeRiset {
 		priority = 3
+	}
+	if slices.Contains(req.Channels, collect.Telegram) {
+		req.tg = telegramReadiness(ctx, db)
 	}
 	tx, err := db.Begin(ctx)
 	if err != nil {

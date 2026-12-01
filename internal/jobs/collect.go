@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
+	"github.com/opini-riset/opini/internal/accounts"
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/telegram"
 	"github.com/opini-riset/opini/internal/ingest"
 )
 
@@ -28,8 +30,8 @@ var collectTimeout = 8 * time.Minute
 // runClosed status run yang sudah final: job untuknya tidak boleh menghidupkannya kembali.
 func runClosed(status string) bool { return status == "selesai" || status == "gagal" }
 
-// Pesan untuk kanal yang belum tersedia.
-const MsgTelegram = "Telegram butuh sesi akun — opini account add --platform telegram (M1 lanjutan)"
+// MsgTelegram pesan kanal Telegram yang belum aktif (langkah aktivasi).
+const MsgTelegram = accounts.MsgTelegramNoAccount
 
 type collectWorker struct {
 	river.WorkerDefaults[CollectArgs]
@@ -141,7 +143,7 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 		// mis. sweep sudah menandai 'gagal/macet' atau job duplikat: jangan koleksi ulang
 		return river.JobCancel(fmt.Errorf("run %d sudah berstatus %s", r.ID, r.Status))
 	}
-	c, ok := collect.Get(r.Collector)
+	c, ok := d.collectorFor(r.Collector)
 	if !ok {
 		code, msg := "belum_tersedia", "collector "+r.Collector+" belum tersedia"
 		if r.Platform == collect.Telegram {
@@ -460,4 +462,16 @@ func (d *Deps) enqueueFollowups(ctx context.Context, ps []postAfter) {
 	if _, err := d.river.InsertMany(ctx, params); err != nil {
 		d.Log.Warn("enqueue job lanjutan", "jumlah", len(params), "err", err)
 	}
+}
+
+// collectorFor mengambil collector terdaftar; collector telegram dibangun dari Deps (butuh DB + kunci instans
+// untuk sesi akun terenkripsi) bila tidak di-Override fixture.
+func (d *Deps) collectorFor(name string) (collect.Collector, bool) {
+	if c, ok := collect.Get(name); ok {
+		return c, true
+	}
+	if name == telegram.Name && d.DB != nil && d.Keys != nil {
+		return telegram.New(accounts.New(d.DB, d.Keys), d.Log), true
+	}
+	return nil, false
 }

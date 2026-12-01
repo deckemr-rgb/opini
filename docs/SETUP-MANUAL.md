@@ -120,3 +120,41 @@ Bila ada path yang masih mengarah ke C:, Claude **berhenti dan melaporkan**.
 Windows 11 Home tidak punya `Optimize-VHD`. Kompak dilakukan dengan `diskpart`
 (`select vdisk file=E:\DockerDesktopWSL\DockerDesktopWSL\disk\docker_data.vhdx`, `attach vdisk readonly`,
 `compact vdisk`, `detach vdisk`) setelah `wsl --shutdown` — **hanya dengan persetujuan pengguna**.
+
+## (f) Telegram — akun & kanal kurasi (M1)
+
+Tujuan: mengaktifkan kanal Telegram di Pencarian. Collector hanya **membaca** kanal publik yang Anda daftarkan
+(messages.search); tidak pernah bergabung ke kanal atau mengirim pesan. Kredensial **tidak pernah** dikirim lewat
+chat — semua diketik sendiri di terminal (input tersembunyi), disimpan terenkripsi AES-256-GCM di tabel
+`accounts` (kunci instans `E:\opini-data\secrets\opini.env`), tidak ada file sesi plaintext.
+
+1. Buat aplikasi API: buka https://my.telegram.org → login dengan nomor Anda → **API development tools** →
+   isi *App title* (mis. `opini-riset`) & *Short name* → **Create application**. Catat `api_id` (angka) dan
+   `api_hash` (32 karakter). Jangan tempel nilai ini di chat.
+2. Di PowerShell (folder repo, DB berjalan):
+   ```powershell
+   .\bin\opini.exe account add --platform telegram --label riset1
+   ```
+   Isi berturut-turut (tidak tampil di layar): `api_id`, `api_hash`, nomor telepon (+62…), kode OTP yang masuk
+   ke aplikasi Telegram, lalu kata sandi 2FA bila akun memakainya. Sukses → `Akun telegram "riset1" disimpan`.
+   Menjalankan ulang dengan label sama = login ulang (sesi diganti).
+3. Daftarkan kanal publik (username, `@nama`, atau tautan `t.me/nama`):
+   ```powershell
+   .\bin\opini.exe telegram channel add kompastv
+   .\bin\opini.exe telegram channel add cnnindonesia
+   .\bin\opini.exe telegram channel list
+   ```
+   Hapus: `opini telegram channel remove <username>`.
+4. Verifikasi:
+   ```powershell
+   .\bin\opini.exe account list --platform telegram   # STATUS aktif, tanpa rahasia
+   ```
+   Lalu di UI Pencarian centang **Telegram**, cari kata kunci yang baru dibahas kanal terdaftar (rentang 7 hari).
+   Harapan: kanal Telegram berstatus berjalan → selesai dan kartu Telegram muncul (tanpa gambar, tautan
+   `https://t.me/<kanal>/<id>`). `telegram channel list` menampilkan TER-RESOLVE = ya.
+5. Bila bermasalah:
+   - Progres "Telegram belum aktif…" → belum ada akun aktif / kanal; ulangi langkah 2–3.
+   - Status akun `cooldown` → kena FLOOD_WAIT; tunggu sampai kolom JEDA SAMPAI lewat (otomatis aktif lagi).
+   - Status `checkpoint`/`banned` → sesi dicabut (mis. logout dari perangkat lain); ulangi langkah 2.
+   - Kolom GALAT TERAKHIR kanal berisi `USERNAME_NOT_OCCUPIED`/`CHANNEL_PRIVATE` → username salah/kanal privat.
+   - Nonaktifkan sementara: `opini account disable --platform telegram --label riset1` (aktifkan: `account enable`).
