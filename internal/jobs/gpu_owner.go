@@ -1,6 +1,6 @@
 package jobs
 
-// Perakitan koordinator pemilik tunggal GPU untuk opini-gpu (PROMPT §2.3, ADR-M3-pemilik-gpu).
+// Perakitan koordinator pemilik tunggal GPU untuk opini-gpu (PROMPT §2.3, ADR-023).
 // Tanpa build tag agar diuji di Windows dengan GPU tiruan; dipanggil startGPU (gpu_worker_gpu.go).
 
 import (

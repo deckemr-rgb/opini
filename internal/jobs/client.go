@@ -248,7 +248,7 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	if err != nil {
 		return err
 	}
-	// pemilik tunggal GPU (ADR pemilik GPU): whisper-server di host berbagi lease dengan opini-gpu.
+	// pemilik tunggal GPU (ADR-023): whisper-server di host berbagi lease dengan opini-gpu.
 	var own *gpuown.Coordinator
 	if _, ok := queues[QueueTranscript]; ok || queues == nil {
 		if own, err = NewHostGPUOwner(ctx, pool, deps.Transcriber, log); err != nil {

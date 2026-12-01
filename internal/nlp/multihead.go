@@ -15,7 +15,7 @@ package nlp
 //
 // Skor per head: hugot menghitung softmax atas SEMUA logit, lalu tiap head dinormalisasi ulang atas
 // irisannya sendiri. Penyebut softmax global saling meniadakan, jadi hasilnya sama persis dengan softmax
-// per head (ADR-M3-finetune-multihead).
+// per head (ADR-029).
 
 import (
 	"encoding/json"

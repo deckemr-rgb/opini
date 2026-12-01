@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/opini-riset/opini/internal/nlp"
 )
 
 // M3: peta provinsi aktif + chart entitas teratas di halaman hasil.
@@ -134,11 +136,11 @@ func (e *env) checkPeta(ctx context.Context, t *tab, sid string) {
 // injectEntities menulis entitas tiruan (3 tipe) untuk ≤ 5 post sesi di DB uji E2E.
 func (e *env) injectEntities(ctx context.Context, sid string) (int, error) {
 	tag, err := e.pool.Exec(ctx, `INSERT INTO entities (post_pk, start_pos, end_pos, type, text, norm, score, model_version)
-SELECT p.post_pk, v.s, v.s + 5, v.t, v.x, lower(v.x), 0.99, 'e2e@uji'
+SELECT p.post_pk, v.s, v.s + 5, v.t, v.x, lower(v.x), 0.99, $2
 FROM (SELECT DISTINCT ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
       WHERE cr.search_session_id = $1 ORDER BY ri.post_pk LIMIT 5) p
 CROSS JOIN (VALUES (0, 'PER', 'Tokoh Uji'), (10, 'NOR', 'Lembaga Uji'), (20, 'GPE', 'Kota Uji')) AS v(s, t, x)
-ON CONFLICT DO NOTHING`, sid)
+ON CONFLICT DO NOTHING`, sid, nlp.NERModelVersion)
 	if err != nil {
 		return 0, fmt.Errorf("insert entities: %w", err)
 	}

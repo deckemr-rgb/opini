@@ -370,7 +370,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** Jeda "Dijeda" di halaman = perkiraan dari run terakhir (sama dengan jeda memori worker selama
   proses tidak restart). Ikon platform memakai ikon Lucide pengganti (sprite tanpa ikon merek).
 
-## ADR-M3-pemilik-gpu — Pemilik tunggal GPU lewat lease Postgres + prioritas sesi live (2026-12-02)
+## ADR-023 — Pemilik tunggal GPU lewat lease Postgres + prioritas sesi live (2026-12-02)
 - **Konteks:** PROMPT §2.3 mewajibkan satu pemilik VRAM (RTX 4060 8 GB, ±6,5–7 GB terpakai) di antara encoder ONNX
   (opini-gpu di container: sentimen/NER/embedding), LLM Ollama (ADR-014), dan whisper-server (opini.exe di host,
   on-demand). Antrean River `gpu` (MaxWorkers 1) hanya menyerialkan job di dalam opini-gpu. whisper-server dikelola
@@ -415,7 +415,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   Lease kedaluwarsa 15 s setelah pemilik mati. VRAM whisper-server yang ditinggal opini.exe yang crash tetap
   terdeteksi lewat cek VRAM.
 
-## ADR-M3-bahasa — Deteksi bahasa dua tahap (lingua prefilter → GlotLID batch) dan routing sentimen (2026-12-02)
+## ADR-024 — Deteksi bahasa dua tahap (lingua prefilter → GlotLID batch) dan routing sentimen (2026-12-02)
 - **Konteks:** KONSEP §7 langkah 6 dan PROMPT M3: lingua-go (id/en/ms, low-accuracy) sebagai prefilter murah,
   GlotLID batch untuk bahasa daerah; post non-Indonesia tidak boleh masuk model sentimen Indonesia. lingua tidak
   mengenal bahasa daerah, sehingga teks Jawa/Sunda tetap terbaca "id" dengan confidence tinggi.
@@ -444,7 +444,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   di-enqueue ulang saat post terlihat lagi. Python dipanggil langsung dari venv (bukan `uv run`) agar proses yang
   dibatalkan benar-benar mati; Job Object runner M2 dapat dipakai saat digabung.
 
-## ADR-M3-embedding — Embedding e5 di antrean gpu, halfvec(384) tanpa HNSW global, satu sesi ORT bergantian (2026-12-02)
+## ADR-025 — Embedding e5 di antrean gpu, halfvec(384) tanpa HNSW global, satu sesi ORT bergantian (2026-12-02)
 - **Konteks:** KONSEP §6: `embeddings(post_pk, model_id, vec halfvec(384))` TANPA indeks HNSW global. hugot v0.9.0
   hanya mengizinkan satu sesi ORT aktif per proses, sedangkan opini-gpu sudah memegang sesi sentimen.
 - **Keputusan:**
@@ -466,7 +466,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** Pergantian sentimen↔embed memuat ulang model (beberapa detik) — masih di dalam target sentimen
   ≤ 15 s; job embed yang besar mengurangi frekuensi swap. Embedding tidak tampil live.
 
-## ADR-M3-ner — NER: agregasi "first" di Go, sesi ORT bersama, tabel entity_runs (2026-12-02)
+## ADR-026 — NER: agregasi "first" di Go, sesi ORT bersama, tabel entity_runs (2026-12-02)
 
 - **Konteks.** M3 butuh NER Indonesia (cahya/bert-base-indonesian-NER, MIT) di opini-gpu dan chart "Entitas teratas".
   hugot hanya mengizinkan SATU sesi ORT per proses, padahal worker gpu kini butuh dua model (sentimen + NER).
@@ -499,7 +499,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi.** Agregasi di Go harus tetap sama dengan HF bila transformers mengubah heuristik subword; cek silang
   `opini bench ner` menangkapnya. Halaman Dasbor survei (pages.templ) masih state kosong sampai stats survei dibuat.
 
-## ADR-M3-transkrip — Transkrip video: antrean `transcript` di opini.exe, whisper-server on-demand dengan gerbang GPU (2026-12-02)
+## ADR-027 — Transkrip video: antrean `transcript` di opini.exe, whisper-server on-demand dengan gerbang GPU (2026-12-02)
 - **Konteks:** PROMPT §6 M3 "Transkrip: subtitle dulu, baru whisper-server"; KONSEP §7 langkah 7. §2.3 menyebut whisper
   sebagai pekerjaan GPU lewat antrean `gpu` (hanya opini-gpu). Tetapi `whisper-server.exe` (CUDA prebuilt, M0b(4)) adalah
   proses Windows native, sedangkan opini-gpu berjalan di container Linux dan tidak bisa menyalakan/mematikan proses host.
@@ -535,7 +535,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   pengelompokan kartu video+transkrip di UI belum dibuat. whisper-server yang tertinggal saat opini.exe dibunuh paksa
   (bukan berhenti normal) tidak ikut mati (belum memakai Windows Job Object).
 
-## ADR-M3-peta-entitas — Peta provinsi SVG inline + kartu entitas HTML, antarmuka `EntitasSumber`, dasbor survei minimal (2026-12-02)
+## ADR-028 — Peta provinsi SVG inline + kartu entitas HTML, antarmuka `EntitasSumber`, dasbor survei minimal (2026-12-02)
 - **Konteks:** M3 meminta chart entitas teratas (PER/ORG/LOC) dan peta provinsi aktif di halaman hasil pencarian & dasbor
   survei; klik provinsi memfilter kartu. Agregasi entitas dibuat agen NER (cabang terpisah) sehingga di basis `m0b-done`
   belum ada; dasbor survei juga belum ada (menu `/survei` masih placeholder).
@@ -564,7 +564,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   "Provinsi teratas" dan tabel provinsi menyediakan tautan filter yang sama. Pulau sangat kecil tidak tampak di peta
   (post tetap terhitung).
 
-## ADR-M3-finetune-multihead — Model multihead: satu ONNX berkeluaran `logits` gabungan, emosi "belum tersedia" sampai dipasang (2026-12-02)
+## ADR-029 — Model multihead: satu ONNX berkeluaran `logits` gabungan, emosi "belum tersedia" sampai dipasang (2026-12-02)
 - **Konteks:** KONSEP §7 langkah 7 meminta satu encoder multi-head (sentimen + emosi, satu pass). Pipeline
   `TextClassification` hugot v0.9.0 hanya membaca keluaran ONNX pertama (`OutputsMeta[0]`) dan satu `id2label`.
   Fine-tune dijalankan pengguna di Kaggle (MANUAL, PROMPT M3), jadi model bisa belum ada untuk waktu lama.
@@ -599,3 +599,29 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** satu sesi ORT melayani sentimen + emosi (VRAM sama dengan baseline ±1 model BERT-base).
   Routing bahasa (KONSEP §7 langkah 6: hanya `id` ke IndoBERTweet) belum diterapkan di job sentiment; ikut
   agen deteksi bahasa saat merge.
+
+## ADR-030 — Integrasi saat merge M3: satu GPU, satu slot ORT, satu tabel entitas (2026-12-02)
+- **Konteks:** tujuh cabang M3 dikerjakan paralel dari basis yang sama (ADR-023 s.d. ADR-029). Masing-masing benar
+  sendiri, tetapi bersinggungan di GPU (koordinator lease ADR-023, `ORTSlot` ADR-025, sesi ORT bersama ber-refcount
+  ADR-026, sesi multihead ADR-029, whisper ADR-027) dan di entitas (tabel NER ADR-026 vs kartu ADR-028).
+- **Keputusan:**
+  - Migrasi sementara `0090_*` dinomori ulang berurutan: 00007 gpu_pemilik, 00008 bahasa_embedding, 00009 ner_entitas,
+    00010 transkrip.
+  - Encoder di opini-gpu (sentimen/multihead, embedding, NER) **bergantian** di satu `ORTSlot` (pipeline pemilik lama
+    ditutup sebelum pipeline baru dibuat) di atas sesi ORT bersama ber-refcount. Semua pipeline (termasuk multihead)
+    memakai `acquireSession`. Hanya sentimen yang dipanaskan saat start (latensi sesi live). Biaya: pergantian model
+    memuat ulang pipeline (beberapa detik); urutan priority (sentimen 1, NER 2, embed 3) membatasi pergantian.
+  - Ketiga processor encoder memegang GPU lewat koordinator ADR-023 (`ProcessPriority` dengan priority job River),
+    diambil SEBELUM slot/mutex processor; hook Release encoder menutup sesi semua processor (`GPUOwnerOptions.Encoders`).
+    Semua processor menjalankan unload Ollama sebelum cek VRAM.
+  - Whisper (opini.exe): kontrak ADR-023 disambungkan — `Transcriber.GPU` mengambil `KindWhisper` (priority 4,
+    ±1.300 MB) sebelum whisper-server dinyalakan, transkripsi memakai `Work.Context` (direbut → snooze 30 s), hook
+    Release whisper mematikan server, dan `StartQueues` menjalankan koordinator `opini.exe@host#pid` bila antrean
+    `transcript` dikonsumsi. Dengan koordinator, cek VRAM gerbang lama dilewati (sesi ORT yang lengket baru dilepas bila
+    whisper terdaftar sebagai penunggu); cek "antrean gpu berisi job" tetap.
+  - Kartu entitas (ADR-028) membaca tabel nyata ADR-026: `entities`/`entity_runs` hanya versi `nlp.NERModelVersion`,
+    sama dengan `stats_entitas.go`. Chart canvas `entitas` diganti `EntitasCard` di halaman hasil.
+  - Routing bahasa (ADR-024) berlaku juga untuk multihead: `UnlabeledSentimentFor` menyaring `lang.SentimentEligibleSQL`,
+    dan `DeleteNonIndonesianSentiment` menghapus label sentimen + emosi semua model Indonesia (bukan hanya w11wo).
+- **Konsekuensi:** `opini.exe` membesar ±128 MB karena model lingua-go ter-embed (ADR-024). Nama entitas PER tampil
+  apa adanya (mis. `@handle` yang ditandai PER); penyamaran entitas sebelum tampil/ekspor dicatat untuk M4.

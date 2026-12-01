@@ -62,9 +62,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts | 6.1.0 | 2026-12-01 | https://github.com/apache/echarts | Apache-2.0 | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` (echarts-6.1.0.min.js) |
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `af5e8de8c21aa37772a400d437aa5e3d3b26eb36e493cc0fcdc2014f8550b447` (`web/static/vendor/lucide-sprite-1.84.0.svg`) |
-
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `baad9b9cef4e1d9ee83af165c931ee1ccedc5f98998b91d09a0dc07670c765c6` (`web/static/vendor/lucide-sprite-1.84.0.svg`; M3: + `building-2`, `user`, `map-pin`, `filter-x`) |
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `e852de4bbc3196c68e43a4daf3d695f817ea31b36077ad1957af952391550708` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah merge M3: ikon M2 + `building-2`, `user`, `map-pin`, `filter-x`) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)
@@ -250,7 +248,7 @@ Tanggal cek: 2026-12-02.
 
 | Nama | Versi | URL | Lisensi | Catatan |
 |---|---|---|---|---|
-| github.com/pemistahl/lingua-go | v1.4.0 (tag 2023-09-05, commit `320c87b00cfb62b6f6cee032f43caa9610b1d18b`; rilis terbaru di proxy.golang.org) | https://proxy.golang.org/github.com/pemistahl/lingua-go/@v/v1.4.0.info | Apache-2.0 | Prefilter bahasa di ingest: hanya id/en/ms, `WithLowAccuracyMode()` (trigram). Ikut menarik shopspring/decimal v1.3.1, golang.org/x/exp, google.golang.org/protobuf (indirect). **Catatan ukuran:** paket ini `//go:embed` seluruh model 75 bahasa (±123 MB zip) sehingga `opini.exe` membesar dari 57,1 MB (m0b-done) menjadi 185,6 MB (diukur 2026-12-02); RAM hanya terpakai untuk model id/en/ms yang dimuat. Lihat ADR-M3-bahasa |
+| github.com/pemistahl/lingua-go | v1.4.0 (tag 2023-09-05, commit `320c87b00cfb62b6f6cee032f43caa9610b1d18b`; rilis terbaru di proxy.golang.org) | https://proxy.golang.org/github.com/pemistahl/lingua-go/@v/v1.4.0.info | Apache-2.0 | Prefilter bahasa di ingest: hanya id/en/ms, `WithLowAccuracyMode()` (trigram). Ikut menarik shopspring/decimal v1.3.1, golang.org/x/exp, google.golang.org/protobuf (indirect). **Catatan ukuran:** paket ini `//go:embed` seluruh model 75 bahasa (±123 MB zip) sehingga `opini.exe` membesar dari 57,1 MB (m0b-done) menjadi 185,6 MB (diukur 2026-12-02); RAM hanya terpakai untuk model id/en/ms yang dimuat. Lihat ADR-024 |
 
 ### Worker Python `workers/glotlid` (uv, `uv.lock` di-commit; venv `E:\opini-data\venv\glotlid`)
 
@@ -294,7 +292,7 @@ go-huggingface v0.4.41 yang sudah dipin.
 
 ## Transkrip M3 (tanpa pustaka/model baru)
 
-Jalur transkrip (`internal/media`, ADR-M3-transkrip) memakai alat yang sudah tercatat di atas: yt-dlp 2026.11.23
+Jalur transkrip (`internal/media`, ADR-027) memakai alat yang sudah tercatat di atas: yt-dlp 2026.11.23
 (`E:\uv\bin\yt-dlp.exe`, subtitle + audio), ffmpeg 8.1.1 (WAV 16 kHz mono), whisper.cpp v1.9.2 `whisper-server.exe`
 + `ggml-large-v3-turbo-q5_0.bin` (HF `ggerganov/whisper.cpp@5359861c739e955e79d9a303bcbc70fb988958b1`, sha256
 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`). `transcripts.model_version` untuk jalur whisper =

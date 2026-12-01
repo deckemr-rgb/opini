@@ -40,9 +40,10 @@ const scrollJS = `new Promise(function (ok) {
 // chartsJS daftar ChartCard aktif ([data-chart]) beserta jumlah seri ECharts (-1 = belum diinisialisasi).
 const chartsJS = `(function () { var out = [];
   document.querySelectorAll('[data-chart]').forEach(function (el) {
-    var n = -1; var c = window.echarts && window.echarts.getInstanceByDom(el);
-    if (c) { var o = c.getOption(); n = (o && o.series) ? o.series.length : 0; }
-    out.push({id: el.getAttribute('data-chart'), n: n}); });
+    var n = -1, t = ''; var c = window.echarts && window.echarts.getInstanceByDom(el);
+    if (c) { var o = c.getOption(); n = (o && o.series) ? o.series.length : 0;
+      var ti = o && o.title && o.title[0]; if (ti && ti.show !== false && ti.text) t = String(ti.text); }
+    out.push({id: el.getAttribute('data-chart'), n: n, title: t}); });
   return out; })()`
 
 // chartsVisitJS menggulir tiap chart ke viewport (IntersectionObserver menerapkan update tertunda).

@@ -6,7 +6,7 @@
 // ada penunggu yang lebih berhak (atau saat ia menganggur), setelah menjalankan hook pelepasan VRAM
 // miliknya (tutup sesi ORT, Ollama keep_alive:0, hentikan whisper-server).
 //
-// Aturan prioritas (ADR-M3-pemilik-gpu):
+// Aturan prioritas (ADR-023):
 //   - Peringkat = (priority River, jenis): angka priority kecil menang; pada priority sama encoder >
 //     llm > whisper. Encoder sesi live (priority 1) mengalahkan semua batch.
 //   - Selama sesi pencarian live aktif, LLM dan whisper tidak boleh memperoleh GPU (ErrSesiAktif,

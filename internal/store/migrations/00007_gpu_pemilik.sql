@@ -1,5 +1,5 @@
 -- +goose Up
--- M3 pemilik tunggal GPU (PROMPT §2.3, ADR-M3-pemilik-gpu). Satu baris lease: siapa yang memegang VRAM
+-- M3 pemilik tunggal GPU (PROMPT §2.3, ADR-023). Satu baris lease: siapa yang memegang VRAM
 -- (encoder ONNX di opini-gpu, LLM Ollama, atau whisper-server) dan sampai kapan (diperpanjang tiap detik
 -- oleh pemiliknya; kedaluwarsa = pemilik mati). gpu_waiters: pemakai yang menunggu, dibaca pemilik
 -- untuk memutuskan melepas GPU (penunggu lebih berhak / pemilik menganggur).

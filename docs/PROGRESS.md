@@ -28,6 +28,7 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+2026-12-02 — main setelah gabung 6 branch M3 (gpuowner, embed-lang, ner, transkrip, ui, finetune; migrasi 00007–00010, ADR-023–030): `templ generate` + tailwind; `gofmt -l` kosong; `go build -p 1`, `go vet ./...`, `staticcheck ./...` bersih; `go vet -tags gpu` (jobs, nlp, bench, cmd/opini) bersih; `spritesubset -check` ok (sha VERSIONS diperbarui); `go test -p 1 -count=1 ./...` 34 paket ok; `opini e2e` fixture 33 lulus, 0 gagal.
 2026-12-02 — main setelah gabung 8 branch M2: `templ generate` + tailwind tanpa perubahan; `gofmt -l` kosong; `go build -p 1`, `go vet ./...`, `staticcheck ./...` bersih; `spritesubset -check` ok (sprite diregenerasi, sha VERSIONS diperbarui); `go test -p 1 -count=1 ./...` 30 paket ok (exit 0; search 232 s); `opini e2e` fixture 25 lulus, 0 gagal (time-to-first-card 1,7 s, frame p95 13,9 ms, CLS 0,0039, 44/44 tautan golden).
 2026-12-01 19.00 WIB — main setelah merge 4 branch r2 (`3354a6e`): `go build`, `go vet ./...`, `staticcheck ./...` bersih;
 `go test -p 1 -count=1 ./...` lulus (exit 0); `opini e2e` fixture 25/25 lulus (golden URL 44/44: portal 9, GDELT 7,

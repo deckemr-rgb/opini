@@ -251,6 +251,8 @@ type scrollResult struct {
 type chartInfo struct {
 	ID string `json:"id"`
 	N  int    `json:"n"`
+	// Title judul keterangan yang tampil (chart status tanpa seri, mis. emosi "belum tersedia").
+	Title string `json:"title"`
 }
 
 var sessionPath = regexp.MustCompile(`^/pencarian/([0-9a-fA-F-]{36})$`)
@@ -483,7 +485,8 @@ func (e *env) searchFlow(ctx context.Context, adm *tab, shots *[]string) string 
 	} else {
 		var bad []string
 		for _, c := range charts {
-			if c.N < 1 {
+			// Emosi tanpa model multihead (ADR-029) sengaja tanpa seri: kanvas menampilkan keterangan.
+			if c.N < 1 && !(c.ID == "emosi" && c.Title != "") {
 				bad = append(bad, fmt.Sprintf("%s=%d", c.ID, c.N))
 			}
 		}

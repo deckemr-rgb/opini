@@ -9,7 +9,7 @@ package jobs
 //     Ada → simpan (subtitle_manual / subtitle_auto). Selesai.
 //  3. Tidak ada: durasi > batas (OPINI_TRANSCRIPT_MAX_MIN, default 20 menit) → 'terlalu_panjang'.
 //     Selain itu status 'perlu_whisper' dicatat (percobaan berikut tidak mem-probe ulang).
-//  4. Gerbang GPU (§2.3, ADR-M3-transkrip-gpu): antrean gpu (ONNX/LLM) sedang berisi job → snooze 30 s;
+//  4. Gerbang GPU (§2.3, ADR-027): antrean gpu (ONNX/LLM) sedang berisi job → snooze 30 s;
 //     whisper-server belum hidup dan VRAM bebas < butuh + 500 MB → snooze 10 s.
 //  5. Audio saja (yt-dlp -x → ffmpeg WAV 16 kHz mono di E:\opini-data\tmp\transkrip\..., dihapus setelahnya),
 //     whisper-server dinyalakan sesuai permintaan oleh media.WhisperManager, /inference, lalu server
@@ -140,7 +140,7 @@ type Transcriber struct {
 	WhisperModel, WhisperVer string
 	WhisperLang              string
 	SentimentPriority        int
-	// GPU koordinator pemilik tunggal VRAM (ADR pemilik GPU): whisper-server mengambil GPU sebagai
+	// GPU koordinator pemilik tunggal VRAM (ADR-023): whisper-server mengambil GPU sebagai
 	// KindWhisper sebelum dinyalakan, transkripsi dibatalkan bila direbut encoder/sesi live, dan hook
 	// Release whisper mematikan server. nil = gerbang antrean/VRAM saja (perilaku awal M3).
 	GPU                        GPUGate

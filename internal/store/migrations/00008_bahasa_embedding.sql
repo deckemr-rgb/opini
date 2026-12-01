@@ -6,7 +6,7 @@
 -- CHECK ditambahkan NOT VALID lalu VALIDATE (kunci SHARE UPDATE EXCLUSIVE, tulis tetap jalan).
 -- Indeks parsial lang_pending kecil (hanya post ragu) dan dibuat CONCURRENTLY, jadi migrasi ini di luar
 -- transaksi dan setiap langkah idempoten (IF NOT EXISTS / DROP ... IF EXISTS) agar aman diulang.
--- embeddings TETAP tanpa indeks HNSW global (KONSEP §6, ADR-M3-embedding).
+-- embeddings TETAP tanpa indeks HNSW global (KONSEP §6, ADR-025).
 
 -- +goose NO TRANSACTION
 
