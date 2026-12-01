@@ -121,7 +121,9 @@ ke `E:\opini-data\tmp\whisper-clips\`.
 |---|---|---|---|
 | `klip1-cnn.wav` | CNN Indonesia, "Bencana Banjir di Utara Sumatra, Apa Penyebabnya?" https://www.youtube.com/watch?v=5QaJuQNwUqk | 00:00:20–00:01:50 (90 s) | `479bb244cd58838b624c9e0a43bd5b950225ce3f7896aa3ad8bdf178a9a7c55f` |
 | `klip2-kompastv.wav` | KOMPASTV, "Prabowo Ngaku Jadi Target Pembunuhan, Ini Analisis Mantan Kepala BAIS TNI-Pengamat" https://www.youtube.com/watch?v=rx-jyVhZtNY | 00:02:00–00:03:00 (60 s, dialog) | `62051fb8e3f94c3e67388ddecfe49302e589d6fd2d0cba05d1df4f5f08b6e2e1` |
-| `klip3-tvri.wav` | TVRI Nasional, "Siaran TVRI Nasional Berita Siang \| 02 Oktober 2026" https://www.youtube.com/watch?v=wVaF2YjMzsM | 00:05:00–00:06:45 (105 s) | (unduhan masih berjalan saat smoke test) |
+| `klip3-metrotv.wav` | METRO TV, "[FULL] Dialog - Usut Tragedi Perundungan yang Renggut Nyawa Silva [Metro Hari Ini]" https://www.youtube.com/watch?v=4dLljdA3apA | 00:02:00–00:03:45 (105 s, dialog studio) | `9d3aca4ef6839b2c449b785fc77c047c35eacc441f5647f7c0dd8bcfa5241fc7` |
+
+Klip 3 awalnya TVRI (https://www.youtube.com/watch?v=wVaF2YjMzsM, siaran 54 menit), tetapi `--download-sections` macet > 5 menit; diganti video Metro TV yang lebih pendek: audio penuh diunduh lalu dipotong lokal (`ffmpeg -ss 120 -t 105`).
 
 Perintah unduh klip (Git Bash, contoh klip 1):
 
