@@ -212,3 +212,39 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
   Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
   `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
+
+## ADR-M3-transkrip — Transkrip video: antrean `transcript` di opini.exe, whisper-server on-demand dengan gerbang GPU (2026-12-02)
+- **Konteks:** PROMPT §6 M3 "Transkrip: subtitle dulu, baru whisper-server"; KONSEP §7 langkah 7. §2.3 menyebut whisper
+  sebagai pekerjaan GPU lewat antrean `gpu` (hanya opini-gpu). Tetapi `whisper-server.exe` (CUDA prebuilt, M0b(4)) adalah
+  proses Windows native, sedangkan opini-gpu berjalan di container Linux dan tidak bisa menyalakan/mematikan proses host.
+  yt-dlp dan ffmpeg juga hanya ada di host.
+- **Keputusan:**
+  - Job River `transcript` (antrean `transcript`, MaxWorkers 1, priority 4, unik per post) dikonsumsi **opini.exe**.
+    Di-enqueue otomatis untuk post YouTube/TikTok baru dari job collect (`OPINI_TRANSCRIPT=0` mematikan), atau manual
+    `opini transkrip antre --post <pk> | --backfill <N>`. Uji tanpa DB: `opini transkrip uji --url <URL> [--paksa-whisper]`.
+  - Urutan: (1) sesi pencarian aktif → snooze 60 s (PROMPT §5.4); (2) `yt-dlp --skip-download --write-info-json
+    --write-subs --write-auto-subs --sub-langs id,id-orig,id-ID,in,ind-ID,ind --sub-format vtt` sekali; subtitle manual
+    Indonesia dipakai dulu, lalu caption otomatis bahasa asli (`id-orig`, atau `id` bila `language` video = id).
+    Caption otomatis `id` dari video berbahasa lain adalah terjemahan mesin dan ditolak; (3) tanpa subtitle dan durasi >
+    `OPINI_TRANSCRIPT_MAX_MIN` (default 20) → status `terlalu_panjang` (subtitle tidak dibatasi durasi); (4) audio saja
+    (`yt-dlp -f bestaudio -x --match-filter "duration <= N"` → `ffmpeg -ac 1 -ar 16000 pcm_s16le`) di
+    `E:\opini-data\tmp\transkrip\v<pk>-*`, dihapus setelah job; (5) whisper-server dinyalakan oleh `media.WhisperManager`
+    (127.0.0.1, port acak, model turbo q5_0, `-l id`), dimatikan setelah menganggur `OPINI_WHISPER_IDLE_S` (60 s).
+  - **Gerbang GPU (pengganti antrean `gpu` untuk whisper):** sebelum mengunduh audio, job ditunda bila antrean `gpu`
+    berisi job `available/running` (ONNX/LLM didahulukan, snooze 30 s), atau bila whisper-server belum hidup dan VRAM
+    bebas (nvidia-smi host) < `OPINI_WHISPER_NEED_MB` (1300) + 500 MB (snooze 10 s; VRAM tak terbaca = snooze terbatas
+    30× lalu galat biasa, sama dengan job sentimen). Setelah inferensi, bila antrean `gpu` berisi job, whisper-server
+    **langsung dimatikan** agar VRAM kembali ke opini-gpu. Satu proses whisper per opini.exe (MaxWorkers 1).
+  - Penyimpanan: tabel `transcripts` (satu baris per video: status, source `subtitle_manual|subtitle_auto|whisper`,
+    lang, model, model_version, duration_s, chars, error) + **post anak** `<native_id>#transkrip` (platform sama,
+    `parent_pk` = video, `text_origin` `subtitle`/`transcript`, URL/penulis/tanggal disalin dari video) sehingga teks
+    ikut FTS (`posts.tsv`), MinHash, geoparse, dan job sentimen (antrean gpu, priority 3), serta NER/e5 yang memilih post
+    lewat jalur yang sama. `media.transcript_post_pk` menunjuk post anak. Status final (`ok`, `terlalu_panjang`,
+    `tidak_tersedia`, `kosong`, `gagal`) membuat job ulang langsung selesai; `perlu_whisper` melewati probe ulang.
+- **Konsekuensi:** whisper tidak lewat antrean `gpu`, jadi eksklusivitas GPU dijaga oleh gerbang di atas, bukan oleh
+  MaxWorkers=1 opini-gpu. Sesi ORT sentimen opini-gpu tetap hidup (dipanaskan saat start), sehingga whisper dan ORT bisa
+  berdampingan bila VRAM cukup (BENCH M0b(4): whisper +0,9–1,1 GB, sisa ±3,4 GB); job ONNX baru yang tiba saat whisper
+  sedang inferensi tetap dilindungi cek VRAM opini-gpu sendiri. Post transkrip adalah baris `posts` terpisah: Explorer
+  global dapat menampilkannya sebagai hasil YouTube/TikTok sendiri (judul sama dengan video, sumber "transkrip");
+  pengelompokan kartu video+transkrip di UI belum dibuat. whisper-server yang tertinggal saat opini.exe dibunuh paksa
+  (bukan berhenti normal) tidak ikut mati (belum memakai Windows Job Object).

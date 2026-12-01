@@ -56,7 +56,9 @@ type Deps struct {
 	Keys   *pseudo.Keys
 	Images *imgproxy.Service // nil = tanpa job thumbs
 	HTTP   *http.Client      // klien netsafe untuk enrich/linkresolve
-	Log    *slog.Logger
+	// Transcriber job transkrip (nil = job transcript dibatalkan).
+	Transcriber *Transcriber
+	Log         *slog.Logger
 	// Insert klien River untuk meng-enqueue job lanjutan dari dalam worker (diisi NewClientWith).
 	river *river.Client[pgx.Tx]
 }
@@ -123,7 +125,8 @@ func DepsFromConfig(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*
 	}
 	hc := netsafe.NewClient(netsafe.Options{})
 	img := &imgproxy.Service{DB: pool, Dir: cfg.ThumbsDir, Client: hc, QuotaBytes: cfg.ThumbQuotaBytes, Log: log}
-	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log}, nil
+	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log,
+		Transcriber: NewTranscriber(cfg, pool, log)}, nil
 }
 
 // riverLogger: River cukup bising di level info; teruskan hanya warn+.
@@ -262,6 +265,8 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	if err := c.Stop(sctx); err != nil {
 		log.Warn("stop river tidak bersih", "err", err)
 	}
+	// whisper-server (proses anak on-demand) tidak boleh tertinggal memegang VRAM.
+	deps.Transcriber.Close()
 	return ctx.Err()
 }
 

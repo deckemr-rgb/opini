@@ -510,6 +510,10 @@ func (d *Deps) enqueueFollowups(ctx context.Context, ps []postAfter) {
 				params = append(params, river.InsertManyParams{Args: LinkResolveArgs{PostPK: p.pk}})
 			}
 		}
+		// video baru → transkrip (subtitle dulu, whisper bila perlu; antrean transcript, priority 4)
+		if transcribable(p.platform) && p.isNew && TranscriptEnabled() {
+			params = append(params, river.InsertManyParams{Args: TranscriptArgs{PostPK: p.pk}})
+		}
 	}
 	if len(params) == 0 {
 		return

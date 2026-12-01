@@ -39,6 +39,7 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 		EnrichArticleArgs{}.Kind(): registered[EnrichArticleArgs],
 		LinkResolveArgs{}.Kind():   registered[LinkResolveArgs],
 		SentimentArgs{}.Kind():     registered[SentimentArgs],
+		TranscriptArgs{}.Kind():    registered[TranscriptArgs],
 	}
 	if len(checks) != len(allJobKinds) {
 		t.Fatalf("daftar cek %d kind, allJobKinds %d — kind baru belum diuji", len(checks), len(allJobKinds))
@@ -61,7 +62,8 @@ func TestWorkerSetsCoverAllKinds(t *testing.T) {
 
 	// timeout stub = timeout worker asli (keputusan rescuer sama di kedua proses)
 	if (&thumbsWorker{}).Timeout(nil) != thumbsTimeout || (&enrichWorker{}).Timeout(nil) != enrichTimeout ||
-		(&linkResolveWorker{}).Timeout(nil) != linkResolveTimeout || (&collectWorker{}).Timeout(nil) != collectTimeout {
+		(&linkResolveWorker{}).Timeout(nil) != linkResolveTimeout || (&collectWorker{}).Timeout(nil) != collectTimeout ||
+		(&transcriptWorker{}).Timeout(nil) != transcriptTimeout {
 		t.Fatal("konstanta timeout stub tidak sama dengan Timeout worker asli")
 	}
 
