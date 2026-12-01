@@ -180,6 +180,25 @@ func (w *linkResolveWorker) Timeout(*river.Job[LinkResolveArgs]) time.Duration {
 	return 30 * time.Second
 }
 
+// linkResolveRetryDelay jeda sebelum percobaan ulang (galat sementara: jaringan atau 429 Google). Lebih panjang
+// dari penalti limiter gnews (1 menit) agar percobaan kedua tidak langsung habis menunggu jatah laju.
+const linkResolveRetryDelay = 2 * time.Minute
+
+// NextRetry menggantikan backoff bawaan River (±1 detik untuk percobaan pertama).
+func (w *linkResolveWorker) NextRetry(*river.Job[LinkResolveArgs]) time.Time {
+	return time.Now().Add(linkResolveRetryDelay)
+}
+
+// linkResolveOutcome memetakan galat resolusi ke hasil job: gagal permanen (news.ErrNotResolved) atau
+// percobaan terakhir → batal dengan pesan jelas (kartu tetap memakai URL perantara); selain itu ulangi.
+func linkResolveOutcome(postPK int64, attempt, maxAttempts int, err error) error {
+	if errors.Is(err, news.ErrNotResolved) || attempt >= maxAttempts {
+		return river.JobCancel(fmt.Errorf("resolve post %d (percobaan %d/%d, kartu tetap memakai URL perantara): %w",
+			postPK, attempt, maxAttempts, err))
+	}
+	return fmt.Errorf("resolve post %d (percobaan %d/%d, diulang): %w", postPK, attempt, maxAttempts, err)
+}
+
 func (w *linkResolveWorker) Work(ctx context.Context, job *river.Job[LinkResolveArgs]) error {
 	d := w.d
 	var src string
@@ -196,10 +215,7 @@ func (w *linkResolveWorker) Work(ctx context.Context, job *river.Job[LinkResolve
 	}
 	u, err := news.ResolveGoogleNews(ctx, d.HTTP, src)
 	if err != nil {
-		if errors.Is(err, news.ErrNotResolved) || job.Attempt >= job.MaxAttempts {
-			return river.JobCancel(fmt.Errorf("resolve post %d: %w", job.Args.PostPK, err))
-		}
-		return fmt.Errorf("resolve post %d: %w", job.Args.PostPK, err)
+		return linkResolveOutcome(job.Args.PostPK, job.Attempt, job.MaxAttempts, err)
 	}
 	canon := ingest.Canonicalize(u)
 	// native_id TIDAK diubah (kunci dedup tetap).

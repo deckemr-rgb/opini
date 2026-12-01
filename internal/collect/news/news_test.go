@@ -326,7 +326,8 @@ func TestResolveGoogleNews(t *testing.T) {
 		http.Redirect(w, r, art.URL+"/berita/1", http.StatusFound)
 	}))
 	defer redir.Close()
-	u, err := ResolveGoogleNews(context.Background(), redir.Client(), redir.URL+"/rss/articles/xyz")
+	r := &GNewsResolver{Client: redir.Client(), Base: redir.URL}
+	u, err := r.Resolve(context.Background(), "https://news.google.com/rss/articles/xyz?oc=5")
 	if err != nil || u != art.URL+"/berita/1" {
 		t.Fatalf("redirect: %q %v", u, err)
 	}
@@ -352,12 +353,10 @@ func TestResolveGoogleNews(t *testing.T) {
 	}
 }
 
-// resolveVia menguji ResolveGoogleNews pada server lokal yang dianggap host Google.
+// resolveVia menguji GNewsResolver pada server lokal sebagai basis news.google.com (tanpa limiter/cache).
 func resolveVia(srv *httptest.Server, path string) (string, error) {
-	client := srv.Client()
-	tr := &http.Transport{DialContext: (&rewriteDialer{addr: srv.Listener.Addr().String()}).dial}
-	client.Transport = tr
-	return ResolveGoogleNews(context.Background(), client, "http://news.google.com"+path)
+	r := &GNewsResolver{Client: srv.Client(), Base: srv.URL}
+	return r.Resolve(context.Background(), "https://news.google.com"+path)
 }
 
 func TestDecodeGNewsIDOldFormat(t *testing.T) {

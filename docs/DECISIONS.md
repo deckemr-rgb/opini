@@ -184,3 +184,31 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   hanya post sesi itu). Kueri tanpa hit sedikit lebih mahal (±30 ms) karena probe 10.000 baris. Untuk kueri menengah
   (10.000–30.000 hit), total dingin bisa 2–3 s karena 10.001 blok heap dibaca acak. Bila Explorer kelak butuh
   jumlah persis untuk kata umum, hitung di latar belakang (job River) dan tampilkan terpisah, bukan di jalur request.
+
+## ADR-016 — Resolusi tautan Google News lewat signature halaman + RPC batchexecute (2026-12-01)
+- **Konteks:** M0b(6)/(7) (BENCH.md) mencatat linkresolve 162/162 dan 314/314 batal dengan
+  `gnews: URL artikel tidak dapat di-resolve`. ID artikel RSS sekarang (`CBMi…` berisi `AU_yqL…`) tidak lagi memuat URL
+  asli, dan halaman perantara `news.google.com/rss/articles/<id>` (±600 KB, dulu diikuti redirect/`<a href>`) hanya
+  memuat atribut `data-n-a-id`/`data-n-a-ts`/`data-n-a-sg`. URL artikel dimuat JavaScript lewat RPC internal. Uji live
+  kode lama: 0/20 URL RSS ter-resolve.
+- **Keputusan:**
+  - `news.ResolveGoogleNews` (dipakai worker linkresolve) kini dua langkah: GET halaman perantara
+    `…/rss/articles/<id>?hl=id&gl=ID&ceid=ID:id` (gzip ±125 KB) → ambil ID kanonis + timestamp + signature; POST
+    `…/_/DotsSplashUi/data/batchexecute` RPC `Fbv4je` (`garturlreq`) → URL penerbit dari `garturlres`. Decode ID format
+    lama dan pencarian `<a href>`/redirect dipertahankan sebagai jalur pertama/cadangan.
+  - Batas laju sopan: limiter global proses `gnewsResolveLimiter` 1 request / 1,5 s (±3 s per artikel, ±1.200
+    artikel/jam). HTTP 429/503 atau redirect ke `/sorry` → `ErrResolveRateLimited` dan limiter ditunda 1 menit; bila
+    penundaan melewati batas waktu resolusi (25 s) langsung gagal sebagai rate limit, tidak menunggu. Uji live dengan
+    jarak 1 s memicu 429 setelah ±280 request dalam 6 menit.
+  - Cache LRU in-memory per ID artikel (4.096 entri): sukses 24 jam, gagal permanen 1 jam. Galat sementara tidak
+    di-cache. Cache persisten adalah DB itu sendiri (`posts.url_resolved`).
+  - Klasifikasi galat: `ErrNotResolved` (permanen: halaman tanpa signature, RPC ditolak/payload null, URL hasil bukan
+    artikel, 404/410/400, bukan tautan artikel) → job dibatalkan di percobaan pertama dengan pesan
+    "kartu tetap memakai URL perantara". Galat sementara (429, 5xx, jaringan) → diulang sekali (MaxAttempts 2) dengan
+    jeda 2 menit (`linkResolveWorker.NextRetry`, > penalti limiter), lalu batal. Kartu yang tidak ter-resolve tetap
+    berfungsi dengan URL `news.google.com`.
+- **Konsekuensi:** Bergantung pada RPC internal Google yang tidak terdokumentasi dan sudah beberapa kali berubah.
+  Fixture nyata (`testdata/gnews/article_page_kumparan.html`, `batchexecute_*.txt`) mengunci format 2026-12-01;
+  bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
+  Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
+  `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
