@@ -154,7 +154,7 @@ func pythonArgs(script string) []string { return []string{"-I", "-X", "utf8", "-
 func DefaultSpecs() []Spec {
 	wd := WorkersDir()
 	py := func(kanal string) string { return filepath.Join(dataPath("venv"), kanal, "Scripts", "python.exe") }
-	pyScript := func(kanal string) string { return filepath.Join(wd, "python", kanal+".py") }
+	pyScript := func(kanal string) string { return filepath.Join(wd, kanal, kanal+".py") } // workers/<kanal>/<kanal>.py
 	mk := func(name, platform, kanal string, acct bool, date bool) Spec {
 		return Spec{Name: name, Platform: platform, Command: py(kanal), Args: pythonArgs(pyScript(kanal)),
 			NeedsAccount: acct, DateFilter: date, SortModes: []string{"latest", "top"}}
