@@ -1,30 +1,29 @@
-# To-do & estimasi (dibuat 2026-12-01 01:10 WIB)
+# To-do & estimasi (diperbarui 2026-12-01 09.46 WIB)
 
-Estimasi = jam kerja agen (Claude), dengan asumsi langkah [MANUAL] dikerjakan cepat. Bagian yang bergantung
-pada manusia (akun tumbal, coder validasi, fine-tune Kaggle) di luar angka ini.
+Estimasi = jam kerja agen (Claude) bila dikerjakan terus-menerus. Bagian yang bergantung pada orang (akun tumbal,
+OTP Telegram, coder validasi, fine-tune Kaggle, instal Ollama) di luar angka ini.
 
-| # | Pekerjaan | Status | Estimasi |
-|---|---|---|---|
-| 0 | Repo, PROMPT.md, CLAUDE.md, commit | ✔ selesai | — |
-| 1 | Ringkasan pemahaman + PROGRESS awal | ✔ selesai | — |
-| 2 | `setup-e-drive.ps1` (dijalankan, env var di E:) | ✔ selesai | — |
-| 3 | SETUP-MANUAL.md + CHECKLIST UI 40 butir + ADR-002..005 | ✔ selesai | — |
-| 4 | [MANUAL] (a)–(e): Docker, .wslconfig, NVIDIA, daya, Go + Ollama, buka ulang VS Code | ⏳ pengguna | 20–30 menit |
-| 5 | M0a sisa: go.mod, tasks.ps1, compose, migrasi goose v1, auth, kerangka UI, `/dev/komponen`, doctor, E2E screenshot, review | ⏳ | 3–4 jam |
-| 6 | M0b(1): image opini-gpu CUDA, ekspor ONNX, go/no-go GPU (≥5× CPU) | ⏳ | 1,5–2 jam |
-| 7 | M0b(2–7): e5/NER/NLI, SEA-LION, whisper, 1 juta post, puncak RAM, uji 30 menit | ⏳ (paralel M1) | 3–4 jam |
-| 8 | M1: ingest, berita (GDELT/GNews/portal), YouTube, Telegram, proksi gambar, Pencarian live SSE, Explorer | ⏳ | 8–12 jam |
-| 9 | M2: runner eksternal, pool akun, 5 worker Python/Node, Operasional | ⏳ | 6–8 jam (+akun dari pengguna) |
-| 10 | M3: pengayaan GPU, bahasa, transkrip, dashboard + peta | ⏳ | 6–8 jam (+fine-tune Kaggle opsional) |
-| 11 | M4: BERTopic, isu, sampling, Label Studio, α/F1/koreksi | ⏳ | 6–8 jam (+coder manusia) |
-| 12 | M5: LLM, snapshot, brief bersitasi, ekspor akademik | ⏳ | 8–10 jam |
-| 13 | M6: jaringan, komentar portal, Kaskus, linkcheck, retensi, backup, S2 | ⏳ | 8–10 jam |
+| # | Pekerjaan | Status | Estimasi | Perkiraan selesai |
+|---|---|---|---|---|
+| 1 | M0a scaffold, auth, UI, E2E | ✔ selesai (tag m0a-done) | — | — |
+| 2 | M0b(1) go/no-go GPU (43× CPU) | ✔ selesai | — | — |
+| 3 | M1 inti: berita portal + YouTube, Pencarian live SSE, galeri, chart, sentimen GPU live, Explorer dasar | ✔ selesai | — | — |
+| 4 | M1 sisa a — bukti Mode Riset 7 hari ≥1.000 item tanpa duplikat (query SQL) | ⏳ dikerjakan | 1–1,5 jam | 1 Des ±12.00 |
+| 5 | M1 sisa b — collector Telegram (gotd) + `opini account add --platform telegram` | ⏳ dikerjakan | 2–3 jam kode | 1 Des ±13.00; bukti live menunggu OTP + api_id/api_hash dari pengguna |
+| 6 | M1 sisa c — utang teknis E2E (cek URL mentah), stats ringan (R20) | ⏳ dikerjakan | 0,5–1 jam | 1 Des ±12.00 |
+| 7 | M1 review adversarial r2 (3 lensa) + perbaikan + tag `m1-done` | ⏳ | 1,5–2 jam | 1 Des ±16.00 |
+| 8 | M0b(2–7): e5/NER/NLI, SEA-LION, whisper, 1 juta post, uji 30 menit | ⏳ | 3–4 jam | 1 Des malam (butuh Ollama terinstal) |
+| 9 | M2: runner Python/Node, pool akun, X/TikTok/IG/FB/Threads/Play Store, Operasional | ⏳ | 6–8 jam | 2 Des (+akun tumbal dari pengguna) |
+| 10 | M3: pengayaan GPU (emosi, NER, bahasa), transkrip whisper, dashboard + peta | ⏳ | 6–8 jam | 3 Des |
+| 11 | M4: BERTopic/isu, sampling, validasi α/F1/koreksi | ⏳ | 6–8 jam | 4 Des (+2 coder manusia) |
+| 12 | M5: LLM SEA-LION, snapshot, policy brief bersitasi, ekspor akademik | ⏳ | 8–10 jam | 5 Des |
+| 13 | M6: jaringan, komentar portal, Kaskus, linkcheck, retensi, backup | ⏳ | 8–10 jam | 6–7 Des |
 
-**Total sisa:** ±55–75 jam kerja agen → realistis **5–8 hari kalender** untuk seluruh M0–M6 (kode). Hasil riset
-yang benar-benar "terverifikasi" (akun semua kanal, validasi α oleh 2 coder, fine-tune) butuh **beberapa minggu**
-karena bergantung pada orang.
+**Total sisa:** ±42–55 jam kerja agen → seluruh kode M1–M6 realistis selesai **6–7 Des 2026**.
+M1 lengkap (kecuali bukti live Telegram) **hari ini ±16.00**. Hasil riset "terverifikasi" (akun semua kanal,
+validasi α oleh 2 coder, fine-tune) butuh beberapa minggu karena bergantung pada orang.
 
-**Sampai 09.00 hari ini (±8 jam):** realistis selesai M0a + M0b(1), dan M1 sebagian — target demo: aplikasi
-berjalan di `127.0.0.1:8080`, login, kerangka UI ber-gaya referensi (light/dark), dan bila lancar, Pencarian live
-untuk berita (GDELT) + YouTube dengan kartu bergambar dan chart. Kanal media sosial, analisis sentimen GPU, isu,
-dan brief **belum** akan siap jam 09.00.
+## Menunggu pengguna
+- Telegram: buat api_id/api_hash gratis di my.telegram.org, lalu `opini account add --platform telegram` (OTP diketik sendiri).
+- Ollama ke `E:\Ollama` (M0b(3), M5); NVIDIA Sysmem Fallback; mode daya Performance.
+- Akun tumbal media sosial (M2); 2 coder untuk validasi (M4).
