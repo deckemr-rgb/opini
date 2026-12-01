@@ -183,3 +183,31 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   tabel status kanal + alarm UI menyusul di Operasional). Bila migrasi FTS ternyata tidak memakai 00006, celah nomor
   tidak masalah bagi goose; bila FTS memakai 00006 dan DB sudah menerapkan 00007 lebih dulu, goose menolak
   migrasi "hilang" — gabungkan FTS lebih dulu atau terapkan berurutan.
+
+## ADR-017 — Importer NDJSON 4CAT/Zeeschuimer (M2) (2026-12-02)
+- **Konteks:** PROMPT §M2 meminta importer NDJSON 4CAT/Zeeschuimer sebagai cadangan kanal sosial yang tanpa akun
+  atau scraper-nya rusak (KONSEP §5 "Zeeschuimer sebagai cadangan").
+- **Keputusan:**
+  - `opini import --format 4cat|zeeschuimer|auto <berkas> [--query] [--session|--survey] [--platform] [--dry-run]
+    [--out kontrak.jsonl]`, paket `internal/collect/fourcat` (Go murni, tanpa Python).
+  - Baris dipetakan ke item kontrak JSONL v1 (`collect.RawItem`) mengikuti `map_item` 4CAT, lalu di-ingest lewat
+    `ingest.Upsert` (jalur sama dengan worker). Satu `collection_run` per platform, `collector` = `zeeschuimer`
+    atau `4cat`, `date_filter_supported=false`. Tanpa `--session/--survey` dibuat sesi baru mode `riset`
+    berstatus `selesai` dengan query "impor <format>: <berkas>". Query bawaan itu tidak dipakai untuk
+    `weak_match`; hanya `--query` pengguna yang dipakai.
+  - Kanal didukung: X (twitter.com, termasuk format `adaptive` lama dan `TweetWithVisibilityResults`), TikTok
+    (tiktok.com), komentar TikTok (tiktok-comments), Instagram (instagram.com: item list/Polaris/Graph), Threads
+    (threads.net). Modul lain (9gag, imgur, douyin, linkedin, pinterest, rednote, weibo, truth, gab) dihitung
+    "tidak didukung" dan dilewati. Iklan Instagram dilewati. Baris hasil `map_item` 4CAT (kolom CSV) diterima
+    sebagai bentuk generik; platform ditebak dari host URL atau `--platform`.
+  - `native_id` disamakan dengan worker agar dedup lintas sumber: X `rest_id`, TikTok id video, Instagram/Threads
+    **pk** media (angka). Komentar TikTok memakai `c<cid>` karena `cid` berupa angka seperti ID video dan
+    `ingest.canonicalByID` akan membuat URL video yang salah; `parent_id` = ID video atau `c<reply_id>`,
+    `match_type=reply_context`, `text_origin=comment`.
+  - Metadata Zeeschuimer yang bisa mengidentifikasi peneliti (`user_agent`, `source_platform_url`, `source_url`,
+    `nav_index`) tidak dibawa ke `raw`; hanya modul, item_id, dan timestamp_collected.
+  - Kolom `timestamp` 4CAT tanpa zona (zona server 4CAT) → presisi `day`; `unix_timestamp`/epoch platform → `exact`.
+- **Konsekuensi:** Item impor tidak memicu job lanjutan (thumbs/enrich/linkresolve) saat impor; pengayaan menyusul
+  lewat pipeline M3. Catatan untuk worker Instagram: `ingest.canonicalByID` menganggap native_id angka (pk) sebagai
+  shortcode (`isShortcode` menerima digit) sehingga `url_public` menjadi `instagram.com/p/<pk>/` yang tidak valid —
+  perlu diperbaiki di ingest (bukan berkas importer).

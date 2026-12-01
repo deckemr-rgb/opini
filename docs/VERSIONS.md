@@ -161,3 +161,13 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Format impor 4CAT/Zeeschuimer (M2, `opini import`)
+
+Tidak ada pustaka baru (importer murni Go stdlib). Struktur yang dibaca diambil dari kode sumber kedua proyek
+(dibaca, tidak di-vendor):
+
+| Proyek | Commit acuan | Lisensi | Berkas acuan |
+|---|---|---|---|
+| digitalmethodsinitiative/zeeschuimer (v1.14.4) | `1df252be7296a5914c34d4f32d2a7fcfb1fa2e0b` | MPL-2.0 | `js/zs-background.js` (field item: nav_index, item_id, timestamp_collected, last_updated, source_platform, source_platform_url, source_url, user_agent, data), `popup/interface.js` `get_ndjson_blob`, `modules/*.js` (ID modul twitter.com, tiktok.com, tiktok-comments, instagram.com, threads.net) |
+| digitalmethodsinitiative/4cat | `407c13ad38b9759c300adf193add29f8f3e2ee9d` | MPL-2.0 | `common/lib/helpers.py` `format_import_item` (`{...data, "__import_meta": {...}}`), `datasources/{twitter-import,tiktok,tiktok_comments,instagram,threads}/search_*.py` `map_item` |
