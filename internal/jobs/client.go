@@ -197,11 +197,9 @@ func NewClientWith(deps *Deps, queues map[string]int) (*river.Client[pgx.Tx], er
 	if queues == nil {
 		queues = DefaultQueues
 	}
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &collectWorker{d: deps})
-	river.AddWorker(workers, &thumbsWorker{d: deps})
-	river.AddWorker(workers, &enrichWorker{d: deps})
-	river.AddWorker(workers, &linkResolveWorker{d: deps})
+	// Semua kind terdaftar (sentiment sebagai stub) agar rescuer leader tidak membuang job opini-gpu
+	// yang macet (workers_stub.go, P/K-02).
+	workers := mainWorkers(deps)
 	qc := map[string]river.QueueConfig{}
 	for q, n := range queues {
 		qc[q] = river.QueueConfig{MaxWorkers: n}

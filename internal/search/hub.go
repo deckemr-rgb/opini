@@ -28,6 +28,7 @@ type Pending struct {
 	Done       bool    // sesi selesai
 	Reconcile  bool    // rekonsiliasi penuh (jaring pengaman 15 s)
 	RefreshAll bool    // set pembaruan meluap: kirim ulang semua kartu yang tampil
+	Stats      bool    // hitung stats latar (RequestStats) selesai: ambil dari cache (CachedStats)
 }
 
 // Sub pelanggan satu sesi. Hub tidak pernah memblokir: perubahan digabung di bawah mutex dan
@@ -43,6 +44,7 @@ type Sub struct {
 	done       bool
 	reconcile  bool
 	refreshAll bool
+	stats      bool
 }
 
 // maxPendingPKs batas set pk tertunda per pelanggan; lewat batas → reconcile saja (coalesce).
@@ -84,11 +86,19 @@ func (s *Sub) add(newPKs, upd []int64, progress, done, reconcile bool) {
 	s.signal()
 }
 
+// addStats menandai hasil hitung stats latar siap.
+func (s *Sub) addStats() {
+	s.mu.Lock()
+	s.stats = true
+	s.mu.Unlock()
+	s.signal()
+}
+
 // Take mengambil dan mengosongkan perubahan tertunda.
 func (s *Sub) Take() Pending {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := Pending{Progress: s.progress, Done: s.done, Reconcile: s.reconcile, RefreshAll: s.refreshAll}
+	p := Pending{Progress: s.progress, Done: s.done, Reconcile: s.reconcile, RefreshAll: s.refreshAll, Stats: s.stats}
 	for pk := range s.newPKs {
 		p.New = append(p.New, pk)
 	}
@@ -97,7 +107,7 @@ func (s *Sub) Take() Pending {
 	}
 	clear(s.newPKs)
 	clear(s.updPKs)
-	s.progress, s.done, s.reconcile, s.refreshAll = false, false, false, false
+	s.progress, s.done, s.reconcile, s.refreshAll, s.stats = false, false, false, false, false
 	return p
 }
 
@@ -136,6 +146,13 @@ type Hub struct {
 	statsMu sync.Mutex
 	stats   map[string]*statsEntry
 
+	// goroutine hitung stats latar (RequestStats): ctx dibatalkan Close, statsWG ditunggu Close.
+	bgMu     sync.Mutex
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	bgClosed bool
+	statsWG  sync.WaitGroup
+
 	startOnce sync.Once
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
@@ -147,10 +164,14 @@ type Hub struct {
 
 type statsEntry struct {
 	comp  sync.Mutex // single-flight perhitungan (tidak pernah dipegang saat menandai kotor)
-	mu    sync.Mutex // melindungi json/at/dirty; hanya dipegang sebentar
+	mu    sync.Mutex // melindungi json/at/dirty/running/again*; hanya dipegang sebentar
 	json  []byte
 	at    time.Time
 	dirty bool
+	// hitung latar (RequestStats): satu goroutine per sesi; permintaan selama berjalan digabung.
+	running    bool
+	again      bool
+	againForce bool
 }
 
 // NewHub membuat hub (belum berjalan; panggil Start).
@@ -185,7 +206,14 @@ func (h *Hub) Close() {
 	if h.cancel != nil {
 		h.cancel()
 	}
+	h.bgMu.Lock()
+	h.bgClosed = true
+	if h.bgCancel != nil {
+		h.bgCancel()
+	}
+	h.bgMu.Unlock()
 	h.wg.Wait()
+	h.statsWG.Wait()
 }
 
 // ShutdownSignal kanal yang ditutup saat http.Server yang melayani r memulai Shutdown. Kait
@@ -534,23 +562,7 @@ func (h *Hub) markAllStatsDirty() {
 // sesi selesai) tetapi tetap memakai cache yang tidak kotor. stale = true bila yang dikembalikan
 // adalah cache yang masih kotor (pemanggil sebaiknya mencoba lagi nanti).
 func (h *Hub) StatsJSON(ctx context.Context, sid string, force bool, compute func(context.Context, string) ([]byte, error)) (b []byte, stale bool, err error) {
-	h.statsMu.Lock()
-	e := h.stats[sid]
-	if e == nil {
-		e = &statsEntry{dirty: true}
-		h.stats[sid] = e
-	}
-	if len(h.stats) > 64 { // buang entri lama tanpa pelanggan
-		h.mu.Lock()
-		for k := range h.stats {
-			if _, ok := h.subs[k]; !ok && k != sid {
-				delete(h.stats, k)
-			}
-		}
-		h.mu.Unlock()
-	}
-	h.statsMu.Unlock()
-
+	e := h.statsEntry(sid)
 	e.comp.Lock()
 	defer e.comp.Unlock()
 	e.mu.Lock()
@@ -576,4 +588,106 @@ func (h *Hub) StatsJSON(ctx context.Context, sid string, force bool, compute fun
 	}
 	e.json, e.at = out, time.Now()
 	return out, e.dirty, nil
+}
+
+// statsEntry entri cache stats sesi (dibuat bila belum ada). Lewat maxStatsEntries entri, entri tanpa
+// pelanggan dibuang — KECUALI entri yang goroutine hitung latarnya (RequestStats) masih berjalan: membuangnya
+// menghilangkan tanda running sehingga RequestStats berikutnya membuat entri baru dan goroutine kedua
+// untuk sesi yang sama (hitung berat ganda; hasil goroutine lama ditulis ke entri yatim).
+func (h *Hub) statsEntry(sid string) *statsEntry {
+	h.statsMu.Lock()
+	defer h.statsMu.Unlock()
+	e := h.stats[sid]
+	if e == nil {
+		e = &statsEntry{dirty: true}
+		h.stats[sid] = e
+	}
+	if len(h.stats) > maxStatsEntries {
+		h.mu.Lock()
+		for k, x := range h.stats {
+			if _, ok := h.subs[k]; ok || k == sid {
+				continue
+			}
+			x.mu.Lock()
+			busy := x.running
+			x.mu.Unlock()
+			if !busy {
+				delete(h.stats, k)
+			}
+		}
+		h.mu.Unlock()
+	}
+	return e
+}
+
+// maxStatsEntries batas lunak entri cache stats sebelum entri sesi tanpa pelanggan dipangkas.
+const maxStatsEntries = 64
+
+// CachedStats JSON stats sesi dari cache TANPA menghitung (nil bila belum pernah berhasil dihitung).
+// stale = cache masih kotor (sudah ada perubahan sejak dihitung).
+func (h *Hub) CachedStats(sid string) (b []byte, stale bool) {
+	e := h.statsEntry(sid)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.json, e.dirty || e.json == nil
+}
+
+// statsContextLocked ctx goroutine hitung latar (nil bila hub sudah ditutup). Dipanggil di bawah bgMu.
+func (h *Hub) statsContextLocked() context.Context {
+	if h.bgClosed {
+		return nil
+	}
+	if h.bgCtx == nil {
+		h.bgCtx, h.bgCancel = context.WithCancel(context.Background())
+	}
+	return h.bgCtx
+}
+
+// RequestStats meminta stats sesi dihitung ulang di goroutine hub (satu per sesi, review M1 r2
+// F/P-10): TIDAK PERNAH memblokir pemanggil (loop SSE tetap melayani kartu baru & heartbeat selama
+// hitung berat). Throttle/force sama dengan StatsJSON. Permintaan saat hitung masih berjalan digabung
+// menjadi satu putaran lagi setelahnya. Selesai tiap putaran, semua pelanggan sesi diberi sinyal
+// Pending.Stats dan mengambil hasilnya lewat CachedStats.
+func (h *Hub) RequestStats(sid string, force bool, compute func(context.Context, string) ([]byte, error)) {
+	e := h.statsEntry(sid)
+	e.mu.Lock()
+	if e.running {
+		e.again = true
+		e.againForce = e.againForce || force
+		e.mu.Unlock()
+		return
+	}
+	e.running = true
+	e.mu.Unlock()
+
+	h.bgMu.Lock()
+	ctx := h.statsContextLocked()
+	if ctx != nil {
+		h.statsWG.Add(1)
+	}
+	h.bgMu.Unlock()
+	if ctx == nil { // hub ditutup
+		e.mu.Lock()
+		e.running = false
+		e.mu.Unlock()
+		return
+	}
+	go func() {
+		defer h.statsWG.Done()
+		for {
+			if _, _, err := h.StatsJSON(ctx, sid, force, compute); err != nil && ctx.Err() == nil {
+				h.Log.Warn("hub: hitung stats", "sid", sid, "err", err)
+			}
+			h.forSID(sid, func(s *Sub) { s.addStats() })
+			e.mu.Lock()
+			if !e.again || ctx.Err() != nil {
+				e.running, e.again, e.againForce = false, false, false
+				e.mu.Unlock()
+				return
+			}
+			force = e.againForce
+			e.again, e.againForce = false, false
+			e.mu.Unlock()
+		}
+	}()
 }

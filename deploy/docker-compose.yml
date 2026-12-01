@@ -53,7 +53,10 @@ services:
     mem_limit: 4g
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    env_file: E:/opini-data/secrets/opini.env
+    # HANYA POSTGRES_PASSWORD (ditulis tasks.ps1 gpu-up dari opini.env). JANGAN opini.env: nilai env_file
+    # tersalin ke Config.Env dan terbaca lewat `docker inspect`, padahal worker gpu tidak butuh
+    # OPINI_INSTANCE_KEY (kunci dekripsi sesi Telegram/pseudonim) — review M1 r2 K/P-1.
+    env_file: E:/opini-data/secrets/opini-gpu.env
     environment:
       OPINI_DATA: /data
       OPINI_MODELS_DIR: /models
@@ -67,7 +70,7 @@ services:
       - -c
       - >-
         export OPINI_DB_URL="postgres://opini:$${POSTGRES_PASSWORD}@$${OPINI_DB_HOSTPORT}/opini?sslmode=disable";
-        unset POSTGRES_PASSWORD OPINI_INSTANCE_KEY;
+        unset POSTGRES_PASSWORD;
         exec /usr/local/bin/opini worker --queues gpu
 
   # ===== Profil research: 4CAT (image resmi digitalmethodsinitiative/4cat, dicek 2026-12-01) =====

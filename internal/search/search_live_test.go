@@ -376,9 +376,12 @@ func TestLiveIntegration(t *testing.T) {
 				snapNews = x.data
 			}
 		}
-		want := []string{"snapshot-news", "snapshot-youtube", "snapshot-x", "stats", "progress"}
-		if strings.Join(order, ",") != strings.Join(want, ",") {
-			t.Fatalf("urutan awal %v, ingin %v", order, want)
+		// stats dihitung di goroutine hub (F/P-10): boleh sebelum (cache) atau sesudah progress.
+		want := []string{"snapshot-news", "snapshot-youtube", "snapshot-x", "progress", "stats"}
+		got := strings.Join(order, ",")
+		alt := "snapshot-news,snapshot-youtube,snapshot-x,stats,progress"
+		if got != strings.Join(want, ",") && got != alt {
+			t.Fatalf("urutan awal %v, ingin %v (atau stats sebelum progress)", order, want)
 		}
 		if !strings.Contains(snapNews, fmt.Sprintf(`id="card-%d"`, newsPK)) || strings.Contains(snapNews, xss) {
 			t.Fatal("snapshot berita salah / tidak ter-escape")

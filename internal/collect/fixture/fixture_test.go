@@ -30,10 +30,26 @@ func TestLoadDanAlir(t *testing.T) {
 	if len(got["gdelt"].Items) < 2 || len(got["gnews"].Items) < 5 || len(got["ytdlp"].Items) < 5 {
 		t.Fatalf("item terlalu sedikit: gdelt=%d gnews=%d yt=%d", len(got["gdelt"].Items), len(got["gnews"].Items), len(got["ytdlp"].Items))
 	}
-	// post XSS = satu-satunya item portal (prioritas tampilan tertinggi) dan bertanggal terbaru
-	if p := got["portal"].Items; len(p) != 1 || p[0].Title != XSSTitle || p[0].NativeID != XSSNativeID ||
-		!p[0].CreatedAt.Equal(now.Add(-time.Hour)) {
-		t.Errorf("post XSS tidak di collector portal: %+v", p)
+	// post XSS = item portal PERTAMA (prioritas tampilan tertinggi) dan bertanggal terbaru; sisanya item
+	// nyata testdata/portal (≤ PortalPerSite per situs, href diperiksa E2E terhadap golden).
+	p := got["portal"].Items
+	if len(p) < 6 || p[0].Title != XSSTitle || p[0].NativeID != XSSNativeID || !p[0].CreatedAt.Equal(now.Add(-time.Hour)) {
+		t.Fatalf("post XSS tidak di depan collector portal / item portal kurang: %d item, pertama %+v", len(p), p[0])
+	}
+	perHost := map[string]int{}
+	for _, it := range p[1:] {
+		if it.Title == XSSTitle || !it.CreatedAt.Before(p[0].CreatedAt) {
+			t.Errorf("item portal %s: XSS ganda / tidak lebih tua dari post XSS", it.URL)
+		}
+		perHost[it.Outlet]++
+	}
+	for h, n := range perHost {
+		if n > PortalPerSite {
+			t.Errorf("portal %s: %d item > %d", h, n, PortalPerSite)
+		}
+	}
+	if len(perHost) < 5 {
+		t.Errorf("item portal hanya dari %d situs: %v", len(perHost), perHost)
 	}
 	for _, it := range got["gdelt"].Items {
 		if it.Title == XSSTitle {
