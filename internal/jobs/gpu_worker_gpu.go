@@ -24,6 +24,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/opini-riset/opini/internal/config"
+	"github.com/opini-riset/opini/internal/gpuown"
 	"github.com/opini-riset/opini/internal/nlp"
 )
 
@@ -53,7 +54,7 @@ func (w *sentimentWorker) Work(ctx context.Context, job *river.Job[SentimentArgs
 			"post", len(job.Args.PostPKs), "umur", time.Since(job.CreatedAt).Round(time.Second))
 		return nil
 	}
-	res, err := w.p.Process(ctx, job.Args)
+	res, err := w.p.ProcessPriority(ctx, job.Args, job.Priority)
 	if err != nil {
 		if d, ok := SentimentSnooze(err, jobSnoozes(job.Metadata)); ok {
 			w.log.Warn("sentimen ditunda", "job", job.ID, "err", err)
@@ -162,8 +163,21 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		NeedSessionMB: envInt("OPINI_GPU_NEED_SESSION_MB", 1500),
 		NeedBatchMB:   envInt("OPINI_GPU_NEED_BATCH_MB", 300),
 	}
+	var probe gpuown.Probe
 	if dev == nlp.DeviceCUDA {
 		p.FreeVRAM = nvidiaFreeMB
+		probe = gpuown.NvidiaSMI
+	}
+	// pemilik tunggal GPU (§2.3): lease di Postgres bersama opini.exe (whisper) dan job LLM.
+	own, err := NewGPUOwner(ctx, GPUOwnerOptions{Pool: pool, Log: log, OllamaURL: cfg.OllamaURL, Probe: probe, Sentiment: p})
+	if err != nil {
+		return err
+	}
+	ownDone := make(chan struct{})
+	if own != nil {
+		go func() { defer close(ownDone); own.Run(ctx) }()
+	} else {
+		close(ownDone)
 	}
 	defer func() {
 		if err := p.Close(); err != nil {
@@ -203,6 +217,12 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	defer cancel()
 	if err := c.Stop(sctx); err != nil {
 		log.Warn("stop river gpu tidak bersih", "err", err)
+	}
+	// job GPU sudah berhenti: lepas lease (hook Release → sesi ORT ditutup) sebelum proses keluar,
+	// agar whisper/LLM tidak menunggu lease kedaluwarsa.
+	<-ownDone
+	if own != nil {
+		own.Close(sctx)
 	}
 	return ctx.Err()
 }
