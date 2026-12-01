@@ -66,10 +66,10 @@ docker run --rm --gpus all -v E:/opini-data/models:/models opini-gpu:dev bench e
 
 Catatan: di Git Bash tambahkan `MSYS_NO_PATHCONV=1` agar `/models` tidak diubah menjadi path Windows.
 
-## M0b(2): Embedding `intfloat/multilingual-e5-small` (hugot feature-extraction): **SMOKE LULUS** (bench throughput penuh menunggu fase Ukur)
+## M0b(2): Embedding `intfloat/multilingual-e5-small` (hugot feature-extraction): **LULUS**
 
-Tanggal: 2026-12-01 19:36–19:43 (jam lokal `date`; log container bertanda UTC 12:36–12:43).
-Di fase ini hanya smoke test n=64 yang dijalankan. Angka throughput di bawah **belum** angka bench (satu batch, GPU belum stabil boost).
+Tanggal bench penuh (fase Ukur): 2026-12-01 19:51:30–19:53:16 (jam lokal `date`; log container bertanda UTC 12:51–12:53).
+Smoke test n=64 sebelumnya: 19:36–19:43 (lihat subbagian smoke di bawah).
 
 | Parameter | Nilai |
 |---|---|
@@ -78,11 +78,45 @@ Di fase ini hanya smoke test n=64 yang dijalankan. Angka throughput di bawah **b
 | Pipeline | hugot `FeatureExtractionPipeline` + `WithNormalization()`: hugot melakukan **mean pooling atas attention mask** untuk keluaran rank-3, lalu normalisasi L2 (dicek di source hugot v0.9.0 `pipelines/featureExtraction.go`). Teks dipotong ke 512 token (`--max-tokens`) |
 | Prefiks | post diberi `passage: `, kueri diberi `query: ` (`nlp.E5PassagePrefix`/`E5QueryPrefix`) |
 | Image | `opini-gpu:bench-e5` (`sha256:3e2ed701517e…`, dari worktree `wt/e5`): hugot v0.9.0, **go-huggingface v0.4.41** (lihat temuan di bawah), ORT 1.32.0 gpu_cuda13, CUDA 13.1.2 + cuDNN 9 |
-| Data | 64 post sintetis (`bench.SyntheticPosts`, seed 42, rata-rata 86 karakter dengan prefiks), batch 64, 3 batch pemanasan |
-| Perintah | `opini bench embed --device cpu\|cuda --n 64 --batch 64` (lihat Reproduksi) |
-| Log | `E:\opini-data\logs\m0b-e5-smoke2-20261201-194207.log` (lulus), `m0b-e5-smoke-20261201-193610.log` (gagal sebelum perbaikan tokenizer), build `m0b-e5-build2-*.log`, referensi Python `m0b-e5-pyref-*.log` |
+| Data | 2.000 post sintetis Indonesia (`bench.SyntheticPosts`, seed 42, sama dengan M0b(1)), rata-rata 79 karakter **sebelum** prefiks `passage: ` (+9 karakter); 10.000 post untuk run panjang; batch 64; 3 batch pemanasan tidak diukur. Sanity check (relevansi + referensi Python) dijalankan di setiap run sebelum pengukuran |
+| Perintah | `docker run --rm [--gpus all] -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cpu\|cuda --n 2000\|10000 --batch 64 [--ort-verbose]` |
+| CPU container | Docker Desktop/WSL2: 8 vCPU, thread ORT default |
+| Log | bench penuh `E:\opini-data\logs\m0b-e5-ukur-20261201-195130.log` + sampling GPU 0,5 s `m0b-e5-ukur-20261201-195130-smi.csv`; smoke `m0b-e5-smoke2-20261201-194207.log` (lulus), `m0b-e5-smoke-20261201-193610.log` (gagal sebelum perbaikan tokenizer); build `m0b-e5-build2-*.log`; referensi Python `m0b-e5-pyref-*.log` |
 
-### Hasil smoke test (n=64, satu batch)
+### Hasil bench penuh (fase Ukur)
+
+| Device | n | post/detik | p50 batch | p95 batch | VRAM puncak (total GPU) | Sanity | Catatan |
+|---|---|---|---|---|---|---|---|
+| CPU (CPUExecutionProvider) | 2.000 | **162,8** | 369,4 ms | 483,8 ms | 2.550 MiB (tidak memakai GPU) | lulus | 12,28 detik |
+| CUDA `--ort-verbose` | 2.000 | 2.559,1 | 24,1 ms | 29,5 ms | 3.691 MiB | lulus | run pertama CUDA, log VERBOSE aktif |
+| CUDA run 1 | 2.000 | 2.612,5 | 23,9 ms | 27,6 ms | 3.691 MiB | lulus | |
+| CUDA run 2 | 2.000 | 2.587,6 | 24,0 ms | 29,3 ms | 3.691 MiB | lulus | |
+| CUDA run 3 | 2.000 | **2.646,1** | 23,7 ms | 31,3 ms | 3.691 MiB | lulus | |
+| CUDA (panjang) | 10.000 | 2.715,0 | 23,4 ms | 27,4 ms | 3.691 MiB | lulus | stabil selama 3,68 detik |
+
+**Rasio CUDA / CPU = 2.646,1 / 162,8 ≈ 16×** (terburuk, run verbose: 2.559,1 / 162,8 ≈ 15,7×).
+Embedding e5-small di CUDA sekitar 2× lebih cepat daripada encoder sentimen M0b(1) (1.307,5 post/detik), sesuai ukuran modelnya
+(12 lapis × 384 dimensi vs RoBERTa-base 12 × 768). Waktu muat sesi ORT 5,9–6,7 detik per container (di luar angka throughput).
+
+**VRAM:** total memori GPU naik dari baseline 2.544 MiB (desktop + container demo `opini-gpu` yang sedang idle) ke puncak
+3.691 MiB di setiap run CUDA, jadi **proses bench e5 memakai ±1.147 MiB (≈1,1 GiB)** termasuk konteks CUDA dan arena ORT
+(batch 64). Angka puncak sama di n=2.000 dan n=10.000, jadi arena tidak tumbuh selama run panjang. Di Windows/WSL2,
+`nvidia-smi` tidak menampilkan memori per proses container, jadi angka ini adalah selisih memori total GPU
+(sampling `nvidia-smi --query-gpu=timestamp,temperature.gpu,clocks.sm,power.draw,memory.used -lms 500`, 16–22 sampel per run CUDA).
+
+Bukti CUDA EP (run `--ort-verbose`, log bench penuh):
+
+```
+[V:onnxruntime:, session_state.cc:1604 VerifyEachNodeIsAssignedToAnEp]  Node(s) placed on [CPUExecutionProvider]. Number of nodes: 2
+[V:onnxruntime:, session_state.cc:1604 VerifyEachNodeIsAssignedToAnEp]  Node(s) placed on [CUDAExecutionProvider]. Number of nodes: 349
+```
+
+Sanity di setiap run (CPU dan 5 run CUDA): relevansi 3/3, `min cos(Go, Python) = 1,000000`, selisih cos pasangan maks
+6,45e-08 (CPU) / 1,90e-05 (CUDA), deviasi ‖v‖₂ maks 6,96e-08 / 3,73e-08, dimensi 384. Semua container keluar dengan kode 0.
+
+### Hasil smoke test (n=64, satu batch; sebelum fase Ukur)
+
+Data smoke: 64 post pertama dari seed yang sama (rata-rata 86 karakter sebelum prefiks). Angka throughput ini bukan angka bench (satu batch, GPU belum stabil boost).
 
 | Device | post/detik | p50 batch | p95 batch | Sanity relevansi | cos(Go, Python) min | selisih cos pasangan maks | dev ‖v‖₂ maks |
 |---|---|---|---|---|---|---|---|
@@ -117,7 +151,21 @@ go-huggingface v0.4.41 (proxy.golang.org: tag 2026-11-24, commit `df777b3e`) mem
 gomlx v0.28.39 → v0.28.40; `go vet`/build tag gpu bersih). Tokenizer BPE (RoBERTa sentimen) dan WordPiece tidak terpengaruh.
 **Ini juga berlaku untuk mDeBERTa (NLI) dan XLM-R (NER)** karena keduanya memakai Unigram/SentencePiece.
 
-### Kondisi mesin
+### Kondisi mesin (bench penuh, 19:51)
+
+| Item | Nilai |
+|---|---|
+| Mode daya (`powercfg /getactivescheme`) | `381b4222-f694-41f0-9685-ff5bb260df2e (Balanced)` |
+| Status AC | Terhubung (Win32_Battery BatteryStatus=2, baterai 60% sedang diisi) |
+| RAM bebas host | 3.448 MiB dari 28.357 MiB |
+| Beban lain | container demo `opini-gpu` (image `dev`, idle) + `opini-postgres` + stack lain (osrm, odk) berjalan; tidak ada bench lain atau build Go besar selama pengukuran |
+| GPU sebelum bench (idle) | RTX 4060 Laptop, driver 591.66, P8: 44 °C, SM 210 MHz, 2,46 W, VRAM 2.541 MiB |
+| GPU selama run (maks dari sampling 0,5 s) | CPU: 45 °C / 210 MHz / 2,73 W · verbose: 55 °C / 2415 MHz / 52,5 W · run 1: 55 °C / 2505 MHz / 61,0 W · run 2: 54 °C / 2640 MHz / 66,1 W · run 3: 56 °C / 2430 MHz / 61,6 W · 10k: 58 °C / 2580 MHz / 64,9 W |
+| GPU tepat setelah tiap run (temp, SM, daya, VRAM) | CPU 45 °C 210 MHz 2,43 W 2.544 MiB · verbose 48 °C 2640 MHz 36,07 W 2.544 MiB · run 1 49 °C 2640 MHz 17,59 W · run 2 49 °C 2640 MHz 23,42 W · run 3 49 °C 2655 MHz 21,05 W · 10k 58 °C 2580 MHz 60,03 W (VRAM semua 2.544 MiB setelah container keluar) |
+
+Clock SM 2,4–2,6 GHz dan suhu ≤ 58 °C: GPU boost penuh tanpa throttling termal.
+
+### Kondisi mesin (smoke, 19:36–19:43)
 
 | Item | Nilai |
 |---|---|
@@ -143,7 +191,15 @@ uv run --no-project --python 3.12 --with torch --with transformers --with senten
 docker build -f deploy/Dockerfile.gpu -t opini-gpu:bench-e5 .
 MSYS_NO_PATHCONV=1 docker run --rm -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cpu --n 64 --batch 64
 MSYS_NO_PATHCONV=1 docker run --rm --gpus all -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cuda --n 64 --batch 64 --ort-verbose
-# fase Ukur (belum dijalankan): --n 2000, 3 run CUDA + 1 run CPU, seperti M0b(1)
+# fase Ukur (bench penuh): sampling GPU di latar, lalu run berurutan
+nvidia-smi --query-gpu=timestamp,temperature.gpu,clocks.sm,power.draw,memory.used --format=csv,noheader -lms 500 > smi.csv &
+MSYS_NO_PATHCONV=1 docker run --rm -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cpu --n 2000 --batch 64
+MSYS_NO_PATHCONV=1 docker run --rm --gpus all -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cuda --n 2000 --batch 64 --ort-verbose
+for i in 1 2 3; do MSYS_NO_PATHCONV=1 docker run --rm --gpus all -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cuda --n 2000 --batch 64; done
+MSYS_NO_PATHCONV=1 docker run --rm --gpus all -v E:/opini-data/models:/models:ro opini-gpu:bench-e5 bench embed --device cuda --n 10000 --batch 64
+kill %1
 ```
+
+Jeda 5 detik antar-run. VRAM puncak per run = maks `memory.used` di antara penanda waktu `MARK start/end` di log.
 
 `opini bench embed` keluar dengan kode ≠ 0 bila sanity gagal (relevansi, referensi, norma L2, atau dimensi ≠ 384).
