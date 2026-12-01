@@ -1,4 +1,4 @@
-# To-do & estimasi (diperbarui 2026-12-01 19.05 WIB)
+# To-do & estimasi (diperbarui 2026-12-01 22.55 WIB)
 
 Estimasi = jam kerja agen (Claude) bila dikerjakan terus-menerus. Bagian yang bergantung pada orang (akun tumbal,
 OTP Telegram, coder validasi, fine-tune Kaggle, instal Ollama) di luar angka ini.
@@ -17,8 +17,12 @@ OTP Telegram, coder validasi, fine-tune Kaggle, instal Ollama) di luar angka ini
 | 7d | Perbaikan r2 GPU-JOBS (7 temuan) | ✔ `db6539c` + image `opini-gpu:r2` | — | — |
 | 7e | Perbaikan r2 GEO (2 temuan) + enrich geoparse | ✔ `6e0bd53`, `6eabce1` | — | — |
 | 7f | Merge → main, test penuh, staticcheck, E2E 25/25, tag `m1-done` | ✔ 19.05 | — | — |
-| 8 | M0b(2–7): e5/NER/NLI, SEA-LION, whisper, 1 juta post, uji 30 menit | ⏳ | 3–4 jam | 1 Des malam–2 Des pagi (SEA-LION butuh Ollama terinstal) |
-| 9 | M2: runner Python/Node, pool akun, X/TikTok/IG/FB/Threads/Play Store, Operasional | ⏳ | 6–8 jam | 2 Des (+akun tumbal dari pengguna) |
+| 8 | M0b(2–7): e5, SEA-LION (Ollama), whisper, Postgres 1 juta post, RAM puncak, uji 30 menit | ✔ semua diukur & digabung (`945092f`) | — | — |
+| 8a | Perbaikan temuan M0b(5): pencarian teks Explorer lambat (p95 35–58 s pada 1 juta post) + bukti bench ulang | ⏳ dikerjakan | 2–3 jam | 2 Des ±01.30 |
+| 8b | Perbaikan temuan M0b(7): resolusi tautan Google News 100% gagal | ⏳ dikerjakan (paralel 8a) | 1–1,5 jam | 2 Des ±00.30 |
+| 8c | Review independen 8a/8b, gabung, test penuh, E2E | ⏳ | 1 jam | 2 Des ±02.30 |
+| 8d | Bangun ulang image opini-gpu dari main + restart server demo dengan versi baru, PROGRESS, tag `m0b-done` | ⏳ | 0,5 jam | 2 Des ±03.00 |
+| 9 | M2: runner Python/Node, pool akun, X/TikTok/IG/FB/Threads/Play Store, Operasional | ⏳ | 6–8 jam | 2 Des siang–malam (+akun tumbal dari pengguna) |
 | 10 | M3: pengayaan GPU (emosi, NER, bahasa), transkrip whisper, dashboard + peta | ⏳ | 6–8 jam | 3 Des |
 | 11 | M4: BERTopic/isu, sampling, validasi α/F1/koreksi | ⏳ | 6–8 jam | 4 Des (+2 coder manusia) |
 | 12 | M5: LLM SEA-LION, snapshot, policy brief bersitasi, ekspor akademik | ⏳ | 8–10 jam | 5 Des |
