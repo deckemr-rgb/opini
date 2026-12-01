@@ -1,0 +1,340 @@
+package views
+
+// OpsVM halaman /operasional: status worker per kanal, kesehatan runner, pool akun, form tambah akun.
+// Rahasia akun (cookie/sesi) TIDAK PERNAH ada di VM ini: hanya status, terakhir dipakai, dan cooldown.
+type OpsVM struct {
+	Live      OpsLiveVM
+	Accounts  []OpsAkunVM
+	CanEdit   bool   // admin: boleh menambah/mengubah akun
+	Flash     string // pesan sukses (setelah redirect)
+	Warn      string // peringatan (mis. nama cookie lazim tidak ditemukan)
+	Error     string // galat validasi form
+	Form      OpsFormVM
+	Platforms []OpsPlatformOpt
+}
+
+// OpsLiveVM bagian yang diperbarui berkala (hx-get /operasional/status).
+type OpsLiveVM struct {
+	KPI       []KpiVM
+	Workers   []OpsWorkerVM
+	Health    []OpsHealthVM
+	Queues    []OpsQueueVM
+	UpdatedAt string // "17.10.05"
+}
+
+// OpsHealthVM satu baris kesehatan runner.
+type OpsHealthVM struct {
+	Icon       string
+	Label      string
+	Detail     string
+	State      string // ok|warn|bad
+	StateLabel string // "Aktif", "Mati", "Rendah", …
+}
+
+// OpsWorkerVM status satu worker eksternal (satu kanal).
+type OpsWorkerVM struct {
+	Platform   string
+	Collector  string
+	State      string // siap|belum_terpasang|butuh_akun|akun_jeda|jeda|ratelimit|galat
+	StateLabel string
+	Detail     string // keterangan singkat (langkah aktivasi / jeda sampai)
+	Accounts   string // "2 siap dari 3" / "tanpa akun"
+	LastRun    string // "selesai · 5 menit lalu" / "belum pernah"
+	LastError  string // pesan galat run terakhir (dipangkas)
+	Runs24     string // "12 run · 2 gagal"
+}
+
+// OpsQueueVM antrean River.
+type OpsQueueVM struct {
+	Queue                                    string
+	Available, Running, Retryable, Scheduled string
+}
+
+// OpsAkunVM satu akun pool (TANPA rahasia).
+type OpsAkunVM struct {
+	ID          int64
+	Platform    string
+	Label       string
+	Status      string // aktif|cooldown|banned|checkpoint|nonaktif
+	StatusLabel string
+	LastUsed    string // "2 jam lalu" / "belum pernah"
+	Cooldown    string // "sampai 17.40" / ""
+	Leased      bool   // sedang dipinjam run
+	FailCount   int
+	Created     string
+}
+
+// OpsFormVM isian form yang dipertahankan saat galat validasi (rahasia TIDAK PERNAH dipertahankan).
+type OpsFormVM struct {
+	Platform string
+	Label    string
+}
+
+// OpsPlatformOpt pilihan platform form akun.
+type OpsPlatformOpt struct {
+	Key, Label string
+	Hint       string // nama cookie lazim
+}
+
+// Operasional halaman lengkap.
+templ Operasional(p PageVM, v OpsVM) {
+	@Layout(p) {
+		<div class="flex flex-col gap-4">
+			if v.Flash != "" {
+				<div class="ops-flash ops-flash-ok" role="status">{ v.Flash }</div>
+			}
+			if v.Warn != "" {
+				<div class="ops-flash ops-flash-warn" role="status">{ v.Warn }</div>
+			}
+			@opsKPI(v.Live, false)
+			<div class="layout-grid">
+				<div class="col-main">
+					@opsWorkers(v.Live)
+					@SectionCard("Pool akun", "Cookie/sesi tersimpan terenkripsi dan tidak pernah ditampilkan ulang", 0, "") {
+						@opsAccounts(p, v)
+					}
+				</div>
+				<div class="col-rail">
+					@opsHealth(v.Live, false)
+					@RailSection("Tambah / login ulang akun", "", "Label yang sudah ada akan diganti sesinya dan dipulihkan ke aktif.") {
+						@opsAkunForm(p, v)
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// OpsLive fragmen polling (hx-get /operasional/status tiap 20 detik, tanpa eval): tabel worker menggantikan
+// dirinya sendiri (outerHTML), KPI dan kesehatan runner diganti lewat hx-swap-oob.
+templ OpsLive(l OpsLiveVM) {
+	@opsWorkers(l)
+	@opsKPI(l, true)
+	@opsHealth(l, true)
+}
+
+templ opsKPI(l OpsLiveVM, oob bool) {
+	<div
+		id="ops-kpi"
+		class="kpi-row"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		for _, k := range l.KPI {
+			@KpiCard(k)
+		}
+	</div>
+}
+
+templ opsWorkers(l OpsLiveVM) {
+	<div id="ops-workers" hx-get="/operasional/status" hx-trigger="every 20s" hx-swap="outerHTML">
+		@SectionCard("Status worker per kanal", "Worker eksternal (Python/Node) lewat kontrak JSONL · diperbarui "+l.UpdatedAt, 0, "") {
+			if len(l.Workers) == 0 {
+				@EmptyState("Belum ada worker", "Spesifikasi worker eksternal tidak terbaca.")
+			} else {
+				<div class="ops-table-wrap" tabindex="0" role="region" aria-label="Tabel status worker">
+					<table class="ops-table">
+						<caption class="sr-only">Status worker eksternal per kanal</caption>
+						<thead>
+							<tr>
+								<th scope="col">Kanal</th>
+								<th scope="col">Status</th>
+								<th scope="col">Akun</th>
+								<th scope="col">Run terakhir</th>
+								<th scope="col">24 jam</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, w := range l.Workers {
+								<tr>
+									<th scope="row">
+										<span class="ops-kanal">
+											@channelBadgeInline(w.Platform)
+											<span>
+												<span class="ops-strong ops-nowrap">{ platformLabel(w.Platform) }</span>
+												<span class="hint ops-block">{ w.Collector }</span>
+											</span>
+										</span>
+									</th>
+									<td>
+										<span class={ "ops-st ops-st-" + w.State }>{ w.StateLabel }</span>
+										if w.Detail != "" {
+											<span class="hint ops-block">{ w.Detail }</span>
+										}
+									</td>
+									<td class="ops-nowrap">{ w.Accounts }</td>
+									<td>
+										<span class="ops-nowrap">{ w.LastRun }</span>
+										if w.LastError != "" {
+											<span class="hint ops-block ops-err" title={ w.LastError }>{ w.LastError }</span>
+										}
+									</td>
+									<td class="ops-nowrap">{ w.Runs24 }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		}
+	</div>
+}
+
+templ opsHealth(l OpsLiveVM, oob bool) {
+	<div
+		id="ops-health"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		@RailSection("Kesehatan runner", "", "Detak worker, antrean River, memori, dan disk.") {
+			<div class="health-list">
+				for _, h := range l.Health {
+					<div class="health-row surface">
+						@Icon(h.Icon)
+						<span class="grow">{ h.Label }</span>
+						if h.Detail != "" {
+							<span class="hint">{ h.Detail }</span>
+						}
+						<span class={ "st ops-h-" + h.State }>{ h.StateLabel }</span>
+					</div>
+				}
+			</div>
+			if len(l.Queues) > 0 {
+				<div class="ops-table-wrap" tabindex="0" role="region" aria-label="Tabel antrean River">
+					<table class="ops-table ops-table-sm">
+						<caption class="sr-only">Antrean River per status</caption>
+						<thead>
+							<tr>
+								<th scope="col">Antrean</th>
+								<th scope="col">Siap</th>
+								<th scope="col">Jalan</th>
+								<th scope="col">Ulang</th>
+								<th scope="col">Terjadwal</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, q := range l.Queues {
+								<tr>
+									<th scope="row">{ q.Queue }</th>
+									<td>{ q.Available }</td>
+									<td>{ q.Running }</td>
+									<td>{ q.Retryable }</td>
+									<td>{ q.Scheduled }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			} else {
+				<p class="ops-note">Antrean River kosong.</p>
+			}
+		}
+	</div>
+}
+
+templ opsAccounts(p PageVM, v OpsVM) {
+	if len(v.Accounts) == 0 {
+		@EmptyState("Belum ada akun", "Tambahkan akun cadangan lewat form di samping atau perintah: opini account add --platform x --label riset1 --file cookies.json")
+	} else {
+		<div class="ops-table-wrap" tabindex="0" role="region" aria-label="Tabel pool akun">
+			<table class="ops-table">
+				<caption class="sr-only">Pool akun platform (tanpa rahasia)</caption>
+				<thead>
+					<tr>
+						<th scope="col">Akun</th>
+						<th scope="col">Status</th>
+						<th scope="col">Terakhir dipakai</th>
+						<th scope="col">Cooldown</th>
+						<th scope="col">Gagal</th>
+						if v.CanEdit {
+							<th scope="col"><span class="sr-only">Aksi</span></th>
+						}
+					</tr>
+				</thead>
+				<tbody>
+					for _, a := range v.Accounts {
+						<tr id={ "akun-" + itoa64(a.ID) }>
+							<th scope="row">
+								<span class="ops-kanal">
+									@channelBadgeInline(a.Platform)
+									<span>
+										<span class="ops-strong">{ a.Label }</span>
+										<span class="hint ops-block">{ platformLabel(a.Platform) } · dibuat { a.Created }</span>
+									</span>
+								</span>
+							</th>
+							<td>
+								<span class={ "ops-st ops-st-akun-" + a.Status }>{ a.StatusLabel }</span>
+								if a.Leased {
+									<span class="hint ops-block">sedang dipinjam run</span>
+								}
+							</td>
+							<td>{ a.LastUsed }</td>
+							<td>{ orStrip(a.Cooldown) }</td>
+							<td>{ itoa(a.FailCount) }</td>
+							if v.CanEdit {
+								<td>
+									<form method="post" action={ templ.SafeURL("/operasional/akun/" + itoa64(a.ID) + "/status") } class="ops-inline">
+										<input type="hidden" name="csrf" value={ p.CSRF }/>
+										if a.Status == "nonaktif" || a.Status == "banned" || a.Status == "checkpoint" || a.Status == "cooldown" {
+											<input type="hidden" name="aksi" value="aktifkan"/>
+											<button type="submit" class="btn btn-secondary ops-btn-sm" aria-label={ "Aktifkan akun " + a.Label }>Aktifkan</button>
+										} else {
+											<input type="hidden" name="aksi" value="nonaktifkan"/>
+											<button type="submit" class="btn btn-secondary ops-btn-sm" aria-label={ "Nonaktifkan akun " + a.Label }>Nonaktifkan</button>
+										}
+									</form>
+								</td>
+							}
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+templ opsAkunForm(p PageVM, v OpsVM) {
+	if !v.CanEdit {
+		<div class="glass section-card">
+			<p class="ops-note">Hanya admin yang dapat menambah atau mengubah akun.</p>
+		</div>
+	} else {
+		<form class="ops-form glass section-card" method="post" action="/operasional/akun" enctype="multipart/form-data" autocomplete="off">
+			<input type="hidden" name="csrf" value={ p.CSRF }/>
+			if v.Error != "" {
+				<div class="alert" role="alert" id="ops-form-err">{ v.Error }</div>
+			}
+			<div>
+				<label class="field-label" for="ops-platform">Platform</label>
+				<select class="input" id="ops-platform" name="platform" required>
+					for _, o := range v.Platforms {
+						<option value={ o.Key } selected?={ o.Key == v.Form.Platform }>{ o.Label }</option>
+					}
+				</select>
+			</div>
+			<div>
+				<label class="field-label" for="ops-label">Label akun</label>
+				<input class="input" id="ops-label" name="label" type="text" required maxlength="64" pattern="[^\s]+" value={ v.Form.Label } placeholder="mis. riset1" aria-describedby="ops-label-hint"/>
+				<p class="hint" id="ops-label-hint">Bebas, tanpa spasi, maks. 64 karakter. Jangan memakai nama pengguna asli.</p>
+			</div>
+			<div>
+				<label class="field-label" for="ops-file">Berkas cookie/sesi</label>
+				<input class="input" id="ops-file" name="secret_file" type="file" accept=".json,.txt,application/json,text/plain" aria-describedby="ops-secret-hint"/>
+			</div>
+			<div>
+				<label class="field-label" for="ops-secret">atau tempel isinya</label>
+				<textarea class="input ops-secret" id="ops-secret" name="secret" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-describedby="ops-secret-hint"></textarea>
+				<p class="hint" id="ops-secret-hint">
+					Ekspor cookie JSON atau cookies.txt dari browser akun cadangan. Isi langsung dienkripsi (AES-256-GCM) dan tidak pernah ditampilkan ulang. Telegram memakai login OTP di terminal: opini account add --platform telegram.
+				</p>
+			</div>
+			<div class="form-foot">
+				<span class="hint">Cookie lazim: X auth_token+ct0 · TikTok sessionid · IG/Threads sessionid · FB c_user+xs</span>
+				<button type="submit" class="btn btn-primary">Simpan akun</button>
+			</div>
+		</form>
+	}
+}

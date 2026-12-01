@@ -26,7 +26,6 @@ var placeholderPages = []struct{ Path, Title, Subtitle, Active string }{
 	{"/validasi", "Validasi", "Validasi label oleh coder", "validasi"},
 	{"/brief", "Brief", "Ringkasan temuan", "brief"},
 	{"/ekspor", "Ekspor", "Ekspor data penelitian", "ekspor"},
-	{"/operasional", "Operasional", "Status worker, antrean, dan akun pengumpul", "operasional"},
 	{"/pengaturan", "Pengaturan", "Pengaturan aplikasi dan pengguna", "pengaturan"},
 }
 

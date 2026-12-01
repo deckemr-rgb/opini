@@ -183,3 +183,26 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   tabel status kanal + alarm UI menyusul di Operasional). Bila migrasi FTS ternyata tidak memakai 00006, celah nomor
   tidak masalah bagi goose; bila FTS memakai 00006 dan DB sudah menerapkan 00007 lebih dulu, goose menolak
   migrasi "hilang" — gabungkan FTS lebih dulu atau terapkan berurutan.
+
+## ADR-017 — Halaman Operasional (M2): akses, form akun, status worker dari DB (2026-12-02)
+- **Konteks:** PROMPT §5 (tabel halaman) dan M2 meminta halaman Operasional: status collector, pool akun (cookie
+  tidak pernah ditampilkan), form tambah akun yang langsung mengenkripsi. ADR-016 menyimpan jeda kanal exit 12
+  hanya di memori proses worker, sedangkan web bisa berjalan di proses lain.
+- **Keputusan:**
+  - Paket `internal/ops` (didaftarkan lewat `server.Extras`; `/operasional` dikeluarkan dari placeholder).
+    Lihat halaman: `admin` + `peneliti`; tambah/login ulang/aktifkan/nonaktifkan akun: **hanya `admin`**
+    (`RequireRole` + CSRF). `coder` ditolak 403.
+  - Form `POST /operasional/akun` (multipart, berkas cookie **atau** textarea yang disamarkan) → validasi sama dengan
+    CLI (`accounts.ValidateGenericSecret`, label ≤ 64 tanpa spasi) → `accounts.Store.Upsert` (AES-256-GCM) → redirect
+    303 (PRG). Rahasia tidak pernah dirender ulang (juga saat galat validasi: hanya platform & label yang
+    dipertahankan), tidak di-log, buffer di-nol-kan setelah dipakai, audit_log hanya `account_id`/platform.
+    Telegram tetap lewat terminal (login OTP).
+  - Nonaktifkan akun juga memutus lease (`leased_until`/`lease_token` = NULL) agar `Release` run yang sedang berjalan
+    tidak mengembalikan status ke `aktif`.
+  - Status worker per kanal diturunkan dari DB (lintas proses): spec terpasang, akun siap/total per platform,
+    run terakhir per collector (`collection_runs`, 7 hari) — exit 12 terbaca sebagai `error_code=platform_berubah`
+    → "Dijeda" sampai `finished_at + PlatformPause`, jumlah run/gagal 24 jam. Kesehatan runner: ping DB,
+    `worker_heartbeat` (worker/gpu < 45 s), antrean River per status, RAM fisik, ruang kosong C:/E:.
+  - Polling htmx `every 20s` pada tabel worker (outerHTML) + `hx-swap-oob` untuk KPI & kesehatan (tanpa eval, CSP aman).
+- **Konsekuensi:** Jeda "Dijeda" di halaman = perkiraan dari run terakhir (sama dengan jeda memori worker selama
+  proses tidak restart). Ikon platform memakai ikon Lucide pengganti (sprite tanpa ikon merek).

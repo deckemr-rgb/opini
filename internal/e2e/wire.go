@@ -6,6 +6,7 @@ import (
 	"github.com/opini-riset/opini/internal/collect"
 	// Mendaftarkan server.WorkerStarter (jobs) dan rute pencarian live (search → server.Extras) lewat init().
 	"github.com/opini-riset/opini/internal/jobs"
+	_ "github.com/opini-riset/opini/internal/ops"
 	_ "github.com/opini-riset/opini/internal/search"
 )
 
