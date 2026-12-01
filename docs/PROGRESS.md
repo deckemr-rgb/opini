@@ -9,6 +9,11 @@ Mode Riset (antrean `collect_riset`, bukti 7 hari 1.178 item unik, 0 duplikat), 
 geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explorer dasar, proksi gambar anti-SSRF.
 Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
+**M4 Isu (branch `wt/m4-isu`, 2026-12-02, ADR-M4-isu):** `ml/bertopic_fit.py` (BERTopic 0.17.4, embedding e5 M3
+dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 topik, 0 outlier, 3,5 menit CPU),
+`opini isu fit|assign|list|aktifkan`, penugasan centroid cosine di Go (loop worker, advisory lock), halaman kurasi
+`/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
+
 ## 2. Langkah berikutnya
 1. M0b(2–7): e5/NER/NLI, SEA-LION (butuh Ollama), whisper, uji 1 juta post, uji 30 menit.
 2. M2: runner Python/Node, pool akun, kanal X/TikTok/IG/FB/Threads/Play Store, halaman Operasional.
@@ -16,6 +21,8 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
 
 ## 3. Menunggu pengguna
+- [MANUAL, M4] Setelah embedding e5 (M3) terisi di DB utama: `.\bin\opini.exe isu fit` (run global, ±6–10 GB RAM untuk
+  200 rb post, CPU), lalu kurasi di `/isu`. Sebelum itu kartu "Klaster isu" menampilkan petunjuk.
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)

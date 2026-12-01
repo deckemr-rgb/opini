@@ -11,7 +11,9 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -205,7 +207,13 @@ func TestIntegrationLoginFlow(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	migs, _ := fs.Glob(store.Migrations, "migrations/*.sql")
-	if resp.StatusCode != 200 || !strings.Contains(string(body), fmt.Sprintf(`"migration":%d`, len(migs))) {
+	var versi int // nomor awalan terbesar (migrasi cabang bernomor sementara 0090_*)
+	for _, m := range migs {
+		b := path.Base(m)
+		n, _ := strconv.Atoi(b[:strings.IndexByte(b, '_')])
+		versi = max(versi, n)
+	}
+	if resp.StatusCode != 200 || !strings.Contains(string(body), fmt.Sprintf(`"migration":%d`, versi)) {
 		t.Fatalf("readyz: %d %s", resp.StatusCode, body)
 	}
 

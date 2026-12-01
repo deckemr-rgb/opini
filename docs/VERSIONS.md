@@ -62,7 +62,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts | 6.1.0 | 2026-12-01 | https://github.com/apache/echarts | Apache-2.0 | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` (echarts-6.1.0.min.js) |
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `6a75d3d8b888ed29c3681167de4c1922dac3b35fbeef60fed35c08c4b73ebb8a` (`web/static/vendor/lucide-sprite-1.84.0.svg`) |
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `51cadb066419d26b4fd7cbed310e4fb71ab2d87fc77cd3d1e2a97e98023ec6d3` (`web/static/vendor/lucide-sprite-1.84.0.svg`) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)
@@ -161,3 +161,21 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen ISU (M4, `ml/bertopic_fit.py`)
+
+Dependensi skrip PEP 723 (`uv run --script ml/bertopic_fit.py`), terkunci penuh di `ml/bertopic_fit.py.lock`
+(sha256 lock: `4070a1b2d56b693e1014e6ad17e4ef26134620b932bb26012c9f5a3330b4e8f0`). Cache uv di `E:\uv\cache`,
+interpreter di `E:\uv\python`. sha256 = wheel win_amd64/cp312 (atau py3-none-any) di lock. Skrip TIDAK memakai
+model embedding (`embedding_model=None`): vektor e5 dari M3 dipakai ulang, jadi tidak ada unduhan model.
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha256 wheel |
+|---|---|---|---|---|---|
+| bertopic | 0.17.4 | 2026-12-02 | https://github.com/MaartenGr/BERTopic | MIT | `0dbe7ee22c18fb76efe7f4fbf3a14b51c1e67d9fccc569e3f81e75b8f32646d1` |
+| umap-learn | 0.6.0 | 2026-12-02 | https://github.com/lmcinnes/umap | BSD-3-Clause | `31f0f6ab31e95463a33404b5228921d24f4314f1607c9db405446ab0fad23663` |
+| hdbscan | 0.8.44 | 2026-12-02 | https://github.com/scikit-learn-contrib/hdbscan | BSD-3-Clause | `29bffe0ef8a8191e6cd5af3dc7fdf5e7f6334eea8fa39ee8488f2f16911c1cdf` |
+| scikit-learn | 1.9.1 | 2026-12-02 | https://github.com/scikit-learn/scikit-learn | BSD-3-Clause | `4b59abb30618121cc46b45972d6bf53a7128b4df4cd346c6ca6f4d5f9031e49c` |
+| numpy | 2.5.5 | 2026-12-02 | https://github.com/numpy/numpy | BSD-3-Clause | `919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30` |
+| sentence-transformers (transitif bertopic) | 6.3.0 | 2026-12-02 | https://github.com/UKPLab/sentence-transformers | Apache-2.0 | `fb89d876edb6cb3a82b7a90f74bd7eb1118412ffabe56b249bd1884d35e705db` |
+| torch (transitif, CPU win_amd64; tidak dipakai untuk inferensi) | 2.15.0 | 2026-12-02 | https://github.com/pytorch/pytorch | BSD-3-Clause | `f2bd0a3709a7493a6ef2ac5a654111242a854439f7558f910b6b653b56f7504d` |
+| pytest (hanya test `tests/python`) | 9.2.0 | 2026-12-02 | https://github.com/pytest-dev/pytest | MIT | via `uv run --with pytest==9.2.0` |

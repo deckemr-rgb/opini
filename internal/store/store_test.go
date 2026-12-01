@@ -3,6 +3,9 @@ package store_test
 import (
 	"context"
 	"io/fs"
+	"path"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,5 +144,16 @@ func versiTerbaru(t *testing.T) int64 {
 	if err != nil || len(m) == 0 {
 		t.Fatalf("daftar migrasi: %v", err)
 	}
-	return int64(len(m))
+	// versi = nomor awalan terbesar (bukan jumlah berkas): migrasi cabang memakai nomor sementara 0090_*
+	// yang dinomori ulang orkestrator saat merge; setelah dinomori ulang keduanya sama.
+	var maks int64
+	for _, f := range m {
+		base := path.Base(f)
+		n, err := strconv.ParseInt(base[:strings.IndexByte(base, '_')], 10, 64)
+		if err != nil {
+			t.Fatalf("nama migrasi %s: %v", base, err)
+		}
+		maks = max(maks, n)
+	}
+	return maks
 }

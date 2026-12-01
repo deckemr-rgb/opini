@@ -21,6 +21,10 @@ type HasilVM struct {
 	Stats       any // stats awal (JSON ke #stats-awal)
 	Baru        []BaruVM
 	Notifs      []NotifVM
+	// M4: klaster isu (run topik global aktif) untuk ChartCard "klaster" + filter kartu.
+	IssuesActive  bool
+	Issues        []IsuChipVM
+	IssuesPending int
 }
 
 // HasilChannelVM satu kanal: strip progres + carousel galeri.
@@ -209,6 +213,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 			<div class="layout-grid mt-3">
 				<div class="col-main">
 					@hasilTabs(vm)
+					@HasilIsuFilter()
 					<div class="chart-grid">
 						@ChartCard("volume", "Volume per waktu", "Area bertumpuk per kanal (WIB)", true)
 						@ChartCard("sentimen", "Sentimen", "Donut + bar per kanal", true)
@@ -219,7 +224,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
 						@ChartCard("peta", "Peta provinsi", "Tersedia setelah pengayaan lokasi", false)
 						@ChartCard("entitas", "Entitas teratas", "Aktif setelah M3", false)
-						@ChartCard("klaster", "Klaster isu awal", "Pratinjau, aktif setelah M4", false)
+						@HasilIsuCard(vm.ID, vm.IssuesActive, vm.Issues, vm.IssuesPending)
 					</div>
 				</div>
 				@hasilRail(vm)

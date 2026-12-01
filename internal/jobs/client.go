@@ -23,6 +23,7 @@ import (
 	"github.com/opini-riset/opini/internal/collect/youtube"
 	"github.com/opini-riset/opini/internal/config"
 	"github.com/opini-riset/opini/internal/imgproxy"
+	"github.com/opini-riset/opini/internal/isu"
 	"github.com/opini-riset/opini/internal/netsafe"
 	"github.com/opini-riset/opini/internal/pseudo"
 	"github.com/opini-riset/opini/internal/server"
@@ -256,6 +257,8 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	log.Info("worker river berjalan", "antrean", strings.Join(names, ","), "collector", strings.Join(collect.Registered(), ","))
 	go deps.sweepLoop(ctx)
 	go RunHeartbeat(ctx, pool, "worker", log)
+	// M4: penugasan centroid isu untuk post baru ber-embedding (CPU, advisory lock antarproses).
+	go (&isu.Loop{Pool: pool, Log: log}).Run(ctx)
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

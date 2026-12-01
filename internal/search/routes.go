@@ -75,6 +75,7 @@ func Register(s *server.Server) {
 	m.Handle("GET /api/search/{id}/list", p(l.handleList))
 	m.Handle("GET /api/search/{id}/links", p(l.handleLinks))
 	m.Handle("GET /api/search/{id}/timeline", p(l.handleTimeline))
+	m.Handle("GET /api/search/{id}/isu/{issue}", p(l.handleIsuCards))
 	m.Handle("GET /api/posts", p(l.handlePosts))
 	registerExplorer(s, p(l.handleExplorer))
 }

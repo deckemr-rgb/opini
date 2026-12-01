@@ -176,6 +176,16 @@
       });
       return { option: opt, table: tabel };
     },
+    // Klaster isu (M4): bar horizontal isu teratas sesi; klik batang → event chart:klik (isu.js memfilter kartu).
+    klaster: function (s) {
+      var is = Array.isArray(s.issues) ? s.issues.filter(function (x) { return x && typeof x === 'object'; }) : [];
+      var rows = is.slice(0, 12).map(function (x) { return [String(x.label || ''), Number(x.n) || 0, Number(x.id) || 0]; });
+      var opt = barH(rows, 'Post');
+      var rev = rows.slice(0, 15).reverse();
+      opt.series[0].data = rev.map(function (r) { return { value: r[1], isu: r[2] }; });
+      opt.series[0].cursor = 'pointer';
+      return { option: opt, table: { head: ['Isu', 'Post'], rows: rows.map(function (r) { return [r[0], fmt(r[1])]; }) } };
+    },
     hashtag: function (s) { var r = pairs(s.top_hashtags); return { option: barH(r, 'Frekuensi'), table: { head: ['Hashtag', 'Frekuensi'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
     domain: function (s) { var r = pairs(s.top_domains); return { option: barH(r, 'Post'), table: { head: ['Domain', 'Post'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
     jam: function (s) {
@@ -256,6 +266,9 @@
       var id = el.getAttribute('data-chart');
       if (items[id]) return;
       items[id] = { el: el, chart: echarts.init(el, themeName(), { renderer: 'canvas' }), visible: !io, pending: true };
+      items[id].chart.on('click', function (p) {
+        el.dispatchEvent(new CustomEvent('chart:klik', { bubbles: true, detail: { id: id, name: p.name, data: p.data } }));
+      });
       if (io) io.observe(el);
       if (ro) ro.observe(el);
     });
@@ -301,6 +314,7 @@
   function update(stats) {
     if (!stats || typeof stats !== 'object') return;
     last = normalize(stats);
+    document.dispatchEvent(new CustomEvent('charts:stats', { detail: last }));
     if (!ready) return;
     Object.keys(items).forEach(function (id) {
       var it = items[id];

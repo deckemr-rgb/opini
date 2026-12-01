@@ -540,3 +540,17 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .status-chip-sesi { min-width: 5.5rem; justify-content: center; }
 /* Saran varian di hero: tinggi minimum satu baris chip agar hasil fetch tidak mendorong form. */
 #variant-chips { min-height: 34px; }
+
+/* --- M4 Isu: kartu klaster di halaman hasil + halaman kurasi /isu --- */
+.isu-card .isu-chart { height: 200px; }
+.isu-chips { margin-top: 8px; min-height: 30px; }
+.isu-chip { max-width: 100%; gap: 6px; }
+.isu-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
+.isu-chip-n { font-size: 11px; opacity: .8; }
+.isu-filter { scroll-margin-top: 16px; }
+.isu-flash { display: flex; align-items: center; gap: 8px; }
+.isu-flash-err { color: #b91c1c; }
+.dark .isu-flash-err { color: #fca5a5; }
+.isu-table td { vertical-align: top; }
+.isu-table tr.isu-hidden td { opacity: .6; }
+.isu-judul { min-width: 10rem; }

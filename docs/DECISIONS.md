@@ -212,3 +212,35 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
   Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
   `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
+
+## ADR-M4-isu — Isu dari BERTopic: fit manual lewat CLI, penugasan centroid cosine di Go, kurasi ber-audit (2026-12-02)
+- **Konteks:** PROMPT M4 meminta `bertopic_fit.py` (sampel ≤ 200 ribu, seed tercatat), penugasan centroid di Go, kurasi
+  isu dengan `audit_log`, dan klaster isu aktif di halaman Pencarian. BERTopic butuh 6–10 GB RAM untuk 200 rb post
+  (KONSEP §8) dan tidak butuh GPU; embedding e5-small halfvec(384) sudah dihasilkan M3.
+- **Keputusan:**
+  - `opini isu fit [--survey N] [--seed 42] [--sample 200000]` mengekspor sampel deterministik
+    (`ORDER BY md5(post_pk:seed)`, teks dimasking `pseudo.Mask`) → `uv run --script ml/bertopic_fit.py` (dependensi
+    PEP 723 terkunci di `ml/bertopic_fit.py.lock`) → impor dalam SATU transaksi: `topic_runs` (seed, sample_n,
+    params, versi pustaka, model_id), `topics` (label c-TF-IDF, keyword, centroid, `min_similarity`), satu `issues`
+    per topik, `post_topics` sampel, dan `audit_log` `isu.fit_impor`. Fit dijalankan manual (bukan job River): proses
+    CPU berat dan jarang, tidak menyentuh GPU/aturan pemilik tunggal GPU (M3) sama sekali.
+  - Embedding TIDAK dihitung ulang: `embedding_model=None` + vektor e5 M3. Centroid = rata-rata vektor e5 ter-normalisasi
+    L2 anggota topik di ruang ASLI (bukan UMAP) agar penugasan Go berada di ruang yang sama. Ambang outlier per topik
+    = persentil 5% kemiripan anggota sampel (`min_similarity`); di bawahnya post = topic_id −1 (tetap dicatat agar
+    tidak diproses ulang).
+  - Penugasan post baru: `internal/isu.Assigner` (cosine, float64, seri → topic_id terkecil; deterministik, tanpa GPU)
+    dijalankan loop latar di worker (`isu.Loop`, tiap 15 s, `pg_try_advisory_xact_lock` → satu pelaksana antarproses):
+    post sesi pencarian ≤ 24 jam lebih dulu, lalu sapuan bertahap per rentang post_pk. `opini isu assign` untuk
+    penugasan penuh sekali jalan.
+  - Satu run `aktif` per cakupan (indeks unik parsial pada `COALESCE(survey_id,0)`); run global (survey_id NULL)
+    dipakai halaman Pencarian. Run lama diarsipkan, tidak dihapus (reproduksi).
+  - Kurasi (`/isu`, peran admin & peneliti; coder hanya membaca): ubah nama, sembunyikan/tampilkan, gabung (topik isu
+    asal dipindah ke isu tujuan, asal ditandai `merged_into` + hidden). Setiap perubahan + baris `audit_log`
+    (`isu.ubah_nama|sembunyikan|tampilkan|gabung|run_aktif`, detail lama/baru/topik dipindah) dalam transaksi yang
+    sama. Aksi tanpa perubahan (nama sama) tidak menulis audit.
+  - Halaman Pencarian: `stats.issues` (12 isu teratas sesi, run global aktif, tanpa isu tersembunyi/tergabung) +
+    `issues_pending` + `issues_active` ikut dihitung setiap stats (murah). ChartCard "Klaster isu" (bar) + chip isu;
+    klik batang/chip memuat `GET /api/search/{id}/isu/{issue}` (≤ 48 kartu terbaru sesi untuk isu itu).
+- **Konsekuensi:** Isu baru hanya muncul setelah peneliti menjalankan `opini isu fit`; sebelum itu kartu menampilkan
+  petunjuk. Post tanpa embedding (M3 belum memproses) dihitung sebagai "menunggu embedding". Bila model embedding
+  diganti, run lama tidak lagi menugaskan post baru (model_id berbeda) → fit ulang.

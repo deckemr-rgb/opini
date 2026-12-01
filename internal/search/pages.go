@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/opini-riset/opini/internal/ingest"
+	"github.com/opini-riset/opini/internal/isu"
 	"github.com/opini-riset/opini/internal/web"
 	"github.com/opini-riset/opini/internal/web/views"
 )
@@ -35,6 +36,10 @@ type statsView struct {
 	Total     float64            `json:"total"`
 	ByChannel map[string]float64 `json:"by_channel"`
 	Sentiment map[string]float64 `json:"sentiment"`
+	// M4 klaster isu
+	Issues        []isu.IssueCount `json:"issues"`
+	IssuesPending int              `json:"issues_pending"`
+	IssuesActive  bool             `json:"issues_active"`
 }
 
 // kpiExtra KPI tambahan yang tidak ada di Stats backend (ditambahkan ke JSON stats sebagai "kpi").
@@ -259,6 +264,15 @@ func truncRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
+// issueChips stats.issues → chip filter kartu "Klaster isu".
+func issueChips(in []isu.IssueCount) []views.IsuChipVM {
+	out := make([]views.IsuChipVM, 0, len(in))
+	for _, x := range in {
+		out = append(out, views.IsuChipVM{ID: x.ID, Label: x.Label, N: x.N})
+	}
+	return out
+}
+
 // handlePage GET /pencarian/{id}: render server-side lengkap dari DB (memulihkan state).
 func (l *Live) handlePage(w http.ResponseWriter, r *http.Request) {
 	s, ok := l.session(w, r)
@@ -283,7 +297,8 @@ func (l *Live) handlePage(w http.ResponseWriter, r *http.Request) {
 	vm := views.HasilVM{
 		ID: s.ID, Query: s.Query, Variants: s.Variants, Mode: s.Mode, Status: status, StatusLabel: statusLabel(status),
 		CreatedAt: web.FormatTanggalBadge(s.CreatedAt), KPI: kpiFrom(stats), Stats: json.RawMessage(stats),
-		Notifs: notifsFrom(s.Channels, pm),
+		Notifs:       notifsFrom(s.Channels, pm),
+		IssuesActive: sv.IssuesActive, IssuesPending: sv.IssuesPending, Issues: issueChips(sv.Issues),
 	}
 	for _, ch := range s.Channels {
 		cards, _, err := TopCards(ctx, l.DB, v, ch, MaxTrack)

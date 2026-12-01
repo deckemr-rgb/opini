@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/opini-riset/opini/internal/ingest"
+	"github.com/opini-riset/opini/internal/isu"
 	"github.com/opini-riset/opini/internal/store"
 	"github.com/opini-riset/opini/internal/testpg"
 )
@@ -26,8 +27,18 @@ func computeStatsLama(ctx context.Context, db *pgxpool.Pool, sid string) (Stats,
 		ByChannel: map[string]int{}, SentimentByChannel: map[string]Sentiment{}, Timeline: []Pair{},
 		TimelineByChannel: map[string][]Pair{}, TopTerms: []Pair{}, TopHashtags: []Pair{}, TopEntities: []Pair{},
 		TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
+		Issues: []isu.IssueCount{},
 	}
 	wrap := func(what string, err error) error { return fmt.Errorf("stats %s sesi %s: %w", what, sid, err) }
+	// klaster isu (M4) tidak ada di implementasi lama; disamakan agar pembanding tetap utuh.
+	is, pending, active, err := isu.SessionIssues(ctx, db, sid, isuStatsLimit)
+	if err != nil {
+		return s, wrap("isu", err)
+	}
+	if is != nil {
+		s.Issues = is
+	}
+	s.IssuesPending, s.IssuesActive = pending, active
 
 	// total, per kanal, sentimen (label terbaru per post), sumber unik, engagement
 	rows, err := db.Query(ctx, `WITH `+sessionPosts+`,

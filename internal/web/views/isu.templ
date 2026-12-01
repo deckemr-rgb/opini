@@ -1,0 +1,355 @@
+package views
+
+import "strconv"
+
+// ===== M4 Isu: halaman kurasi /isu + kartu klaster isu di halaman hasil pencarian =====
+
+// IsuRunVM satu pilihan run topik.
+type IsuRunVM struct {
+	ID       int64
+	Label    string // "Run 3 · global · aktif"
+	Selected bool
+}
+
+// IsuRunMetaVM metadata run terpilih (reproduksi: seed, sampel, model, metode).
+type IsuRunMetaVM struct {
+	ID       int64
+	Scope    string // "Global (halaman Pencarian)" / "Survei 4: …"
+	Status   string // aktif|arsip
+	Seed     string
+	SampleN  string
+	Topics   string
+	Assigned string
+	Model    string
+	Method   string
+	Created  string
+}
+
+// IsuRowVM satu isu di tabel kurasi.
+type IsuRowVM struct {
+	ID       int64
+	Judul    string
+	Keywords []string
+	Posts    string
+	Topics   string // "0, 4"
+	Hidden   bool
+}
+
+// IsuHistVM satu baris riwayat kurasi (audit_log).
+type IsuHistVM struct {
+	When string
+	User string
+	Text string
+}
+
+// IsuPageVM halaman /isu.
+type IsuPageVM struct {
+	Runs    []IsuRunVM
+	Run     *IsuRunMetaVM
+	Issues  []IsuRowVM
+	History []IsuHistVM
+	CanEdit bool
+	CSRF    string
+	Flash   string
+	Error   string
+}
+
+// IsuChipVM satu isu di kartu klaster halaman hasil.
+type IsuChipVM struct {
+	ID    int64
+	Label string
+	N     int
+}
+
+// IsuFilterVM fragmen kartu hasil yang difilter satu isu.
+type IsuFilterVM struct {
+	SID   string
+	ID    int64
+	Label string
+	Total int
+	Cards []CardVM
+}
+
+func isuRunHref(id int64) string { return "/isu?run=" + strconv.FormatInt(id, 10) }
+
+func isuAction(id int64, aksi string) string {
+	return "/isu/" + strconv.FormatInt(id, 10) + "/" + aksi
+}
+
+func i64(n int64) string { return strconv.FormatInt(n, 10) }
+
+// IsuPage halaman kurasi isu: run topik, tabel isu (ubah nama, sembunyikan, gabung), riwayat kurasi.
+templ IsuPage(p PageVM, vm IsuPageVM) {
+	@Layout(p) {
+		<div class="layout-grid">
+			<div class="col-main flex flex-col gap-3">
+				if vm.Flash != "" {
+					<p class="isu-flash surface rounded-2xl px-3 py-2 text-sm" role="status">
+						@Icon("check")
+						{ vm.Flash }
+					</p>
+				}
+				if vm.Error != "" {
+					<p class="isu-flash isu-flash-err surface rounded-2xl px-3 py-2 text-sm" role="alert">{ vm.Error }</p>
+				}
+				if vm.Run == nil {
+					<section class="section-card glass">
+						@EmptyState("Belum ada run topik", "Jalankan  opini isu fit  setelah embedding e5 (M3) tersedia. Hasil BERTopic menjadi klaster isu yang bisa dikurasi di sini.")
+					</section>
+				} else {
+					@isuRunMeta(vm)
+					@isuTable(vm)
+				}
+			</div>
+			<div class="col-rail">
+				@RailSection("Run topik", "", "Satu run aktif per cakupan; post baru ditugaskan ke centroid run aktif.") {
+					<ul class="flex flex-col gap-1.5">
+						for _, r := range vm.Runs {
+							<li>
+								<a class={ "chip", templ.KV("chip-issue", r.Selected) } href={ templ.SafeURL(isuRunHref(r.ID)) } aria-current={ ariaCurrent(r.Selected) }>{ r.Label }</a>
+							</li>
+						}
+						if len(vm.Runs) == 0 {
+							<li class="hint">Belum ada run.</li>
+						}
+					</ul>
+				}
+				@RailSection("Riwayat kurasi", "", "Tercatat di audit_log.") {
+					<ol class="isu-hist flex flex-col gap-2" id="isu-riwayat">
+						for _, h := range vm.History {
+							<li class="text-xs">
+								<span class="font-semibold">{ h.User }</span>
+								<span>{ " " + h.Text }</span>
+								<span class="block text-muted-foreground">{ h.When }</span>
+							</li>
+						}
+						if len(vm.History) == 0 {
+							<li class="hint">Belum ada perubahan.</li>
+						}
+					</ol>
+				}
+			</div>
+		</div>
+	}
+}
+
+func ariaCurrent(b bool) string {
+	if b {
+		return "page"
+	}
+	return "false"
+}
+
+templ isuRunMeta(vm IsuPageVM) {
+	<section class="section-card glass" aria-label="Metadata run topik">
+		<div class="flex flex-wrap items-center gap-2">
+			<h2 class="section-title">{ "Run topik " + i64(vm.Run.ID) }</h2>
+			<span class={ "chip", templ.KV("chip-issue", vm.Run.Status == "aktif") }>{ vm.Run.Status }</span>
+			<span class="hint">{ vm.Run.Scope }</span>
+			if vm.CanEdit && vm.Run.Status != "aktif" {
+				<form method="post" action={ templ.SafeURL("/isu/run/" + i64(vm.Run.ID) + "/aktifkan") } class="ml-auto">
+					<input type="hidden" name="csrf" value={ vm.CSRF }/>
+					<button type="submit" class="btn btn-secondary">Jadikan aktif</button>
+				</form>
+			}
+		</div>
+		<dl class="isu-meta mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs md:grid-cols-4">
+			<div><dt class="kpi-label">Topik</dt><dd class="font-bold tabular-nums">{ vm.Run.Topics }</dd></div>
+			<div><dt class="kpi-label">Post ditugaskan</dt><dd class="font-bold tabular-nums">{ vm.Run.Assigned }</dd></div>
+			<div><dt class="kpi-label">Sampel fit</dt><dd class="font-bold tabular-nums">{ vm.Run.SampleN }</dd></div>
+			<div><dt class="kpi-label">Seed</dt><dd class="font-bold tabular-nums">{ vm.Run.Seed }</dd></div>
+			<div class="col-span-2"><dt class="kpi-label">Embedding</dt><dd class="truncate" title={ vm.Run.Model }>{ vm.Run.Model }</dd></div>
+			<div><dt class="kpi-label">Penugasan</dt><dd>{ vm.Run.Method }</dd></div>
+			<div><dt class="kpi-label">Dibuat</dt><dd>{ vm.Run.Created }</dd></div>
+		</dl>
+	</section>
+}
+
+templ isuTable(vm IsuPageVM) {
+	<section class="section-card glass" aria-labelledby="isu-tabel-judul">
+		<div class="flex flex-wrap items-center gap-2">
+			<h2 class="section-title" id="isu-tabel-judul">Isu</h2>
+			<span class="hint">{ strconv.Itoa(len(vm.Issues)) + " isu · urut jumlah post" }</span>
+		</div>
+		if len(vm.Issues) == 0 {
+			@EmptyState("Run ini belum punya isu", "")
+		} else {
+			if vm.CanEdit {
+				<form id="form-gabung" method="post" action="/isu/gabung" class="isu-gabung mt-2 flex flex-wrap items-center gap-2 text-sm">
+					<input type="hidden" name="csrf" value={ vm.CSRF }/>
+					<input type="hidden" name="run" value={ i64(vm.Run.ID) }/>
+					@Icon("merge")
+					<label for="gabung-ke">Gabungkan isu yang dicentang ke</label>
+					<select id="gabung-ke" name="ke" class="input w-auto max-w-[20rem]" required>
+						<option value="">— pilih isu tujuan —</option>
+						for _, it := range vm.Issues {
+							<option value={ i64(it.ID) }>{ it.Judul }</option>
+						}
+					</select>
+					<button type="submit" class="btn btn-secondary">Gabungkan</button>
+				</form>
+			}
+			<div class="mt-2 overflow-x-auto">
+				<table class="chart-table list-table isu-table">
+					<thead>
+						<tr>
+							if vm.CanEdit {
+								<th scope="col"><span class="sr-only">Pilih untuk digabung</span></th>
+							}
+							<th scope="col">Isu</th>
+							<th scope="col">Kata kunci</th>
+							<th scope="col" class="text-right">Post</th>
+							<th scope="col">Status</th>
+							if vm.CanEdit {
+								<th scope="col"><span class="sr-only">Aksi</span></th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, it := range vm.Issues {
+							<tr id={ "isu-" + i64(it.ID) } class={ templ.KV("isu-hidden", it.Hidden) }>
+								if vm.CanEdit {
+									<td>
+										<input type="checkbox" name="dari" value={ i64(it.ID) } form="form-gabung" aria-label={ "Pilih isu " + it.Judul + " untuk digabung" }/>
+									</td>
+								}
+								<td class="min-w-[14rem]">
+									if vm.CanEdit {
+										<form method="post" action={ templ.SafeURL(isuAction(it.ID, "nama")) } class="flex items-center gap-1.5">
+											<input type="hidden" name="csrf" value={ vm.CSRF }/>
+											<input type="hidden" name="run" value={ i64(vm.Run.ID) }/>
+											<label for={ "judul-" + i64(it.ID) } class="sr-only">Nama isu</label>
+											<input id={ "judul-" + i64(it.ID) } class="input isu-judul" type="text" name="judul" value={ it.Judul } maxlength="120" required/>
+											<button type="submit" class="pill-btn" title="Simpan nama">
+												@Icon("pencil")
+												<span class="sr-only">Simpan nama { it.Judul }</span>
+											</button>
+										</form>
+									} else {
+										<span class="font-semibold">{ it.Judul }</span>
+									}
+									<span class="hint block">{ "topik " + it.Topics }</span>
+								</td>
+								<td>
+									<span class="flex flex-wrap gap-1">
+										for _, k := range it.Keywords {
+											<span class="chip">{ k }</span>
+										}
+									</span>
+								</td>
+								<td class="text-right tabular-nums font-bold">{ it.Posts }</td>
+								<td>
+									if it.Hidden {
+										<span class="chip chip-unavail">tersembunyi</span>
+									} else {
+										<span class="chip chip-issue">tampil</span>
+									}
+								</td>
+								if vm.CanEdit {
+									<td>
+										<form method="post" action={ templ.SafeURL(isuAction(it.ID, "sembunyikan")) }>
+											<input type="hidden" name="csrf" value={ vm.CSRF }/>
+											<input type="hidden" name="run" value={ i64(vm.Run.ID) }/>
+											if it.Hidden {
+												<input type="hidden" name="hidden" value="0"/>
+												<button type="submit" class="pill-btn">
+													@Icon("eye")
+													Tampilkan
+												</button>
+											} else {
+												<input type="hidden" name="hidden" value="1"/>
+												<button type="submit" class="pill-btn">
+													@Icon("eye-off")
+													Sembunyikan
+												</button>
+											}
+										</form>
+									</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+}
+
+// HasilIsuCard kartu klaster isu di halaman hasil: chart bar + daftar isu yang bisa diklik untuk
+// memfilter kartu (isu.js). Daftar diperbarui live dari stats.issues.
+templ HasilIsuCard(sid string, active bool, issues []IsuChipVM, pending int) {
+	<section class="chart-card glass isu-card" aria-label="Klaster isu" data-isu-card data-sid={ sid }>
+		<div class="chart-head">
+			<div>
+				<h3 class="chart-title">
+					Klaster isu awal
+					<span class="chip chip-issue" title="Klaster BERTopic dari sampel; penugasan post baru otomatis, kurasi di halaman Isu">pratinjau</span>
+				</h3>
+				<p class="chart-sub" data-isu-sub>{ isuSub(active, pending) }</p>
+			</div>
+			<button type="button" class="pill-btn" data-chart-table="klaster" aria-expanded="false">
+				@Icon("table")
+				Lihat tabel
+			</button>
+		</div>
+		<div class="chart-box isu-chart" data-chart="klaster" role="img" aria-label="Grafik klaster isu"></div>
+		<div class="chart-table-wrap" data-chart-table-for="klaster" hidden></div>
+		<ul class="isu-chips flex flex-wrap gap-1.5" data-isu-list aria-label="Filter kartu menurut isu">
+			for _, it := range issues {
+				<li>
+					<button type="button" class="fchip isu-chip" data-isu-id={ i64(it.ID) } aria-pressed="false">
+						<span class="isu-chip-label">{ it.Label }</span>
+						<span class="isu-chip-n tabular-nums">{ strconv.Itoa(it.N) }</span>
+					</button>
+				</li>
+			}
+		</ul>
+		if !active {
+			<p class="hint" data-isu-empty>Belum ada run topik aktif. Peneliti menjalankan <code>opini isu fit</code>, lalu mengurasi isu di halaman <a href="/isu">Isu</a>.</p>
+		}
+	</section>
+}
+
+func isuSub(active bool, pending int) string {
+	if !active {
+		return "Aktif setelah run BERTopic pertama"
+	}
+	if pending > 0 {
+		return "Klik isu untuk memfilter kartu · " + strconv.Itoa(pending) + " post menunggu embedding"
+	}
+	return "Klik isu untuk memfilter kartu"
+}
+
+// HasilIsuFilter wadah kartu hasil terfilter isu (diisi fragmen HasilIsuCards).
+templ HasilIsuFilter() {
+	<section class="section-card glass isu-filter" id="isu-filter" aria-live="polite" hidden>
+		<div id="isu-cards"></div>
+	</section>
+}
+
+// HasilIsuCards fragmen GET /api/search/{id}/isu/{issue}: kartu sesi yang termasuk isu.
+templ HasilIsuCards(vm IsuFilterVM) {
+	<div class="flex flex-wrap items-center gap-2">
+		<h2 class="section-title">
+			@Icon("filter")
+			{ "Isu: " + vm.Label }
+		</h2>
+		<span class="hint">{ strconv.Itoa(vm.Total) + " post di sesi ini" }</span>
+		<button type="button" class="pill-btn ml-auto" data-isu-clear>
+			@Icon("x")
+			Hapus filter
+		</button>
+	</div>
+	if len(vm.Cards) == 0 {
+		@EmptyState("Belum ada kartu untuk isu ini", "")
+	} else {
+		<div class="media-grid mt-2">
+			for _, c := range vm.Cards {
+				@MediaCard(c)
+			}
+		</div>
+		if vm.Total > len(vm.Cards) {
+			<p class="hint mt-2">{ "Menampilkan " + strconv.Itoa(len(vm.Cards)) + " terbaru dari " + strconv.Itoa(vm.Total) + "." }</p>
+		}
+	}
+}
