@@ -189,6 +189,23 @@ function Task-Up {
     & $OpiniExe serve --with-worker
 }
 
+# Write-GpuEnv menulis secrets\opini-gpu.env berisi HANYA POSTGRES_PASSWORD (diambil dari opini.env).
+# opini-gpu tidak butuh OPINI_INSTANCE_KEY; env_file tersalin ke Config.Env container dan terlihat lewat
+# `docker inspect`, jadi kunci instans tidak boleh ikut (review M1 r2 K/P-1). Ditulis ulang setiap gpu-up
+# agar sandi yang berubah ikut; nilai tidak pernah dicetak.
+function Write-GpuEnv {
+    $sec = Join-Path $env:OPINI_DATA 'secrets'
+    $opEnv = Join-Path $sec 'opini.env'
+    $gpuEnv = Join-Path $sec 'opini-gpu.env'
+    if (-not (Test-Path $opEnv)) { throw "$opEnv belum ada: jalankan .\tasks.ps1 setup" }
+    $pw = $null
+    foreach ($l in Get-Content $opEnv) { if ($l -match '^\s*POSTGRES_PASSWORD\s*=\s*(.+)$') { $pw = $Matches[1].Trim() } }
+    if (-not $pw) { throw "POSTGRES_PASSWORD tidak terbaca dari $opEnv" }
+    Write-SecretFile $gpuEnv ("POSTGRES_PASSWORD=" + $pw + "`n")
+    $pw = $null
+    Write-Host "[OK] $gpuEnv (hanya POSTGRES_PASSWORD; nilai tidak ditampilkan)"
+}
+
 # gpu-up: worker antrean gpu (sentimen live) di container opini-gpu. Image dibangun di latar belakang
 # (log ke E:\opini-data\logs) bila belum ada; build ulang paksa: $env:OPINI_GPU_REBUILD='1'.
 function Task-GpuUp {
@@ -210,6 +227,7 @@ function Task-GpuUp {
         Write-Host '[OK] image opini-gpu:dev'
     }
     if ($s -ne 'healthy') { throw 'opini-postgres belum berjalan/healthy: jalankan .\tasks.ps1 up dulu' }
+    Write-GpuEnv
     Invoke-Native 'docker' @('compose', '-f', $Compose, '--profile', 'gpu', 'up', '-d', '--no-build', 'opini-gpu')
     Write-Host '[OK] opini-gpu berjalan. Log: docker logs -f opini-gpu  (atau E:\opini-data\logs\worker-gpu-*.log)'
 }
@@ -251,7 +269,7 @@ Opini tasks.ps1 - perintah:
   test     go test ./...
   lint     go vet ./... + staticcheck ./...
   e2e      bin\opini.exe e2e
-  gpu-up   bangun image opini-gpu:dev bila belum ada (latar belakang + log), lalu compose up -d opini-gpu
+  gpu-up   bangun image opini-gpu:dev bila belum ada (latar belakang + log), tulis secrets\opini-gpu.env, lalu compose up -d opini-gpu
   doctor   bin\opini.exe doctor (pemeriksaan lingkungan)
   help     tampilkan bantuan ini
 '@

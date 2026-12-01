@@ -57,7 +57,15 @@ type runInfo struct {
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FoundSoFar int
+	// offline: collector run ini adalah fixture/uji (offlineCollector) → item tidak memicu job lanjutan
+	// yang mengambil halaman/gambar asli (thumbs, enrich_article, linkresolve). Tidak disimpan di DB.
+	offline bool
 }
+
+// offlineCollector ditanam collector fixture E2E (fixture.Collector): item-nya berasal dari testdata,
+// sehingga pengayaan/thumbnail/resolve dari situs asli dilewati agar E2E fixture tetap hermetis dan
+// deterministik. Sentimen (antrean gpu, tanpa jaringan) tetap di-enqueue.
+type offlineCollector interface{ Offline() bool }
 
 func loadRun(ctx context.Context, db DB, id int64) (runInfo, error) {
 	var r runInfo
@@ -150,6 +158,9 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 			msg = MsgTelegram
 		}
 		return d.failRun(ctx, r, code, msg)
+	}
+	if oc, ok := c.(offlineCollector); ok && oc.Offline() {
+		r.offline = true
 	}
 	if d.Keys == nil {
 		return errors.New("kunci instans belum dimuat")
@@ -427,7 +438,9 @@ func (d *Deps) ingestBatch(ctx context.Context, r runInfo, scope string, terms [
 		d.Log.Warn("notify items", "err", err)
 	}
 	_ = NotifyType(ctx, d.DB, r.SID, "progress", r.Platform)
-	d.enqueueFollowups(ctx, after)
+	if !r.offline {
+		d.enqueueFollowups(ctx, after)
+	}
 	d.enqueueSentiment(ctx, r.SID, pks) // antrean gpu (opini-gpu), priority 1
 	return len(pks), newN, nil
 }

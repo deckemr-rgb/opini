@@ -41,12 +41,15 @@ semua post bertekst berlabel di DB (latensi & distribusi dicatat). Container uji
 2. Konfigurasi terisolasi di ` + "`E:\\opini-data\\tmp\\e2e-*`" + ` (kunci instans acak, bukan secrets produksi); pengguna
    ` + "`e2e-admin`" + ` (admin) & ` + "`e2e-coder`" + ` (coder) dengan kata sandi acak di memori.
 3. ` + "`collect.Override`" + ` untuk ` + "`gdelt`" + `, ` + "`gnews`" + `, ` + "`ytdlp`" + ` (fixture dari ` + "`testdata/`" + `, tanggal digeser ke "sekarang",
-   jeda antar-item agar live) dan ` + "`portal`" + ` (hanya post berjudul ` + "`<img src=x onerror=alert(1)>`" + `: prioritas portal + tanggal terbaru → pasti dirender).
+   jeda antar-item agar live) dan ` + "`portal`" + ` (post berjudul ` + "`<img src=x onerror=alert(1)>`" + ` di depan — prioritas portal + tanggal terbaru → pasti dirender —
+   lalu ≤ 2 artikel nyata per situs dari ` + "`testdata/portal/*.html`" + ` lewat ` + "`portal.ParseHTML`" + `).
+   Collector fixture bertanda ` + "`Offline()`" + `: worker tidak meng-enqueue thumbs/enrich_article/linkresolve untuk itemnya
+   (tidak ada unduhan halaman/gambar situs asli; kartu memakai placeholder gambar). Pipeline lengkap diuji ` + "`--live`" + `.
 4. Server (` + "`server.New`" + ` + ` + "`server.Extras`" + `) dan worker River (` + "`server.WorkerStarter`" + `) in-process di 127.0.0.1:port-acak.
 5. Satu proses Chrome (` + "`UserDataDir`" + ` ` + "`E:\\opini-data\\tmp\\chrome-e2e`" + `), viewport 1536×730:
    login → ` + "`/pencarian`" + ` → "banjir Jakarta" mode Cepat → submit → time-to-first-card → scroll 10 s (p95 frame, long task)
    → chart ≥1 seri → streaming 60 s (CLS, node DOM, heap) → semua ChartCard aktif ≥1 seri → sesi selesai (DB)
-   → tautan "Buka Sumber"/"Tonton" = ` + "`posts.source_url`" + ` DAN = URL mentah item collector fixture (` + "`RawItem.URL`" + `; hanya URL redirect Google News yang sudah di-resolve worker boleh beda; berita & YouTube wajib terwakili) → XSS → axe light/dark + screenshot (1536×730, 1280×600, 1920×960)
+   → tautan "Buka Sumber"/"Tonton" = ` + "`posts.source_url`" + ` DAN = URL golden tulisan tangan per item fixture (` + "`internal/e2e/golden_urls.go`" + `, bukan keluaran parser; hanya URL redirect Google News yang sudah di-resolve worker boleh beda; berita portal & GDELT serta YouTube wajib terwakili) → XSS → axe light/dark + screenshot (1536×730, 1280×600, 1920×960)
    → semua halaman menu → tab coder (BrowserContext terpisah): kartu tanpa ` + "`source_url`" + ` (bila ≠ ` + "`url_public`" + `) & nama asli (hanya di ` + "`.author-name`" + ` kartu non-berita; outlet berita = lembaga publik).
 6. Sepanjang jalan: error konsol (` + "`Runtime.exceptionThrown`" + `, ` + "`Log.entryAdded`" + ` level error), pelanggaran CSP
    (listener ` + "`securitypolicyviolation`" + ` dipasang lewat ` + "`Page.addScriptToEvaluateOnNewDocument`" + `), dialog JS

@@ -116,7 +116,9 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 		rec: runItemKey{At: connStart.Add(-5 * time.Second), PK: -1}, errSent: map[string]bool{}}
 	v := l.viewer(r, s.ID, s.terms())
 
-	// 1) snapshot per kanal → 2) stats lengkap → 3) progress (+ done bila sudah selesai) → inkremen.
+	// 1) snapshot per kanal → 2) stats dari cache bila ada (hitung ulang di goroutine hub, event `stats`
+	// menyusul) → 3) progress (+ done bila sudah selesai) → inkremen. Stats TIDAK pernah dihitung di
+	// goroutine ini (review M1 r2 F/P-10): kartu baru & heartbeat tidak menunggu hitung berat.
 	pm, _, err := l.progressMap(ctx, s.ID)
 	if err != nil {
 		l.Log.Warn("sse: progres awal", "err", err)
@@ -141,9 +143,10 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := l.sendStats(ctx, c, s.ID, false); err != nil {
+	if _, err := l.sendCachedStats(c, s.ID); err != nil {
 		return
 	}
+	l.Hub.RequestStats(s.ID, false, l.statsCompute())
 	if err := l.sendProgress(ctx, c, s, true); err != nil {
 		return
 	}
@@ -165,14 +168,20 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-st.C:
 			if statsDirty {
-				stale, err := l.sendStats(ctx, c, s.ID, false)
-				if err != nil {
-					return
-				}
-				statsDirty = stale // cache hub masih kotor (throttle) → coba lagi tick berikut
+				// non-blocking: hasil datang sebagai Pending.Stats
+				statsDirty = false
+				l.Hub.RequestStats(s.ID, false, l.statsCompute())
 			}
 		case <-sub.C:
 			p := sub.Take()
+			if p.Stats {
+				retry, err := l.sendCachedStats(c, s.ID)
+				if err != nil {
+					return
+				}
+				// cache masih kotor (throttle/perubahan selama hitung) atau hitung gagal → minta lagi tick berikut
+				statsDirty = statsDirty || retry
+			}
 			if p.Reconcile {
 				pks, err := l.reconcilePKs(ctx, c, s.ID)
 				if err != nil {
@@ -216,12 +225,8 @@ func (l *Live) handleStream(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if p.Done || (!wasDone && c.doneSent) {
-				// stats akhir segera setelah done (tanpa throttle 2 s), bukan menunggu tick/rekonsiliasi
-				stale, err := l.sendStats(ctx, c, s.ID, true)
-				if err != nil {
-					return
-				}
-				statsDirty = statsDirty || stale
+				// stats akhir segera setelah done (tanpa throttle 2 s), dihitung di goroutine hub
+				l.Hub.RequestStats(s.ID, true, l.statsCompute())
 			}
 		}
 	}
@@ -420,12 +425,22 @@ func (l *Live) sendUpdates(ctx context.Context, c *sseConn, v Viewer, pks []int6
 	return len(cards), c.writeEvent("card-update", all)
 }
 
-// sendStats mengirim stats (cache hub) bila berubah sejak kiriman terakhir. force melewati throttle
-// hub (dipakai saat done). stale = cache yang dipakai masih kotor (perlu dicoba lagi).
-func (l *Live) sendStats(ctx context.Context, c *sseConn, sid string, force bool) (bool, error) {
-	b, stale, err := l.statsJSON(ctx, sid, force)
-	if err != nil {
-		l.Log.Warn("sse: stats", "err", err)
+// statsComputeOverride pengganti perhitungan stats untuk test (nil = computeStatsJSON).
+var statsComputeOverride func(ctx context.Context, sid string) ([]byte, error)
+
+// statsCompute fungsi hitung stats yang dijalankan goroutine hub.
+func (l *Live) statsCompute() func(context.Context, string) ([]byte, error) {
+	if statsComputeOverride != nil {
+		return statsComputeOverride
+	}
+	return l.computeStatsJSON
+}
+
+// sendCachedStats mengirim stats dari cache hub (tanpa menghitung) bila ada dan berubah sejak kiriman
+// terakhir. retry = cache kosong atau masih kotor (perlu diminta hitung lagi).
+func (l *Live) sendCachedStats(c *sseConn, sid string) (retry bool, err error) {
+	b, stale := l.Hub.CachedStats(sid)
+	if b == nil {
 		return true, nil
 	}
 	if bytes.Equal(b, c.lastStats) {

@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -30,24 +29,36 @@ import (
 
 func init() { GPUStarter = startGPU }
 
-// vramSnooze jeda bila VRAM bebas kurang.
-const vramSnooze = 10 * time.Second
-
 type sentimentWorker struct {
 	river.WorkerDefaults[SentimentArgs]
 	p   *SentimentProcessor
 	log *slog.Logger
 }
 
-func (w *sentimentWorker) Timeout(*river.Job[SentimentArgs]) time.Duration { return 2 * time.Minute }
+func (w *sentimentWorker) Timeout(*river.Job[SentimentArgs]) time.Duration { return sentimentTimeout }
+
+// jobSnoozes membaca jumlah snooze job dari metadata River (`snoozes`).
+func jobSnoozes(meta []byte) int {
+	var m struct {
+		Snoozes int `json:"snoozes"`
+	}
+	_ = json.Unmarshal(meta, &m)
+	return m.Snoozes
+}
 
 func (w *sentimentWorker) Work(ctx context.Context, job *river.Job[SentimentArgs]) error {
-	res, err := w.p.Process(ctx, job.Args)
-	if errors.Is(err, ErrVRAMKurang) {
-		w.log.Warn("sentimen ditunda: VRAM kurang", "job", job.ID, "err", err)
-		return river.JobSnooze(vramSnooze)
+	if SentimentExpired(job.CreatedAt, time.Now()) {
+		// backlog lama (opini-gpu sempat mati): selesaikan tanpa klasifikasi (F/P-3).
+		w.log.Info("job sentimen kedaluwarsa, dilewati", "job", job.ID, "sid", job.Args.SessionID,
+			"post", len(job.Args.PostPKs), "umur", time.Since(job.CreatedAt).Round(time.Second))
+		return nil
 	}
+	res, err := w.p.Process(ctx, job.Args)
 	if err != nil {
+		if d, ok := SentimentSnooze(err, jobSnoozes(job.Metadata)); ok {
+			w.log.Warn("sentimen ditunda", "job", job.ID, "err", err)
+			return river.JobSnooze(d)
+		}
 		return fmt.Errorf("job sentiment %d: %w", job.ID, err)
 	}
 	w.log.Info("sentimen dilabeli", "job", job.ID, "sid", job.Args.SessionID, "post", len(job.Args.PostPKs),
@@ -166,15 +177,18 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		}
 	}
 
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &sentimentWorker{p: p, log: log})
+	// Semua kind terdaftar (collect/thumbs/enrich/linkresolve sebagai stub) agar rescuer leader tidak
+	// membuang job opini.exe yang macet (workers_stub.go, P/K-02).
+	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, log)
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger:            riverLogger(log),
-		Workers:           workers,
-		Queues:            map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
-		JobTimeout:        2 * time.Minute,
-		FetchCooldown:     50 * time.Millisecond,
-		FetchPollInterval: 500 * time.Millisecond,
+		Logger:     riverLogger(log),
+		Workers:    workers,
+		Queues:     map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
+		JobTimeout: sentimentTimeout,
+		// sama dengan opini.exe: siapa pun leader-nya, job macet diselamatkan pada horizon yang sama.
+		RescueStuckJobsAfter: 15 * time.Minute,
+		FetchCooldown:        50 * time.Millisecond,
+		FetchPollInterval:    500 * time.Millisecond,
 	})
 	if err != nil {
 		return fmt.Errorf("klien river gpu: %w", err)

@@ -103,11 +103,53 @@ func EnqueueSentiment(ctx context.Context, pool *pgxpool.Pool, sid string, pks [
 	return nil
 }
 
-// enqueueSentiment dipanggil job collect setelah batch upsert sukses. Galat hanya di-log.
+// enqueueSentiment dipanggil job collect setelah batch upsert sukses. Hanya post yang belum berlabel
+// untuk model_version kini (dan belum menunggu di job sentiment yang masih berlaku) yang di-enqueue
+// (F/P-3). Galat hanya di-log.
 func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
-	if err := EnqueueSentiment(ctx, d.DB, sid, pks, PrioritySession); err != nil {
-		d.Log.Warn("enqueue sentimen", "jumlah", len(pks), "err", err)
+	todo, err := UnlabeledSentiment(ctx, d.DB, pks)
+	if err != nil {
+		d.Log.Warn("saring post sentimen", "jumlah", len(pks), "err", err)
+		return
 	}
+	if err := EnqueueSentiment(ctx, d.DB, sid, todo, PrioritySession); err != nil {
+		d.Log.Warn("enqueue sentimen", "jumlah", len(todo), "err", err)
+	}
+}
+
+// UnlabeledSentiment menyaring pks: buang yang sudah punya label sentimen untuk model kini, dan yang
+// sudah ada di job sentiment tertunda yang belum kedaluwarsa (run varian lain melihat post yang sama).
+// Urutan pks dipertahankan.
+func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, error) {
+	if len(pks) == 0 {
+		return nil, nil
+	}
+	rows, err := db.Query(ctx, `
+SELECT u.pk FROM unnest($1::bigint[]) WITH ORDINALITY AS u(pk, ord)
+WHERE NOT EXISTS (SELECT 1 FROM labels l
+                  WHERE l.post_pk = u.pk AND l.task = $2 AND l.model_id = $3 AND l.model_version = $4)
+  AND NOT EXISTS (SELECT 1 FROM river_job j
+                  WHERE j.kind = $5 AND j.state IN ('available','scheduled','retryable','running','pending')
+                    AND j.created_at > now() - make_interval(secs => $6)
+                    AND j.args->'post_pks' @> to_jsonb(u.pk))
+ORDER BY u.ord`, pks, SentimentTask, SentimentModelID, SentimentModelVersion,
+		SentimentArgs{}.Kind(), SentimentJobTTL.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("saring post belum berlabel: %w", err)
+	}
+	defer rows.Close()
+	out := make([]int64, 0, len(pks))
+	for rows.Next() {
+		var pk int64
+		if err := rows.Scan(&pk); err != nil {
+			return nil, fmt.Errorf("scan post belum berlabel: %w", err)
+		}
+		out = append(out, pk)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("baca post belum berlabel: %w", err)
+	}
+	return out, nil
 }
 
 // MapSentimentLabel memetakan label model (positive|neutral|negative, juga pos/neu/neg) ke pos|neu|neg.
@@ -145,6 +187,40 @@ func firstNonEmpty(a, b string) string {
 // ErrVRAMKurang: VRAM bebas di bawah kebutuhan+cadangan; worker men-snooze job 10 s.
 var ErrVRAMKurang = errors.New("VRAM bebas kurang")
 
+// ErrVRAMTakDiketahui: VRAM bebas tidak dapat dibaca (nvidia-smi gagal/timeout/keluaran rusak).
+// PROMPT §2.3 mewajibkan menunda bila VRAM tidak cukup — saat tidak diketahui, kita juga menunda
+// (fail-closed), dengan batas jumlah snooze (SentimentSnooze) agar job tidak macet selamanya.
+var ErrVRAMTakDiketahui = errors.New("VRAM bebas tidak diketahui")
+
+// vramSnooze jeda bila VRAM bebas kurang/tidak diketahui.
+const vramSnooze = 10 * time.Second
+
+// VRAMUnknownMaxSnoozes batas snooze job (metadata River `snoozes`) saat VRAM tidak diketahui
+// (±5 menit dengan jeda 10 s). Lewat batas → galat biasa: River memakai jatah attempt + backoff.
+const VRAMUnknownMaxSnoozes = 30
+
+// SentimentSnooze memutuskan penanganan galat Process: (jeda, true) = snooze tanpa memakai attempt.
+// snoozes = jumlah snooze job sejauh ini (metadata River).
+func SentimentSnooze(err error, snoozes int) (time.Duration, bool) {
+	switch {
+	case errors.Is(err, ErrVRAMKurang):
+		return vramSnooze, true
+	case errors.Is(err, ErrVRAMTakDiketahui) && snoozes < VRAMUnknownMaxSnoozes:
+		return vramSnooze, true
+	}
+	return 0, false
+}
+
+// SentimentJobTTL umur maksimal job sentiment. Job lebih tua (backlog saat opini-gpu mati)
+// diselesaikan tanpa klasifikasi agar sesi yang sedang dibuka tidak antre di belakangnya; post-nya
+// tetap tanpa label sehingga dienqueue ulang bila terlihat lagi oleh sesi baru (filter NOT EXISTS).
+const SentimentJobTTL = 30 * time.Minute
+
+// SentimentExpired true bila job yang dibuat pada created sudah kedaluwarsa pada now.
+func SentimentExpired(created, now time.Time) bool {
+	return !created.IsZero() && now.Sub(created) > SentimentJobTTL
+}
+
 // VRAMReserveMB cadangan VRAM yang wajib tersisa (CLAUDE.md §3: butuh + 500 MB).
 const VRAMReserveMB = 500
 
@@ -163,7 +239,8 @@ type SentimentProcessor struct {
 	NewClassifier func(ctx context.Context) (nlp.Classifier, error)
 	// BeforeSession dipanggil tepat sebelum sesi ORT dibuat (unload Ollama keep_alive:0). Opsional.
 	BeforeSession func(ctx context.Context)
-	// FreeVRAM mengembalikan VRAM bebas (MB). nil = tanpa pengecekan; galat = dicatat lalu dilanjutkan.
+	// FreeVRAM mengembalikan VRAM bebas (MB). nil = tanpa pengecekan (mis. device CPU);
+	// galat = WARN lalu ErrVRAMTakDiketahui (job ditunda, bukan dilanjutkan tanpa cek).
 	FreeVRAM func(ctx context.Context) (int, error)
 	// NeedSessionMB kebutuhan VRAM untuk membuat sesi (model + arena), NeedBatchMB untuk satu batch
 	// saat sesi sudah ada. Pengecekan: bebas ≥ butuh + VRAMReserveMB.
@@ -195,8 +272,9 @@ func (p *SentimentProcessor) checkVRAM(ctx context.Context, need int) error {
 	}
 	free, err := p.FreeVRAM(ctx)
 	if err != nil {
-		p.log().Warn("cek VRAM gagal, dilanjutkan tanpa cek", "err", err)
-		return nil
+		// fail-closed (P/K-09): jangan membuat sesi/menjalankan batch tanpa tahu VRAM bebas.
+		p.log().Warn("cek VRAM gagal, job sentimen ditunda", "err", err)
+		return fmt.Errorf("%w: %w", ErrVRAMTakDiketahui, err)
 	}
 	if free < need+VRAMReserveMB {
 		return fmt.Errorf("%w: bebas %d MB < butuh %d + %d MB", ErrVRAMKurang, free, need, VRAMReserveMB)
