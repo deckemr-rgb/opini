@@ -194,3 +194,21 @@ Versi di-pin di `workers/tiktok/pyproject.toml` dan dikunci `workers/tiktok/uv.l
 | playwright (dependensi TikTokApi) | 1.65.2 | Apache-2.0 | `8b031f81de9cdbe8550d8fe8b58dba47d96239e53177ee4cd47dab0fff07a87e` | browser: `python -m playwright install chromium` → `E:\opini-data\ms-playwright` (chromium-1255 = Chromium 159.0.8154.6, + headless shell, ffmpeg-1013) |
 | proxyproviders (dependensi TikTokApi) | 0.3.0 | MIT | `d28374c391db5c3fee8ba833bf8907c25579f6a5b8b008233aa7c0f37d4cc692` | tidak dipakai |
 | pytest (dev) | 9.2.0 | MIT | lihat uv.lock | test unit worker |
+
+## Tambahan agen M2-IG (worker Instagram, `workers/instagram`)
+
+Python 3.12.13 (uv, `E:\uv\python`), venv `E:\opini-data\venv\instagram`, versi di-pin di `workers/instagram/uv.lock`.
+
+| Pustaka | Versi | Lisensi | Integritas |
+|---|---|---|---|
+| instagrapi | 3.2.24 (PyPI, diunggah 2026-11-30) | MIT | wheel sha256 `056a4cfc50071b7481107ef6690670de2dc1912900227aaf54d304ae8d5ee8b6` |
+| ↳ curl-cffi | 0.17.0 | MIT | uv.lock |
+| ↳ pydantic / pydantic-core | 2.12.5 / 2.41.5 | MIT | uv.lock |
+| ↳ requests / urllib3 | 2.34.2 / 2.8.0 | Apache-2.0 / MIT | uv.lock |
+| ↳ pycryptodomex | 3.23.0 | BSD-2-Clause + Public Domain | uv.lock |
+| ↳ pillow | 13.0.0 | MIT-CMU (HPND) | uv.lock |
+| ↳ pysocks | 1.7.1 | BSD-3-Clause | uv.lock |
+| pytest (dev) | 8.3.4 | MIT | uv.lock |
+
+Catatan: instagrapi rilis hampir harian (mengikuti perubahan API Instagram); versi terbaru dipilih sengaja agar
+pemetaan respons mutakhir. Naikkan dengan `uv lock --upgrade-package instagrapi` lalu jalankan pytest + test kontrak.

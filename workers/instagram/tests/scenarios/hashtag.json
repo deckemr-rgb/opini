@@ -1,0 +1,666 @@
+{
+ "tag_pages": [
+  {
+   "sections": [
+    {
+     "layout_type": "media_grid",
+     "layout_content": {
+      "medias": [
+       {
+        "media": {
+         "taken_at": 1764489000,
+         "pk": "3500000000000000001",
+         "id": "3500000000000000001_7100000001",
+         "fbid": "17900000000000001",
+         "device_timestamp": 1764489000000000,
+         "code": "DAnon000001",
+         "caption_is_edited": false,
+         "comment_count": 14,
+         "like_count": 120,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000001",
+          "pk_id": "7100000001",
+          "id": "7100000001",
+          "username": "akun_ig_01",
+          "full_name": "Nama Samaran 01",
+          "is_private": false,
+          "is_verified": false,
+          "profile_pic_id": "3300000000000000001_7100000001",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_01.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000001",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000001",
+          "user_id": "7100000001",
+          "text": "Banjir lagi di Kampung Melayu 🌧️ #banjirjakarta warga mengungsi ke masjid",
+          "type": 1,
+          "created_at": 1764489000,
+          "created_at_utc": 1764489000,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000001",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": false,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 1,
+         "product_type": "feed",
+         "image_versions2": {
+          "candidates": [
+           {
+            "width": 1080,
+            "height": 1350,
+            "url": "https://scontent.cdninstagram.example/v/t51/p1_1080.jpg"
+           },
+           {
+            "width": 640,
+            "height": 800,
+            "url": "https://scontent.cdninstagram.example/v/t51/p1_640.jpg"
+           }
+          ]
+         },
+         "original_width": 1080,
+         "original_height": 1350
+        }
+       },
+       {
+        "media": {
+         "taken_at": 1764487800,
+         "pk": "3500000000000000002",
+         "id": "3500000000000000002_7100000002",
+         "fbid": "17900000000000002",
+         "device_timestamp": 1764487800000000,
+         "code": "DAnon000002",
+         "caption_is_edited": false,
+         "comment_count": 210,
+         "like_count": 3400,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000002",
+          "pk_id": "7100000002",
+          "id": "7100000002",
+          "username": "akun_ig_02",
+          "full_name": "Nama Samaran 02",
+          "is_private": false,
+          "is_verified": false,
+          "profile_pic_id": "3300000000000000002_7100000002",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_02.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000002",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000002",
+          "user_id": "7100000002",
+          "text": "Detik-detik air masuk rumah 😢 #banjirjakarta #jakarta",
+          "type": 1,
+          "created_at": 1764487800,
+          "created_at_utc": 1764487800,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000002",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": true,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 2,
+         "product_type": "clips",
+         "image_versions2": {
+          "candidates": [
+           {
+            "width": 1080,
+            "height": 1350,
+            "url": "https://scontent.cdninstagram.example/v/t51/c2_1080.jpg"
+           },
+           {
+            "width": 640,
+            "height": 800,
+            "url": "https://scontent.cdninstagram.example/v/t51/c2_640.jpg"
+           }
+          ]
+         },
+         "original_width": 720,
+         "original_height": 1280,
+         "video_duration": 31.4,
+         "play_count": 125800,
+         "view_count": 0,
+         "video_versions": [
+          {
+           "type": 101,
+           "width": 720,
+           "height": 1280,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c2_720.mp4",
+           "id": "a"
+          },
+          {
+           "type": 102,
+           "width": 480,
+           "height": 854,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c2_480.mp4",
+           "id": "b"
+          }
+         ]
+        }
+       },
+       {
+        "media": {
+         "taken_at": 1764486000,
+         "pk": "3500000000000000003",
+         "id": "3500000000000000003_7100000003",
+         "fbid": "17900000000000003",
+         "device_timestamp": 1764486000000000,
+         "code": "DAnon000003",
+         "caption_is_edited": false,
+         "comment_count": 3,
+         "like_count": 56,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000003",
+          "pk_id": "7100000003",
+          "id": "7100000003",
+          "username": "akun_ig_03",
+          "full_name": "Nama Samaran 03",
+          "is_private": false,
+          "is_verified": false,
+          "profile_pic_id": "3300000000000000003_7100000003",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_03.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000003",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000003",
+          "user_id": "7100000003",
+          "text": "Posko bantuan buka 24 jam. Butuh selimut & susu bayi 🙏 ꦧꦚ꧀ꦗꦶꦂ #banjirjakarta",
+          "type": 1,
+          "created_at": 1764486000,
+          "created_at_utc": 1764486000,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000003",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": false,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 8,
+         "product_type": "carousel_container",
+         "carousel_media_count": 2,
+         "carousel_media": [
+          {
+           "id": "35000000000000000031_1",
+           "pk": "35000000000000000031",
+           "media_type": 1,
+           "image_versions2": {
+            "candidates": [
+             {
+              "width": 1080,
+              "height": 1350,
+              "url": "https://scontent.cdninstagram.example/v/t51/a3_1_1080.jpg"
+             },
+             {
+              "width": 640,
+              "height": 800,
+              "url": "https://scontent.cdninstagram.example/v/t51/a3_1_640.jpg"
+             }
+            ]
+           },
+           "original_width": 1080,
+           "original_height": 1080,
+           "carousel_parent_id": "3500000000000000003_7100000003"
+          },
+          {
+           "id": "35000000000000000032_1",
+           "pk": "35000000000000000032",
+           "media_type": 2,
+           "image_versions2": {
+            "candidates": [
+             {
+              "width": 1080,
+              "height": 1350,
+              "url": "https://scontent.cdninstagram.example/v/t51/a3_2_1080.jpg"
+             },
+             {
+              "width": 640,
+              "height": 800,
+              "url": "https://scontent.cdninstagram.example/v/t51/a3_2_640.jpg"
+             }
+            ]
+           },
+           "video_versions": [
+            {
+             "type": 101,
+             "width": 720,
+             "height": 720,
+             "url": "https://scontent.cdninstagram.example/o1/v/t16/a3_2.mp4",
+             "id": "c"
+            }
+           ],
+           "video_duration": 12.0,
+           "original_width": 720,
+           "original_height": 720,
+           "carousel_parent_id": "3500000000000000003_7100000003"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "feed_type": "media",
+     "explore_item_info": {
+      "num_columns": 3,
+      "total_num_columns": 3,
+      "aspect_ratio": 1,
+      "autoplay": false
+     }
+    }
+   ],
+   "more_available": true,
+   "next_page": 2,
+   "next_media_ids": [
+    3500000000000000001,
+    3500000000000000002,
+    3500000000000000003
+   ],
+   "next_max_id": "QVFBYW5vbg==",
+   "status": "ok"
+  },
+  {
+   "sections": [
+    {
+     "layout_type": "media_grid",
+     "layout_content": {
+      "medias": [
+       {
+        "media": {
+         "taken_at": 1764482400,
+         "pk": "3500000000000000004",
+         "id": "3500000000000000004_7100000004",
+         "fbid": "17900000000000004",
+         "device_timestamp": 1764482400000000,
+         "code": "DAnon000004",
+         "caption_is_edited": false,
+         "comment_count": 0,
+         "like_count": 9,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000004",
+          "pk_id": "7100000004",
+          "id": "7100000004",
+          "username": "akun_ig_04",
+          "full_name": "Nama Samaran 04",
+          "is_private": false,
+          "is_verified": false,
+          "profile_pic_id": "3300000000000000004_7100000004",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_04.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000004",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000004",
+          "user_id": "7100000004",
+          "text": "Pompa air di Pluit belum berfungsi optimal, kata warga #banjirjakarta",
+          "type": 1,
+          "created_at": 1764482400,
+          "created_at_utc": 1764482400,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000004",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": false,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 1,
+         "product_type": "feed",
+         "image_versions2": {
+          "candidates": [
+           {
+            "width": 1080,
+            "height": 1350,
+            "url": "https://scontent.cdninstagram.example/v/t51/p4_1080.jpg"
+           },
+           {
+            "width": 640,
+            "height": 800,
+            "url": "https://scontent.cdninstagram.example/v/t51/p4_640.jpg"
+           }
+          ]
+         },
+         "original_width": 1080,
+         "original_height": 1350
+        }
+       },
+       {
+        "media": {
+         "taken_at": 1764478800,
+         "pk": "3500000000000000005",
+         "id": "3500000000000000005_7100000005",
+         "fbid": "17900000000000005",
+         "device_timestamp": 1764478800000000,
+         "code": "DAnon000005",
+         "caption_is_edited": false,
+         "comment_count": 41,
+         "like_count": 780,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000005",
+          "pk_id": "7100000005",
+          "id": "7100000005",
+          "username": "akun_ig_05",
+          "full_name": "Nama Samaran 05",
+          "is_private": false,
+          "is_verified": true,
+          "profile_pic_id": "3300000000000000005_7100000005",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_05.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000005",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000005",
+          "user_id": "7100000005",
+          "text": "Update genangan Jalan Sudirman pagi ini #banjirjakarta",
+          "type": 1,
+          "created_at": 1764478800,
+          "created_at_utc": 1764478800,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000005",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": true,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 2,
+         "product_type": "clips",
+         "image_versions2": {
+          "candidates": [
+           {
+            "width": 1080,
+            "height": 1350,
+            "url": "https://scontent.cdninstagram.example/v/t51/c5_1080.jpg"
+           },
+           {
+            "width": 640,
+            "height": 800,
+            "url": "https://scontent.cdninstagram.example/v/t51/c5_640.jpg"
+           }
+          ]
+         },
+         "original_width": 720,
+         "original_height": 1280,
+         "video_duration": 31.4,
+         "play_count": 28860,
+         "view_count": 0,
+         "video_versions": [
+          {
+           "type": 101,
+           "width": 720,
+           "height": 1280,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c5_720.mp4",
+           "id": "a"
+          },
+          {
+           "type": 102,
+           "width": 480,
+           "height": 854,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c5_480.mp4",
+           "id": "b"
+          }
+         ]
+        }
+       },
+       {
+        "media": {
+         "taken_at": 1764487800,
+         "pk": "3500000000000000002",
+         "id": "3500000000000000002_7100000002",
+         "fbid": "17900000000000002",
+         "device_timestamp": 1764487800000000,
+         "code": "DAnon000002",
+         "caption_is_edited": false,
+         "comment_count": 210,
+         "like_count": 3400,
+         "has_liked": false,
+         "like_and_view_counts_disabled": false,
+         "can_viewer_reshare": true,
+         "is_paid_partnership": false,
+         "comments_disabled": false,
+         "user": {
+          "pk": "7100000002",
+          "pk_id": "7100000002",
+          "id": "7100000002",
+          "username": "akun_ig_02",
+          "full_name": "Nama Samaran 02",
+          "is_private": false,
+          "is_verified": false,
+          "profile_pic_id": "3300000000000000002_7100000002",
+          "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_02.jpg",
+          "has_anonymous_profile_picture": false,
+          "fbid_v2": "17841400000000002",
+          "account_badges": [],
+          "latest_reel_media": 0
+         },
+         "caption": {
+          "pk": "17800000000000002",
+          "user_id": "7100000002",
+          "text": "Detik-detik air masuk rumah 😢 #banjirjakarta #jakarta",
+          "type": 1,
+          "created_at": 1764487800,
+          "created_at_utc": 1764487800,
+          "content_type": "comment",
+          "status": "Active",
+          "bit_flags": 0,
+          "did_report_as_spam": false,
+          "share_enabled": false,
+          "media_id": "3500000000000000002",
+          "is_covered": false
+         },
+         "usertags": {
+          "in": []
+         },
+         "sponsor_tags": [],
+         "coauthor_producers": [],
+         "has_audio": true,
+         "organic_tracking_token": "anon-tracking",
+         "integrity_review_decision": "pending",
+         "media_type": 2,
+         "product_type": "clips",
+         "image_versions2": {
+          "candidates": [
+           {
+            "width": 1080,
+            "height": 1350,
+            "url": "https://scontent.cdninstagram.example/v/t51/c2_1080.jpg"
+           },
+           {
+            "width": 640,
+            "height": 800,
+            "url": "https://scontent.cdninstagram.example/v/t51/c2_640.jpg"
+           }
+          ]
+         },
+         "original_width": 720,
+         "original_height": 1280,
+         "video_duration": 31.4,
+         "play_count": 125800,
+         "view_count": 0,
+         "video_versions": [
+          {
+           "type": 101,
+           "width": 720,
+           "height": 1280,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c2_720.mp4",
+           "id": "a"
+          },
+          {
+           "type": 102,
+           "width": 480,
+           "height": 854,
+           "url": "https://scontent.cdninstagram.example/o1/v/t16/c2_480.mp4",
+           "id": "b"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "feed_type": "media",
+     "explore_item_info": {
+      "num_columns": 3,
+      "total_num_columns": 3,
+      "aspect_ratio": 1,
+      "autoplay": false
+     }
+    }
+   ],
+   "more_available": false,
+   "next_page": null,
+   "next_media_ids": [
+    3500000000000000004,
+    3500000000000000005,
+    3500000000000000002
+   ],
+   "next_max_id": null,
+   "status": "ok"
+  }
+ ],
+ "comments": [
+  {
+   "pk": "17850000000000001",
+   "user_id": "7100000011",
+   "text": "Semoga cepat surut ya 🙏",
+   "type": 0,
+   "created_at": 1764489300,
+   "created_at_utc": 1764489300,
+   "content_type": "comment",
+   "status": "Active",
+   "bit_flags": 0,
+   "did_report_as_spam": false,
+   "share_enabled": false,
+   "user": {
+    "pk": "7100000011",
+    "pk_id": "7100000011",
+    "id": "7100000011",
+    "username": "akun_ig_11",
+    "full_name": "Nama Samaran 11",
+    "is_private": false,
+    "is_verified": false,
+    "profile_pic_id": "3300000000000000011_7100000011",
+    "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_11.jpg",
+    "has_anonymous_profile_picture": false,
+    "fbid_v2": "17841400000000011",
+    "account_badges": [],
+    "latest_reel_media": 0
+   },
+   "comment_like_count": 1,
+   "has_liked_comment": false,
+   "is_covered": false,
+   "child_comment_count": 0
+  },
+  {
+   "pk": "17850000000000002",
+   "user_id": "7100000012",
+   "text": "Pemprov ke mana?",
+   "type": 0,
+   "created_at": 1764489400,
+   "created_at_utc": 1764489400,
+   "content_type": "comment",
+   "status": "Active",
+   "bit_flags": 0,
+   "did_report_as_spam": false,
+   "share_enabled": false,
+   "user": {
+    "pk": "7100000012",
+    "pk_id": "7100000012",
+    "id": "7100000012",
+    "username": "akun_ig_12",
+    "full_name": "Nama Samaran 12",
+    "is_private": false,
+    "is_verified": false,
+    "profile_pic_id": "3300000000000000012_7100000012",
+    "profile_pic_url": "https://scontent.cdninstagram.example/v/t51/profile_12.jpg",
+    "has_anonymous_profile_picture": false,
+    "fbid_v2": "17841400000000012",
+    "account_badges": [],
+    "latest_reel_media": 0
+   },
+   "comment_like_count": 2,
+   "has_liked_comment": false,
+   "is_covered": false,
+   "child_comment_count": 0
+  }
+ ]
+}

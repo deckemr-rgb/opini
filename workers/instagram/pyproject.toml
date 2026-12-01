@@ -1,0 +1,17 @@
+[project]
+name = "opini-worker-instagram"
+version = "0.1.0"
+description = "Worker eksternal opini untuk Instagram (instagrapi), kontrak JSONL v1"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "instagrapi==3.2.24",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.4"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -168,12 +168,21 @@ func DefaultSpecs() []Spec {
 	return []Spec{
 		mk("twscrape", collect.X, "x", true, true),
 		tiktok,
-		mk("instagrapi", collect.Instagram, "instagram", true, false),
+		instagramSpec(wd, py("instagram")),
 		mk("fbgql", collect.Facebook, "facebook", true, false),
 		mk("threads", collect.Threads, "threads", true, false),
 		{Name: "gplay", Platform: collect.PlayStore, Command: "node",
 			Args: []string{filepath.Join(wd, "node", "playstore.mjs")}, SortModes: []string{"latest", "relevance"}},
 	}
+}
+
+// instagramSpec worker Instagram (workers/instagram, instagrapi; pyproject+uv.lock, venv E:\opini-dataenv\instagram).
+// Hashtag/kata kunci tanpa filter tanggal server: since/until disaring di worker. Sort "latest" = tab recent,
+// "top" = tab top. Threads TIDAK didukung instagrapi (lihat DECISIONS) — kanal threads tetap belum_tersedia.
+func instagramSpec(wd, python string) Spec {
+	return Spec{Name: "instagrapi", Platform: collect.Instagram, Command: python,
+		Args:         pythonArgs(filepath.Join(wd, "instagram", "instagram.py")),
+		NeedsAccount: true, SortModes: []string{"latest", "top"}, AccountRest: Duration(2 * time.Minute)}
 }
 
 // ChannelCollector nama collector eksternal bawaan per kanal.

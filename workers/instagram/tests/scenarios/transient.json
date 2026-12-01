@@ -1,0 +1,7 @@
+{
+ "raise": {
+  "exc": "ClientConnectionError",
+  "msg": "connection reset",
+  "at_call": 1
+ }
+}

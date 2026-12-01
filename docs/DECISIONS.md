@@ -272,3 +272,27 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   akun (MENUNGGU PENGGUNA). Satu run membuka satu Chromium (±300–400 MB RAM) — sesuai batas KONSEP §10 maksimal 2
   worker berbasis browser. Fixture bukan rekaman jaringan langsung (tidak ada akun), melainkan struktur respons
   pustaka yang dianonimkan; ganti dengan rekaman nyata yang dianonimkan setelah akun tersedia.
+
+  tabel status kanal + alarm UI menyusul di Operasional). Bila migrasi FTS ternyata tidak memakai 00006, celah nomor
+  tidak masalah bagi goose; bila FTS memakai 00006 dan DB sudah menerapkan 00007 lebih dulu, goose menolak
+  migrasi "hilang" — gabungkan FTS lebih dulu atau terapkan berurutan.
+
+## ADR-M2-IG — Worker Instagram via instagrapi; Threads tidak didukung (2026-12-01)
+
+- **Konteks:** M2 meminta worker instagrapi (+Threads bila didukung). Belum ada akun media sosial; test tidak boleh
+  login/jaringan.
+- **Keputusan:**
+  - Worker di `workers/instagram/` (pyproject + uv.lock, venv `E:\opini-data\venv\instagram`); spec bawaan
+    `instagrapi` menunjuk `workers\instagram\instagram.py` (bukan `workers\python\instagram.py`), `AccountRest` 2 m.
+  - Sesi hanya dari pool akun (dump_settings instagrapi atau cookie `sessionid`); tanpa login kata sandi.
+  - Query `#tag`/satu kata → feed hashtag; beberapa kata → `fbsearch/reels_serp` lalu hashtag gabungan.
+    Instagram tidak punya pencarian post kata kunci umum di API privat selain Reels SERP.
+  - `raw` dibersihkan dari identitas akun (handle hanya di `author`, yang dienkripsi ingest).
+  - `FeedbackRequired` dipetakan ke exit 11 (akun ditandai), bukan 10, agar akun yang diblok aksi tidak segera
+    dipakai ulang.
+  - **Threads tidak didukung instagrapi** (tidak ada endpoint Threads/barcelona di pustaka 3.2.24); kanal `threads`
+    tetap `belum_tersedia` sampai ada worker terpisah.
+  - Mode uji `OPINI_IG_FAKE` (klien tiruan) aman di produksi karena runner membuang semua env `OPINI_*`.
+- **Konsekuensi:** E2E nyata menunggu akun (dicatat di PROGRESS saat digabung). Skema Reels SERP diurai rekursif
+  (mencari simpul `media` ber-`pk`/`code`/`taken_at`) agar tahan perubahan pembungkus; respons tanpa
+  `status`/`items` → exit 12.
