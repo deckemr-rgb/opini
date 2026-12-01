@@ -467,8 +467,15 @@ ON CONFLICT DO NOTHING`, res.PostPK, string(metrics)); err != nil {
 			return res, fmt.Errorf("post_links: %w", err)
 		}
 	}
-	if res.IsNew || it.Text != "" {
-		if err := upsertRegions(ctx, tx, res.PostPK, it.Title+" . "+it.Text, res.IsNew); err != nil {
+	switch {
+	case res.IsNew:
+		if err := upsertRegions(ctx, tx, res.PostPK, it.Title+" . "+it.Text, true); err != nil {
+			return res, err
+		}
+	case it.Text != "" || strings.TrimSpace(it.Title) != "":
+		// update: judul/teks yang kosong di item dipertahankan dari baris tersimpan (COALESCE di atas),
+		// jadi geoparse dari judul+teks sebagaimana tersimpan, bukan dari item.
+		if err := RefreshRegions(ctx, tx, res.PostPK); err != nil {
 			return res, err
 		}
 	}
@@ -497,10 +504,9 @@ ON CONFLICT DO NOTHING`, res.PostPK, string(metrics)); err != nil {
 
 // upsertRegions geoparse judul+teks (gazetteer cahyadsn/wilayah) → post_regions metode 'teks'. Baris
 // 'teks' lama yang tidak lagi disebut teks terbaru dihapus; metode lain ('profil'/'outlet') tidak disentuh.
-// Dipanggil hanya saat post baru atau teks diganti (update tanpa teks mempertahankan wilayah lama).
-//
-// Jalur lain yang mengganti teks post (mis. enrich artikel di internal/jobs/media.go) memanggil
-// RefreshRegions dalam transaksi yang sama.
+// Dipanggil hanya saat post baru atau judul/teks diganti (update tanpa judul & teks mempertahankan
+// wilayah lama). Update dan jalur lain yang mengganti teks post (mis. enrich artikel di
+// internal/jobs/media.go) lewat RefreshRegions dalam transaksi yang sama.
 func upsertRegions(ctx context.Context, tx pgx.Tx, postPK int64, text string, isNew bool) error {
 	ms := geo.Default().Find(text)
 	if len(ms) == 0 && isNew {
@@ -520,11 +526,6 @@ ON CONFLICT (post_pk, region_code, metode) DO UPDATE SET confidence = EXCLUDED.c
 		return fmt.Errorf("post_regions: %w", err)
 	}
 	return nil
-}
-
-// UpsertRegions mengganti wilayah metode 'teks' post postPK berdasarkan teks (judul + isi) terbaru.
-func UpsertRegions(ctx context.Context, tx pgx.Tx, postPK int64, text string) error {
-	return upsertRegions(ctx, tx, postPK, text, false)
 }
 
 // RefreshRegions geoparse ulang judul+teks post postPK sebagaimana tersimpan di tx (dipanggil setelah

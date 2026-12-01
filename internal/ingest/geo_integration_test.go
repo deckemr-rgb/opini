@@ -70,6 +70,15 @@ func TestUpsertRegionsIntegration(t *testing.T) {
 		t.Fatalf("update tanpa teks menghapus wilayah: %v", got)
 	}
 
+	// regresi: update membawa teks tapi judul kosong → judul tersimpan ("Jakarta Timur") tetap ikut
+	// di-geoparse, wilayah yang hanya ada di judul tidak terhapus
+	tanpaJudul := berita
+	tanpaJudul.Title, tanpaJudul.Text = "", "Wali Kota Bandung mengirim bantuan tambahan."
+	upsert(tanpaJudul)
+	if got, want := regions(r.PostPK), []string{"31.75:teks", "32.73:teks"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("update tanpa judul: %v mau %v", got, want)
+	}
+
 	// teks berubah → wilayah diganti (yang tidak disebut lagi dihapus); metode lain tidak disentuh
 	if _, err := conn.Exec(ctx, `INSERT INTO post_regions (post_pk, region_code, metode) VALUES ($1, '51', 'outlet')`, r.PostPK); err != nil {
 		t.Fatal(err)
