@@ -172,11 +172,11 @@ func checkTestDB(testURL, mainURL string) error {
 	}
 	for _, t := range targets {
 		if t.port == 5433 {
-			return errors.New("riset-bukti menolak DB utama (port 5433): pakai container uji opini-test-*")
+			return errors.New("menolak DB utama (port 5433): pakai container uji opini-test-*")
 		}
 		for _, m := range mains {
 			if t == m {
-				return fmt.Errorf("riset-bukti menolak DB utama (%s:%d sama dengan OPINI_DB_URL): pakai container uji opini-test-*", t.host, t.port)
+				return fmt.Errorf("menolak DB utama (%s:%d sama dengan OPINI_DB_URL): pakai container uji opini-test-*", t.host, t.port)
 			}
 		}
 	}

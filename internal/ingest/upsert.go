@@ -239,6 +239,34 @@ func PublicURL(it collect.RawItem) string {
 	return stripHandle(it.Platform, Canonicalize(it.URL), it.Author.Handle)
 }
 
+// StoredURLs menghitung (source_url, url_public, canonical_url) sebagaimana disimpan Upsert. URL sumber
+// sosial sering memuat handle, maka yang disimpan versi tanpa handle (identitas asli hanya terenkripsi);
+// X & YouTube memakai URL kanonik dari ID konten (watch?v=<id>) yang tanpa handle dan tetap bisa dibuka.
+// Dipakai juga oleh bench muat massal (internal/bench) agar barisnya identik dengan jalur ingest.
+func StoredURLs(it collect.RawItem) (sourceURL, publicURL, canonical string) {
+	publicURL = PublicURL(it)
+	sourceURL = it.URL
+	canonical = Canonicalize(it.URL)
+	if it.Platform == collect.News {
+		return sourceURL, publicURL, canonical
+	}
+	if (it.Platform == collect.X || it.Platform == collect.YouTube) && publicURL != "" {
+		return publicURL, publicURL, publicURL
+	}
+	handle := it.Author.Handle
+	// gagal-tertutup: URL tak aman → pakai URL publik (bisa kosong)
+	if sourceURL = stripHandle(it.Platform, it.URL, handle); sourceURL == "" {
+		sourceURL = publicURL
+	}
+	if canonical = stripHandle(it.Platform, canonical, handle); canonical == "" {
+		canonical = publicURL
+	}
+	return sourceURL, publicURL, canonical
+}
+
+// ImageOf URL gambar utama item (image_url, atau media image/thumbnail pertama).
+func ImageOf(it collect.RawItem) string { return imageOf(it) }
+
 func imageOf(it collect.RawItem) string {
 	if it.ImageURL != "" {
 		return it.ImageURL
@@ -366,7 +394,6 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	if it.URLResolved != nil {
 		resolved = *it.URLResolved
 	}
-	handle := it.Author.Handle
 	textNorm := NormalizeText(it.Text)
 	var contentHash []byte
 	var minhash []int64
@@ -378,24 +405,7 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	if outlet == "" && it.Platform == collect.News {
 		outlet = DomainOf(it.URL)
 	}
-	publicURL := PublicURL(it)
-	sourceURL := it.URL
-	canonical := Canonicalize(it.URL)
-	if it.Platform != collect.News {
-		// URL sumber sosial sering memuat handle; simpan versi tanpa handle (identitas asli hanya terenkripsi).
-		// X & YouTube: URL kanonik dari ID konten (watch?v=<id>) — tanpa handle, dan tetap bisa dibuka.
-		if (it.Platform == collect.X || it.Platform == collect.YouTube) && publicURL != "" {
-			sourceURL, canonical = publicURL, publicURL
-		} else {
-			// gagal-tertutup: URL tak aman → pakai URL publik (bisa kosong)
-			if sourceURL = stripHandle(it.Platform, it.URL, handle); sourceURL == "" {
-				sourceURL = publicURL
-			}
-			if canonical = stripHandle(it.Platform, canonical, handle); canonical == "" {
-				canonical = publicURL
-			}
-		}
-	}
+	sourceURL, publicURL, canonical := StoredURLs(it)
 	img := imageOf(it)
 	metrics := []byte("{}")
 	if len(it.Metrics) > 0 {
