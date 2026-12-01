@@ -533,8 +533,7 @@ def run(client: Any, req: Request, emit: Callable[[dict], None], cancel: threadi
     phases = plan_phases(req.query)
     start_phase, start_max = decode_cursor(req.cursor)
     if start_phase >= len(phases):
-        emit({"type": "done", "count": 0, "truncated": False})
-        return Result()
+        return Result()  # semua fase sudah habis; baris done ditulis pemanggil (tepat satu kali)
     res = Result()
     seen: set = set()
     comment_budget = DEEP_COMMENT_MEDIA_MAX if req.deep else 0
@@ -598,7 +597,7 @@ def _emit_comments(client: Any, m: Any, req: Request, emit: Callable[[dict], Non
     try:
         comments, _ = client.media_comments_chunk(_s(m.id or m.pk), max_amount=DEEP_COMMENTS_PER_MEDIA)
     except Exception as exc:
-        w = classify(exc)
+        w = classify(exc, secret_fragments(req.secret))
         if w.code in (EXIT_RATE_LIMIT, EXIT_ACCOUNT):
             raise
         emit({"type": "log", "level": "warn", "msg": f"komentar post dilewati: {w.msg}"})

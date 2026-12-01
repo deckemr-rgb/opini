@@ -258,3 +258,12 @@ def test_process_bad_input_and_bad_secret():
 def test_process_cancel():
     rc, lines, _ = run_worker("hashtag.json", cancel_after=0)
     assert rc == 0 and lines[-1]["type"] == "done"
+
+
+def test_process_cursor_past_last_phase_single_done():
+    # Cursor fase di luar rencana (mis. checkpoint "fase berikut" setelah limit pada fase terakhir):
+    # worker harus selesai dengan TEPAT satu baris done, dan done adalah baris terakhir.
+    code, lines, err = run_worker("hashtag.json", req={"cursor": W.encode_cursor(1, None)})
+    assert code == 0, err
+    dones = [x for x in lines if x["type"] == "done"]
+    assert len(dones) == 1 and lines[-1]["type"] == "done", lines
