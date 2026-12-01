@@ -158,3 +158,29 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   satu prompt pemanasan. Bila kelak butuh mutu lebih tinggi, uji akurasi E2B vs 9B pada set beranotasi lalu tinjau
   ulang ADR ini. 9B hanya masuk anggaran 7 GB bila VRAM dasar desktop ≤ 2,0 GB.
 
+
+## ADR-015 — Total Explorer dibatasi 10.000, kartu lewat probe `post_pk DESC`, kueri Explorer selalu rencana khusus (2026-12-01)
+- **Konteks:** M0b(5) (BENCH.md) mengukur FTS Explorer pada 1 juta post: p95 kartu + total 35–58 s (bind mount).
+  Penyebabnya, `count(*)` untuk kata umum me-recheck `tsv` ratusan ribu post, sebagian di TOAST. Kartu frasa
+  diestimasi 425 baris padahal 65.597 (selektivitas frasa = perkalian kata), sehingga planner memilih bitmap + recheck
+  semua hit untuk 100 kartu. Target: p95 kartu + total ≤ 2 s hangat dan ≤ 5 s dingin, UI tetap jujur, semantik tetap.
+- **Keputusan:**
+  - Total Explorer = `count(*)` atas subkueri `LIMIT 10001` (`search.ExplorerTotalCap`). Di atas 10.000 UI menulis
+    "lebih dari 10.000 hasil". Estimasi planner tidak dipakai karena bisa meleset 150× dan bukan angka yang jujur.
+    Bila total gagal dihitung, UI menulis "Jumlah hasil tidak tersedia", bukan "0 hasil".
+  - Kueri kartu (`explorerRowsSQL`, juga `/api/posts`) memeriksa dulu 10.000 post terbaru setelah kursor keyset
+    (`search.ExplorerProbeWindow`, `posts_pkey` mundur). Bila ada 100 yang cocok, itulah 100 hasil teratas.
+    Bila tidak, kueri lama dijalankan dalam SQL yang sama (One-Time Filter). Filter, urutan, dan keyset tidak berubah.
+    Ini dibuktikan oleh `TestExplorerFTSIntegration` (600 kombinasi identik dengan kueri lama).
+  - Kueri Explorer memakai `pgx.QueryExecModeExec` (`search.ExplorerExecMode`), yaitu statement tanpa nama sehingga
+    selalu mendapat rencana khusus untuk kata kunci sebenarnya. Rencana generik setelah 5 eksekusi statement ter-cache
+    tidak bisa memakai GIN untuk `$3 = '' OR tsv @@ …`.
+  - Tanpa perubahan skema. `tsv STORAGE MAIN` atau memangkas `tsv` ditolak. Target sudah tercapai tanpa itu. Menerapkan
+    STORAGE MAIN ke data lama butuh penulisan ulang tabel `posts` (4,3 GiB pada 1 juta post) dan semua indeksnya di
+    bawah kunci ACCESS EXCLUSIVE. Memangkas `tsv` artikel mengubah hasil pencarian.
+- **Konsekuensi:** Pada 1 juta post (volume Docker, data dan protokol sama) p95 gabungan turun dari 2,53 s ke 0,12 s
+  (hangat) dan dari 6,50 s ke 1,61 s (dingin, setelah restart + `drop_caches`). Peneliti tidak lagi melihat jumlah
+  persis di atas 10.000 di Explorer. Jumlah persis per sesi tetap ada di KPI halaman hasil (`sessionKPI`, tidak dibatasi,
+  hanya post sesi itu). Kueri tanpa hit sedikit lebih mahal (±30 ms) karena probe 10.000 baris. Untuk kueri menengah
+  (10.000–30.000 hit), total dingin bisa 2–3 s karena 10.001 blok heap dibaca acak. Bila Explorer kelak butuh
+  jumlah persis untuk kata umum, hitung di latar belakang (job River) dan tampilkan terpisah, bukan di jalur request.

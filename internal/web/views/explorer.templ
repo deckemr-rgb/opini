@@ -6,7 +6,7 @@ type ExplorerVM struct {
 	SID      string
 	Channel  string
 	Channels []ChannelOpt
-	Total    string
+	Total    string // "1.234", "lebih dari 10.000" (total dibatasi, ADR-015), atau "" bila gagal dihitung
 	Cards    []CardVM
 	List     ListPageVM
 }
@@ -38,7 +38,13 @@ templ ExplorerPage(p PageVM, vm ExplorerVM) {
 					Terapkan
 				</button>
 			</form>
-			<p class="hint" role="status">{ vm.Total } hasil</p>
+			<p class="hint" role="status">
+				if vm.Total == "" {
+					Jumlah hasil tidak tersedia
+				} else {
+					{ vm.Total } hasil
+				}
+			</p>
 			@SectionCard("Galeri", "24 hasil teratas", 0, "") {
 				if len(vm.Cards) == 0 {
 					@EmptyState("Tidak ada hasil", "Ubah kata kunci atau filter.")

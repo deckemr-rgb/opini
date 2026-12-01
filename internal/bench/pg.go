@@ -45,8 +45,11 @@ type PGParams struct {
 	Queries     []string
 	RowsSQL     string // kueri kartu Explorer (search.ExplorerSQL)
 	CountSQL    string // kueri total Explorer
-	PageSize    int
-	SkipLoad    bool // hanya ukuran + FTS pada data yang sudah ada
+	// ExecMode mode eksekusi pgx kueri Explorer, sama dengan halaman (search.ExplorerExecMode);
+	// 0 = bawaan pool (statement di-cache).
+	ExecMode pgx.QueryExecMode
+	PageSize int
+	SkipLoad bool // hanya ukuran + FTS pada data yang sudah ada
 }
 
 // Validate memeriksa parameter.
@@ -874,6 +877,14 @@ ORDER BY pg_relation_size(ic.oid) DESC`, sizeTables)
 
 // ---------- FTS ----------
 
+// args argumen kueri Explorer, diawali ExecMode bila diisi.
+func (p PGParams) args(a ...any) []any {
+	if p.ExecMode == 0 {
+		return a
+	}
+	return append([]any{p.ExecMode}, a...)
+}
+
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
 func runFTS(ctx context.Context, pool *pgxpool.Pool, p PGParams, log *slog.Logger) (FTSResult, error) {
@@ -885,7 +896,7 @@ func runFTS(ctx context.Context, pool *pgxpool.Pool, p PGParams, log *slog.Logge
 	for run := 0; run < p.FTSRuns; run++ {
 		for qi, q := range p.Queries {
 			t0 := time.Now()
-			rows, err := pool.Query(ctx, p.RowsSQL, "", "", q, "", int64(0), p.PageSize)
+			rows, err := pool.Query(ctx, p.RowsSQL, p.args("", "", q, "", int64(0), p.PageSize)...)
 			if err != nil {
 				return res, fmt.Errorf("fts kartu %q: %w", q, err)
 			}
@@ -901,7 +912,7 @@ func runFTS(ctx context.Context, pool *pgxpool.Pool, p PGParams, log *slog.Logge
 			}
 			d1 := time.Since(t0)
 			t1 := time.Now()
-			if err := pool.QueryRow(ctx, p.CountSQL, int64(0), "", q, "").Scan(&hits[qi]); err != nil {
+			if err := pool.QueryRow(ctx, p.CountSQL, p.args(int64(0), "", q, "")...).Scan(&hits[qi]); err != nil {
 				return res, fmt.Errorf("fts total %q: %w", q, err)
 			}
 			d2 := time.Since(t1)
@@ -938,7 +949,7 @@ func runFTS(ctx context.Context, pool *pgxpool.Pool, p PGParams, log *slog.Logge
 	res.WarmRows, res.WarmCount, res.WarmTotal = distOf(wr), distOf(wc), distOf(wt)
 	if nq > 0 {
 		res.Slowest = p.Queries[slowest]
-		plan, err := explain(ctx, pool, p.CountSQL, int64(0), "", res.Slowest, "")
+		plan, err := explain(ctx, pool, p.CountSQL, p.args(int64(0), "", res.Slowest, "")...)
 		if err != nil {
 			log.Warn("explain kueri terlambat", "err", err)
 		}

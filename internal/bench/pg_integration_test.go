@@ -36,7 +36,7 @@ func TestRunPGKecil(t *testing.T) {
 	}
 	rowsSQL, countSQL, page := search.ExplorerSQL()
 	p := PGParams{N: 1300, UpsertN: 300, ReupsertN: 50, CopyBatch: 400, Workers: 2, Gen: GenParams{Seed: 42},
-		FTSRuns: 2, RowsSQL: rowsSQL, CountSQL: countSQL, PageSize: page}
+		FTSRuns: 2, RowsSQL: rowsSQL, CountSQL: countSQL, ExecMode: search.ExplorerExecMode, PageSize: page}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	res, err := RunPG(ctx, pool, keys, p, log)
 	if err != nil {
