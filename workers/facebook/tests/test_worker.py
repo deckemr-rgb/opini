@@ -306,3 +306,80 @@ def test_process_ok_and_cancel():
     rc, out, _ = run_worker("search.json", {"query": "banjir jakarta", "limit": 100}, cancel_after_first=True)
     lines = _lines(out)
     assert rc == 0 and lines[-1]["type"] == "done" and lines[-1]["count"] <= 6
+
+
+# ---------------------------------------------------------------- klien asli (tanpa jaringan)
+
+
+def _real_client(tmp_path):
+    import facebook as F
+
+    req = W.Request(query="banjir", tmp_dir=str(tmp_path), secret=SECRET)
+    return F, F.RealClient(req)
+
+
+def test_real_client_cookie_memori_dan_filter_serp(tmp_path):
+    from datetime import datetime, timezone
+
+    F, c = _real_client(tmp_path)
+    assert c.ctx.login and c.ctx.session.cookies.get("c_user", domain=".facebook.com") == "900000000099"
+    assert not any(tmp_path.iterdir())  # cookie tidak pernah ditulis ke disk
+    sent = {}
+
+    def fake_post(op, ref, variables):
+        sent.update(op=op, v=json.loads(json.dumps(variables)))
+
+        class R:
+            text = "{}"
+        return R()
+
+    c.ctx.post_graphql = fake_post
+    since = datetime(2026, 11, 24, tzinfo=timezone.utc)
+    until = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    c.search_page("banjir jakarta", "CUR", True, since, until)
+    v = sent["v"]
+    assert sent["op"] == W.OP_SEARCH and v["cursor"] == "CUR" and v["args"]["text"] == "banjir jakarta"
+    f = [json.loads(x) for x in v["args"]["filters"]]
+    assert [x["name"] for x in f] == ["merged_public_posts", "recent_posts", "creation_time"]
+    assert json.loads(f[2]["args"]) == {"start_year": "2026", "start_month": "2026-11", "start_day": "2026-11-24",
+                                        "end_year": "2026", "end_month": "2026-12", "end_day": "2026-12-01"}
+    # VARIABLES kelas pustaka tidak ikut termutasi
+    assert c._serp.VARIABLES["args"]["filters"] == []
+    c.search_page("banjir", None, False, None, None)
+    assert [json.loads(x)["name"] for x in sent["v"]["args"]["filters"]] == ["merged_public_posts"]
+
+
+def test_real_client_hook_429_dan_redirect_login(tmp_path):
+    F, c = _real_client(tmp_path)
+
+    class R:
+        def __init__(self, url, status=200, history=()):
+            self.url, self.status_code, self.history = url, status, list(history)
+
+    with pytest.raises(W.RateLimited):
+        c._hook(R("https://web.facebook.com/api/graphql/", 429))
+    with pytest.raises(W.AccountBlocked):
+        c._hook(R("https://www.facebook.com/checkpoint/1501092823525282/", 200,
+                  [R("https://www.facebook.com/", 302)]))
+    with pytest.raises(W.AccountBlocked):
+        c._hook(R("https://www.facebook.com/login/?next=x"))
+    assert c._hook(R("https://web.facebook.com/api/graphql/")) is not None
+    assert W.classify(W.AccountBlocked("x")).code == W.EXIT_ACCOUNT
+    assert W.classify(W.RateLimited("x")).code == W.EXIT_RATE_LIMIT
+
+
+def test_real_client_timeout_http(tmp_path):
+    F, c = _real_client(tmp_path)
+    assert c.ctx.session.request.keywords["timeout"] == F.RealClient.HTTP_TIMEOUT
+
+
+def test_komentar_gagal_pesan_disensor():
+    class C(fbfake.FakeClient):
+        def comments_page(self, feedback_id, cursor):
+            raise RuntimeError("gagal sesi 900000000099 fr 0anonFrAnon")
+
+    c = C(scenario("deep.json"))
+    logs: list = []
+    W.run(c, W.Request(query="banjir jakarta", deep=True, secret=SECRET), lambda o: None, threading.Event(),
+          lambda lvl, msg: logs.append(msg))
+    assert logs and not any("900000000099" in m or "0anonFrAnon" in m for m in logs)

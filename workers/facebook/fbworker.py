@@ -609,7 +609,7 @@ def _emit_comments(client: Any, post: dict, req: Request, emit: Callable[[dict],
         _sleep(cancel)
         page = parse_payload(client.comments_page(feedback_id_for(post["native_id"]), None), OP_COMMENTS)
     except Exception as exc:  # noqa: BLE001
-        w = classify(exc)
+        w = classify(exc, secret_fragments(req.secret))  # pesan pustaka bisa memuat nilai cookie
         if w.code in (EXIT_PLATFORM, EXIT_RETRY):  # komentar gagal tidak menggagalkan post
             log("warn", f"komentar post dilewati: {w.msg}")
             return 0

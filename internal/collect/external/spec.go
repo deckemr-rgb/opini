@@ -171,7 +171,7 @@ func DefaultSpecs() []Spec {
 }
 
 // facebookSpec worker Facebook (workers/facebook, facebook-gql-scraper; pyproject+uv.lock, venv
-// E:\opini-dataenvacebook). Pencarian post publik lewat SERP GraphQL dengan sesi cookie dari pool.
+// E:\opini-data\venv\facebook). Pencarian post publik lewat SERP GraphQL dengan sesi cookie dari pool.
 // Filter tanggal server tidak dijamin, jadi since/until disaring di worker (DateFilter=false). Sort "latest" =
 // filter recent_posts, "top" = relevansi. Jeda istirahat akun 3 m untuk menekan risiko checkpoint.
 func facebookSpec(wd, python string) Spec {
