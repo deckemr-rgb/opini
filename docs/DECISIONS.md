@@ -89,3 +89,41 @@ HMAC-SHA256(kunci_scope, platform:handle))`; view analisis/coder/ekspor hanya me
 - **Keputusan:** pengguna memilih folder `E:\tools\go\` di wizard MSI. `setup-e-drive.ps1` menambah `E:\go\bin` ke
   PATH user (untuk `templ`, `sqlc`, `goose`, `staticcheck` hasil `go install`).
 - **Konsekuensi:** `opini doctor` memeriksa `go env GOROOT` berada di E:.
+
+## ADR-013 — Kanal berita & kedalaman mode Riset: penundaan pelengkap 6 s, GNews dilewati di Riset, kedalaman per mode (2026-12-01)
+Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
+- **Konteks:** (1) Kartu GDELT/GNews tanpa gambar memenuhi 24 slot carousel sebelum portal (bergambar, URL asli)
+  sempat mengisi. (2) Di mode Riset, tautan perantara Google News (native_id = URL news.google.com, belum
+  di-resolve) membuat artikel yang sama dengan hasil portal menjadi baris ganda: percobaan 1 bukti Riset
+  (docs/RISET-BUKTI.md) memberi **27 judul identik** pasangan gnews+portal. (3) Review M1 r2 (K-07, P-11, F/P-1,
+  F/P-2): kedalaman Riset (paging dalam portal, 4 pencarian yt-dlp) dipicu besarnya Limit — mode Cepat dengan
+  target besar ikut lambat; target Riset berlaku penuh untuk setiap run varian (8 varian → 36 proses yt-dlp);
+  job Riset panjang memonopoli 6 slot antrean collect dan limiter portal FIFO bersama.
+- **Keputusan:**
+  - Bila collector `portal` ikut berjalan, job gdelt/gnews dijadwalkan `search.PelengkapDelay` = 6 s setelah
+    sesi dibuat (semua mode). Urutan tampilan tetap portal > gdelt > gnews.
+  - Mode Riset melewati GNews bila collector `portal` terdaftar (`risetSkipGNews`); mode Cepat tetap memakainya.
+  - Kedalaman ditentukan MODE, bukan target: `collect.Request.Deep` / `jobs.CollectArgs.Deep` = mode Riset DAN
+    query utama (tanpa varian) DAN collector portal/ytdlp. Run varian Riset dan semua run Cepat memakai jalur
+    dangkal (portal `DefaultMaxPages`, YouTube `ytsearch≤100`) berapa pun target-nya. Target slider Cepat
+    (10–2000) tidak diubah di sini (form bukan milik agen ini); target besar di Cepat kini hanya menaikkan batas
+    item, tidak memicu paging dalam.
+  - Run Deep masuk antrean terpisah `collect_riset` (MaxWorkers 2); worker yang mengonsumsi `collect` juga
+    mengonsumsi `collect_riset`. Limiter portal punya dua kelas: run Cepat `Wait` (FIFO), paging Riset `WaitLow`
+    (hanya mengambil slot bebas yang tidak ditunggu run Cepat) — run Cepat paling lama menunggu ±1 interval.
+  - Proses yt-dlp dibatasi semafor global 2 per proses; tiap pencarian ≤ 100 s; hasil tiap pencarian langsung
+    dikirim (tidak ditahan sampai 4 pencarian selesai).
+  - Portal 429/403: limiter bersama ditunda (Retry-After atau 60 s) dan circuit breaker portal terbuka ≥ 5 menit
+    sehingga run lain (varian/sesi lain) berhenti mencoba portal itu. Run yang tertahan breaker menerima jenis galat
+    yang sama dengan pemicunya: dibuka 429 → `ErrRateLimit`, dibuka 403 → `ErrBanned` (429 sesudahnya tidak
+    menurunkan breaker 403 menjadi rate limit).
+  - Rentang Riset di masa lalu: halaman portal yang seluruhnya lebih baru dari `until` dilewati (tidak menghentikan
+    paging, maks 60 halaman; bila rentang tak tercapai → galat eksplisit). YouTube memakai operator kueri
+    `after:`/`before:` dan perkiraan tanggal kasar di luar rentang dicatat `unknown` alih-alih membuang video.
+    Video seperti itu TIDAK dihitung sebagai item dalam rentang: `opini riset-bukti` memisahkan tiap item sesi ke
+    kelas `dalam_rentang` (exact/relative di dalam rentang, day ±1 hari), `tanggal_tak_terverifikasi` (created_at
+    kosong/presisi unknown) dan `luar_rentang`, per collector dan total; angka bukti utama = `dalam_rentang`.
+- **Konsekuensi:** carousel terisi kartu bergambar dulu; kartu GDELT/GNews baru dikoleksi ≥ 6 s setelah submit.
+  Sesi Riset tidak memakai Google News (sumber §5.4C no. 2) selama portal tersedia — cakupan berita Riset =
+  portal + GDELT. Varian Riset dangkal (cakupan varian lebih sedikit, tetapi beban tidak berlipat per varian).
+  Riset bisa lebih lama mengantre (2 slot) tetapi tidak lagi menahan Cepat.

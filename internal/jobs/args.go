@@ -10,32 +10,44 @@ import (
 
 // Nama antrean.
 const (
-	QueueCollect     = "collect"
-	QueueIngest      = "ingest"
-	QueueEnrich      = "enrich_article"
-	QueueThumbs      = "thumbs"
-	QueueLinkResolve = "linkresolve"
+	QueueCollect = "collect"
+	// QueueCollectRiset antrean run Riset yang panjang (paging dalam portal, pencarian YouTube berlapis),
+	// terpisah dari collect agar run Cepat tidak menunggu slot yang dimonopoli job Riset (F/P-2, ADR-013).
+	QueueCollectRiset = "collect_riset"
+	QueueIngest       = "ingest"
+	QueueEnrich       = "enrich_article"
+	QueueThumbs       = "thumbs"
+	QueueLinkResolve  = "linkresolve"
 )
 
 // DefaultQueues antrean yang dikonsumsi opini.exe beserta MaxWorkers.
 var DefaultQueues = map[string]int{
-	QueueCollect:     6,
-	QueueIngest:      2,
-	QueueEnrich:      8,
-	QueueThumbs:      8,
-	QueueLinkResolve: 4,
+	QueueCollect: 6,
+	// QueueCollectRiset kecil: membatasi job Riset panjang yang berjalan bersamaan (RAM, beban portal/YouTube).
+	QueueCollectRiset: 2,
+	QueueIngest:       2,
+	QueueEnrich:       8,
+	QueueThumbs:       8,
+	QueueLinkResolve:  4,
 }
 
 // CollectArgs menjalankan satu collection_runs.
 type CollectArgs struct {
 	RunID int64 `json:"run_id"`
+	// Deep = run berkedalaman Riset (collect.Request.Deep): diteruskan ke collector dan dijalankan di
+	// antrean QueueCollectRiset. Diisi search.CreateSession (mode Riset, query utama, portal/ytdlp).
+	Deep bool `json:"deep,omitempty"`
 }
 
 func (CollectArgs) Kind() string { return "collect" }
 
-// InsertOpts default job collect.
-func (CollectArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: QueueCollect, MaxAttempts: 3, Priority: 1}
+// InsertOpts default job collect: run Deep ke antrean collect_riset, selain itu collect.
+func (a CollectArgs) InsertOpts() river.InsertOpts {
+	q := QueueCollect
+	if a.Deep {
+		q = QueueCollectRiset
+	}
+	return river.InsertOpts{Queue: q, MaxAttempts: 3, Priority: 1}
 }
 
 // ThumbsArgs mengunduh & memproses satu gambar img_cache.

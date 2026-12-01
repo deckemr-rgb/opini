@@ -443,3 +443,78 @@ func TestPlanRunsRisetGNews(t *testing.T) {
 		t.Fatalf("cepat: gnews=%v portal=%v", g, p)
 	}
 }
+
+// TestPlanRunsDeep (K-07/P-11, F/P-1): kedalaman Riset ditentukan mode (bukan target) dan hanya untuk
+// query utama portal/ytdlp; run varian & GDELT per hari dangkal; mode Cepat target besar tetap dangkal.
+func TestPlanRunsDeep(t *testing.T) {
+	collect.Override("portal", &fakeCollector{name: "portal", platform: collect.News})
+	t.Cleanup(func() { collect.Override("portal", nil) })
+	now := time.Now()
+	plan := func(mode string) []runSpec {
+		return planRuns(CreateReq{Query: "banjir", Variants: []string{"banjir bandang", "rob"}, Mode: mode,
+			Channels: []string{"news", "youtube"}, Since: now.Add(-48 * time.Hour), Until: now,
+			Targets: map[string]int{"news": MaxTarget, "youtube": 1500}})
+	}
+	deep := map[string]int{}
+	for _, rs := range plan(ModeRiset) {
+		if rs.deep {
+			deep[rs.collector]++
+			if rs.variant != "" {
+				t.Fatalf("run varian %q deep", rs.variant)
+			}
+		}
+	}
+	if deep["portal"] != 1 || deep["ytdlp"] != 1 || len(deep) != 2 {
+		t.Fatalf("riset deep = %v, mau satu portal + satu ytdlp", deep)
+	}
+	for _, rs := range plan(ModeCepat) {
+		if rs.deep {
+			t.Fatalf("cepat target besar: run %s deep", rs.collector)
+		}
+	}
+}
+
+// TestCreateSessionRisetQueue (F/P-2, K-07): CreateSession mode Riset meneruskan Deep ke job dan
+// menaruh run deep di antrean collect_riset; run lain (varian, gdelt) di collect.
+func TestCreateSessionRisetQueue(t *testing.T) {
+	e := setupDB(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	collect.Override("portal", &fakeCollector{name: "portal", platform: collect.News})
+	t.Cleanup(func() { collect.Override("portal", nil) })
+	rc, err := jobs.NewClientWith(&jobs.Deps{DB: e.pool, Keys: testKeys(t)}, map[string]int{jobs.QueueCollect: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	sid, err := CreateSession(ctx, e.pool, rc, 0, CreateReq{Query: "banjir", Variants: []string{"rob"}, Mode: ModeRiset,
+		Channels: []string{"news", "youtube"}, Since: now.Add(-24 * time.Hour), Until: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.pool.Query(ctx, `SELECT cr.collector, COALESCE(cr.variant,''), j.queue, COALESCE((j.args->>'deep')::bool, false)
+		FROM river_job j JOIN collection_runs cr ON cr.id = (j.args->>'run_id')::bigint
+		WHERE cr.search_session_id = $1::uuid`, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	deepQ := 0
+	for rows.Next() {
+		var col, variant, queue string
+		var deep bool
+		if err := rows.Scan(&col, &variant, &queue, &deep); err != nil {
+			t.Fatal(err)
+		}
+		wantDeep := variant == "" && (col == "portal" || col == "ytdlp")
+		if deep != wantDeep || (queue == jobs.QueueCollectRiset) != wantDeep {
+			t.Errorf("%s varian=%q: deep=%v antrean=%s", col, variant, deep, queue)
+		}
+		if deep {
+			deepQ++
+		}
+	}
+	if deepQ != 2 {
+		t.Fatalf("run deep = %d, mau 2 (portal + ytdlp query utama)", deepQ)
+	}
+}
