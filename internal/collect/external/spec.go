@@ -159,9 +159,15 @@ func DefaultSpecs() []Spec {
 		return Spec{Name: name, Platform: platform, Command: py(kanal), Args: pythonArgs(pyScript(kanal)),
 			NeedsAccount: acct, DateFilter: date, SortModes: []string{"latest", "top"}}
 	}
+	// TikTok: workers/tiktok/tiktok.py (pyproject + uv.lock sendiri). Hanya urutan relevansi platform; filter
+	// tanggal dilakukan worker di sisi klien (date_filter=false karena tidak memperdalam pencarian).
+	tiktok := mk("tiktokapi", collect.TikTok, "tiktok", true, false)
+	tiktok.Args = pythonArgs(filepath.Join(wd, "tiktok", "tiktok.py"))
+	tiktok.SortModes = []string{"relevance"}
+	tiktok.MaxPerQuery = 5000
 	return []Spec{
 		mk("twscrape", collect.X, "x", true, true),
-		mk("tiktokapi", collect.TikTok, "tiktok", true, false),
+		tiktok,
 		mk("instagrapi", collect.Instagram, "instagram", true, false),
 		mk("fbgql", collect.Facebook, "facebook", true, false),
 		mk("threads", collect.Threads, "threads", true, false),

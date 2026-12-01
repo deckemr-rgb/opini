@@ -181,3 +181,16 @@ Semua dependensi Python di-pin di `workers/x/uv.lock` (hash sha256 per wheel/sdi
 | httpx / loguru / aiosqlite / fake-useragent / beautifulsoup4 / pyotp / py-machineid (transitif) | 0.29.0 / 0.8.0 / 0.22.1 / 2.2.0 / 4.15.0 / 2.12.2 / 1.0.0 | 2026-12-01 | PyPI | BSD-3-Clause / MIT / MIT / Apache-2.0 / MIT / MIT / MIT | hash di `uv.lock` |
 | pytest (grup dev) | 8.4.2 | 2026-12-01 | https://pypi.org/project/pytest/8.4.2/ | MIT | wheel = `872f880de3fc3a5bdc88a11b39c9710c3497a547cfa9320bc3c5e62fbf272e79` |
 | Fixture sumber `tests/mocked-data/raw_search.json` (repo twscrape, tag v0.21.1) | v0.21.1 | 2026-12-01 | https://github.com/vladkens/twscrape/blob/v0.21.1/tests/mocked-data/raw_search.json | MIT | sha256 asli = `14abeb93ddef1301f56db0eaaad85723d183abe8b0e0413323c47f9e1f7eda49`; TIDAK disimpan apa adanya — dianonimkan (`workers/x/tools/anonymize_fixture.py`, daftar-izin kunci struktural) menjadi `workers/x/tests/data/search_p{1,2}.json`, lalu diputar ulang lewat worker (`tools/record_fixtures.py`) menjadi `testdata/x/*.jsonl`. |
+
+## Tambahan agen M2 TikTok (worker `tiktokapi`, `workers/tiktok`)
+
+Dipasang 2026-12-01 dengan `uv sync` (Python 3.12.13 uv, venv `E:\opini-data\venv\tiktok`, cache `E:\uv\cache`).
+Versi di-pin di `workers/tiktok/pyproject.toml` dan dikunci `workers/tiktok/uv.lock` (sha256 semua wheel/sdist di sana).
+
+| Pustaka | Versi | Lisensi | sha256 sdist (PyPI) | Catatan |
+|---|---|---|---|---|
+| TikTokApi (davidteather) | 7.3.6 | MIT | `c87096ce412b7c91008243477f62eedd968be720cefca2d598a2fcce3edb93ce` | sesi Playwright + penandatanganan X-Bogus; endpoint `api/search/item/full/`, `api/challenge/detail/`, `api/challenge/item_list/` |
+| yt-dlp | 2026.11.23 | Unlicense | `1db83772a8de7855a2dab551a94d7f617c88629dfdf506531c06b369b47f88a4` | hanya pengayaan cover/audio bila respons TikTok tanpa cover (maks 10/run, tanpa unduh) |
+| playwright (dependensi TikTokApi) | 1.65.2 | Apache-2.0 | `8b031f81de9cdbe8550d8fe8b58dba47d96239e53177ee4cd47dab0fff07a87e` | browser: `python -m playwright install chromium` → `E:\opini-data\ms-playwright` (chromium-1255 = Chromium 159.0.8154.6, + headless shell, ffmpeg-1013) |
+| proxyproviders (dependensi TikTokApi) | 0.3.0 | MIT | `d28374c391db5c3fee8ba833bf8907c25579f6a5b8b008233aa7c0f37d4cc692` | tidak dipakai |
+| pytest (dev) | 9.2.0 | MIT | lihat uv.lock | test unit worker |

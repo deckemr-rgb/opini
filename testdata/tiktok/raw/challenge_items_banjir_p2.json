@@ -1,0 +1,585 @@
+{
+ "cursor": "60",
+ "extra": {
+  "fatal_item_ids": [],
+  "logid": "ANON",
+  "now": 1796020320000
+ },
+ "hasMore": false,
+ "itemList": [
+  {
+   "id": "7580000000000205894",
+   "desc": "Update banjir pagi ini, Jl. Kemang Raya tidak bisa dilewati motor #banjirjakarta #infojakarta",
+   "createTime": 1796023600,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002722954",
+    "uniqueId": "pengguna_c890124d",
+    "nickname": "Warga 0D6F",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/3a7193d6091b2b9b9c7123cbc1eb9aee~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/3a7193d6091b2b9b9c7123cbc1eb9aee~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAa50e89d9b4a30675be087310e18ae8d73336cea8",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1667392000
+   },
+   "authorStats": {
+    "followerCount": 1962,
+    "followingCount": 120,
+    "heart": 5026,
+    "heartCount": 5026,
+    "videoCount": 66,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000026",
+    "title": "original sound - pengguna_c890124d",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/92a4a485e5d1152b50eed43ec4ad1739.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/16b21a8857e573d0a76b9675f2b6118b.jpeg",
+    "authorName": "Warga 0D6F",
+    "original": true,
+    "duration": 41
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1486,
+    "shareCount": 56,
+    "commentCount": 111,
+    "playCount": 71000,
+    "collectCount": 38
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Update banjir pagi ini, Jl. Kemang Raya tidak bisa dilewati motor #banjirjakarta #infojakarta",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1486",
+    "shareCount": "56",
+    "commentCount": "111",
+    "playCount": "71000",
+    "collectCount": "38",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1962",
+    "followingCount": "120",
+    "heart": "5026",
+    "heartCount": "5026",
+    "videoCount": "66",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000205894",
+    "height": 1024,
+    "width": 576,
+    "duration": 90,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/ed89c3d6b5ceb43c540c9096e4395df6~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/7e66b22d4e31fa7c48a2de13160d6fc5~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/d3495f7d9d1ae5b4c2e7b2bcd1960d3a",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/415c0b3e06a20eb4e7567f3e5e677648/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/1a20cf48d6c27eb52e39a7d2ec0e39c4/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000213813",
+   "desc": "ꦧꦚ꧀ꦗꦶꦂ ing Semarang uga, mugi enggal surut 🌧️ #banjir #semarang",
+   "createTime": 1796027200,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002827683",
+    "uniqueId": "pengguna_2ca8f432",
+    "nickname": "Warga E3C3",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/68f4d49fa8038e7e3f15dc8a23cfdfb7~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/68f4d49fa8038e7e3f15dc8a23cfdfb7~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAA34caa08d10f6242ebb86248e76636164bd1445ad",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 0
+   },
+   "authorStats": {
+    "followerCount": 1999,
+    "followingCount": 120,
+    "heart": 5027,
+    "heartCount": 5027,
+    "videoCount": 67,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000027",
+    "title": "original sound - pengguna_2ca8f432",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/25616549b384996653e6810f1f2190b2.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/a1a7dd9c9f098d42fdf74982460899db.jpeg",
+    "authorName": "Warga E3C3",
+    "original": true,
+    "duration": 42
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1497,
+    "shareCount": 57,
+    "commentCount": 112,
+    "playCount": 72000,
+    "collectCount": 39
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "ꦧꦚ꧀ꦗꦶꦂ ing Semarang uga, mugi enggal surut 🌧️ #banjir #semarang",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1497",
+    "shareCount": "57",
+    "commentCount": "112",
+    "playCount": "72000",
+    "collectCount": "39",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "1999",
+    "followingCount": "120",
+    "heart": "5027",
+    "heartCount": "5027",
+    "videoCount": "67",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000213813",
+    "height": 1024,
+    "width": 576,
+    "duration": 93,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/f02c465bbc8626047ce0b4cc44a8bedf~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/62f4c37fe186a371147175dffafcaf68~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/54c1c173630826e3bc679de69351a3d7",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/703c9bf41957531bd1f273e909ecdb3e/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/55c2c6f08198b79385d774c56a549d15/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000221732",
+   "desc": "Gimana pemerintah mau atasi banjir kalau sungai masih penuh sampah? #opini #banjir",
+   "createTime": 1796030800,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000002932412",
+    "uniqueId": "pengguna_bf091445",
+    "nickname": "Warga 7751",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/9a7b6ce90c529b6b50df14d993c00844~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/9a7b6ce90c529b6b50df14d993c00844~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAA9214e01cd5376a072dd28ec4072143ed305878eb",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1672576000
+   },
+   "authorStats": {
+    "followerCount": 2036,
+    "followingCount": 120,
+    "heart": 5028,
+    "heartCount": 5028,
+    "videoCount": 68,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000028",
+    "title": "original sound - pengguna_bf091445",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/154c3d70afdea4b7f5099e0631b20e48.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/a23569cc57f667a1b8ea602875bf1065.jpeg",
+    "authorName": "Warga 7751",
+    "original": true,
+    "duration": 43
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1508,
+    "shareCount": 58,
+    "commentCount": 113,
+    "playCount": 73000,
+    "collectCount": 40
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Gimana pemerintah mau atasi banjir kalau sungai masih penuh sampah? #opini #banjir",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1508",
+    "shareCount": "58",
+    "commentCount": "113",
+    "playCount": "73000",
+    "collectCount": "40",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "2036",
+    "followingCount": "120",
+    "heart": "5028",
+    "heartCount": "5028",
+    "videoCount": "68",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000221732",
+    "height": 1024,
+    "width": 576,
+    "duration": 96,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/5904912825f5be2c5a9088d0ee1cbe03~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/9562864c0fd20d384a5459663d132eb5~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/f73ccca5d41085f64ecdcd366f0715c5",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/7f9a9e0a10c7857e2418b881c6c4faf0/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/212f1979862733f7bd4c495460a5823c/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  },
+  {
+   "id": "7580000000000229651",
+   "desc": "Relawan bagi nasi bungkus buat korban banjir Bekasi ❤️ #banjirbekasi #peduli",
+   "createTime": 1796034400,
+   "scheduleTime": 0,
+   "author": {
+    "id": "6900000000003037141",
+    "uniqueId": "pengguna_4ecf3bf8",
+    "nickname": "Warga DFC5",
+    "avatarThumb": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/b808795577c6dc11f9a970d4084b351e~tplv-tiktokx-cropcenter:100:100.jpeg?x-expires=1796500000&x-signature=ANON",
+    "avatarMedium": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-avt-0068/b808795577c6dc11f9a970d4084b351e~tplv-tiktokx-cropcenter:720:720.jpeg?x-expires=1796500000&x-signature=ANON",
+    "signature": "akun anonim untuk fixture",
+    "verified": false,
+    "secUid": "MS4wLjABAAAAf69b7cff7c8477dbc61139566527f15cf42a0ca5",
+    "secret": false,
+    "ftc": false,
+    "relation": 0,
+    "openFavorite": false,
+    "commentSetting": 0,
+    "duetSetting": 0,
+    "stitchSetting": 0,
+    "privateAccount": false,
+    "downloadSetting": 0,
+    "createTime": 1675168000
+   },
+   "authorStats": {
+    "followerCount": 2073,
+    "followingCount": 120,
+    "heart": 5029,
+    "heartCount": 5029,
+    "videoCount": 69,
+    "diggCount": 10,
+    "friendCount": 3
+   },
+   "music": {
+    "id": "7400000000000000029",
+    "title": "original sound - pengguna_4ecf3bf8",
+    "playUrl": "https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/76f303e69287d4f6835c4aaa34a7f5d4.mp3",
+    "coverThumb": "https://p16-sign-sg.tiktokcdn.com/aweme/100x100/ccbc67e5618cedf55383939a12b46300.jpeg",
+    "authorName": "Warga DFC5",
+    "original": true,
+    "duration": 44
+   },
+   "challenges": [
+    {
+     "id": "19271",
+     "title": "banjir",
+     "desc": "",
+     "profileThumb": "",
+     "coverThumb": ""
+    }
+   ],
+   "stats": {
+    "diggCount": 1519,
+    "shareCount": 59,
+    "commentCount": 114,
+    "playCount": 74000,
+    "collectCount": 41
+   },
+   "textExtra": [
+    {
+     "awemeId": "",
+     "start": 0,
+     "end": 7,
+     "hashtagName": "banjir",
+     "hashtagId": "19271",
+     "type": 1,
+     "userId": "",
+     "isCommerce": false,
+     "userUniqueId": "",
+     "secUid": "",
+     "subType": 0
+    }
+   ],
+   "textLanguage": "id",
+   "locationCreated": "ID",
+   "isAd": false,
+   "duetDisplay": 0,
+   "stitchDisplay": 0,
+   "shareEnabled": true,
+   "contents": [
+    {
+     "desc": "Relawan bagi nasi bungkus buat korban banjir Bekasi ❤️ #banjirbekasi #peduli",
+     "textExtra": []
+    }
+   ],
+   "diversificationId": 10002,
+   "statsV2": {
+    "diggCount": "1519",
+    "shareCount": "59",
+    "commentCount": "114",
+    "playCount": "74000",
+    "collectCount": "41",
+    "repostCount": "0"
+   },
+   "authorStatsV2": {
+    "followerCount": "2073",
+    "followingCount": "120",
+    "heart": "5029",
+    "heartCount": "5029",
+    "videoCount": "69",
+    "diggCount": "10",
+    "friendCount": "3"
+   },
+   "video": {
+    "id": "7580000000000229651",
+    "height": 1024,
+    "width": 576,
+    "duration": 99,
+    "ratio": "540p",
+    "cover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/8519f7987822bead348d47d95551e4f2~tplv-tiktokx-origin.image?dr=14575&x-expires=1796500000&x-signature=ANON",
+    "originCover": "https://p16-sign-sg.tiktokcdn.com/tos-alisg-p-0037/abf640fd9c7fa4196d91789f080baf1c~tplv-tiktokx-360p.jpeg",
+    "dynamicCover": "https://p16-sign-sg.tiktokcdn.com/obj/tos-alisg-p-0037/bee1fbde6117aab188f95f35e75d7612",
+    "playAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/83c70cc4a7ee28bcaeabbc6013f1c8a4/?a=1988&bti=ANON&ch=0&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C&cv=1&br=1000&bt=500&ft=ANON&mime_type=video_mp4&qs=0&rc=ANON&l=ANON&btag=e000b8000",
+    "downloadAddr": "https://v16-webapp-prime.tiktok.com/video/tos/alisg/tos-alisg-pve-0037c001/9f4f460c41dc7fd4e9bda197d01b3224/?a=1988&mime_type=video_mp4",
+    "format": "mp4",
+    "videoQuality": "normal",
+    "codecType": "h264",
+    "definition": "540p",
+    "bitrateInfo": [
+     {
+      "Bitrate": 1000000,
+      "QualityType": 20,
+      "GearName": "normal_540_0",
+      "PlayAddr": {
+       "UrlList": [
+        "https://v16-webapp-prime.tiktok.com/video/ANON"
+       ]
+      }
+     }
+    ],
+    "subtitleInfos": [
+     {
+      "LanguageID": "11",
+      "LanguageCodeName": "ind-ID",
+      "Url": "https://v16-webapp.tiktok.com/subtitle/ANON",
+      "Format": "webvtt",
+      "Source": "ASR"
+     }
+    ]
+   }
+  }
+ ],
+ "log_pb": {
+  "impr_id": "ANON"
+ },
+ "statusCode": 0,
+ "status_code": 0,
+ "status_msg": ""
+}

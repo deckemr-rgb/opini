@@ -236,3 +236,39 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 - **Konsekuensi:** Jeda kanal exit 12 hilang saat restart dan tidak dibagi antar-proses (cukup untuk satu laptop;
   tabel status kanal + alarm UI menyusul di Operasional). Migrasi dinomori ulang 00007 → 00006 saat
   digabung ke main (FTS tidak menambah migrasi), sehingga nomor tetap berurutan.
+
+## ADR-M2-TikTok — Worker TikTok (`tiktokapi`): paging sendiri, pemetaan status, cookie (2026-12-01)
+- **Konteks:** PROMPT §M2 meminta worker TikTok-Api (+ yt-dlp untuk cover/audio). `TikTokApi.search.search_type`
+  dan `Hashtag.videos` memaging di dalam generator, sehingga checkpoint per halaman (KONTRAK §3.2) tidak bisa
+  dikirim; pencarian video (`api/search/item/full/`) juga butuh sesi login. Tidak ada akun TikTok untuk uji.
+- **Keputusan:**
+  - Worker `workers/tiktok/tiktok.py` (+ `tiktok_lib.py` bebas jaringan, `tiktok_client.py` pemanggil pustaka) memakai
+    `TikTokApi.make_request` (sesi Playwright + X-Bogus milik pustaka) tetapi **memaging sendiri** dengan endpoint dan
+    parameter yang sama dengan pustaka (`web_search_code` disalin; test memeriksa sama dengan sumber 7.3.6).
+    Cursor opaque = JSON `{v,p(fase),o(offset),r(search_id),h(challenge_id),n}`.
+  - Query `#tag` → hashtag saja; kata kunci → pencarian video; `deep` → pencarian lalu hashtag gabungan kata kunci.
+    Dedup `native_id` dalam run. TikTok hanya urutan relevansi (`sort_modes=["relevance"]`); `since/until` disaring
+    di sisi worker (presisi `exact` dari `createTime`), `date_filter=false`.
+  - Status TikTok → exit: login/sesi (8, 2483, 2484, 10101, 10102 atau pesan "login") → 11; verifikasi/terlalu
+    sering (10000, 10003, 10011, 2053), `CaptchaException`, `EmptyResponseException`, `InvalidJSONException` → 10
+    (deteksi bot bersifat sementara; akun dijeda, tidak di-checkpoint); itemStruct tanpa `id`/`author.uniqueId`,
+    `has_more` tanpa cursor maju, kegagalan X-Bogus → 12; browser Playwright belum dipasang, query/cursor buruk → 13;
+    status lain tak dikenal → 1 (bisa diulang; gangguan sesaat tidak menjeda kanal). Hashtag tidak ada → 0 item, exit 0.
+  - Rahasia akun: ekspor cookie JSON (array/`{cookies:[…]}`/objek nama→nilai), cookies.txt Netscape, atau header
+    `Cookie:`; wajib `sessionid` atau `msToken`, selain itu exit 11. `msToken` → `ms_tokens`, sisanya → cookie sesi
+    Playwright. stdout dan stderr (termasuk logger pustaka) melewati redaktor nilai cookie ≥ 6 karakter.
+  - URL: `url` = `https://www.tiktok.com/@<handle>/(video|photo)/<id>`, `url_public` = `…/@_/(video|photo)/<id>` (pola
+    ingest). Media: `video` (playAddr), `thumbnail` (cover), `audio` (music.playUrl), `image` (post foto).
+    `raw` tanpa blok `video/music/author*` (URL bertanda tangan, nama akun) — hanya id/desc/stats/challenges.
+  - yt-dlp hanya dipakai bila item tanpa cover/URL video (maks 10 panggilan per run, `download=False`, tanpa cookie).
+  - Browser Playwright di `E:\opini-data\ms-playwright` (env `PLAYWRIGHT_BROWSERS_PATH`, bawaan worker). Env opsional
+    `TIKTOK_BROWSER` (chromium|firefox|webkit) dan `TIKTOK_HEADLESS=0` lewat `workers.json` `env` bila TikTok
+    menolak headless.
+  - Test tanpa jaringan: klien tiruan dimuat lewat env `OPINI_TIKTOK_FAKE` (runner membuang env `OPINI_*` dari env
+    proses, jadi hanya bisa aktif lewat `Spec.Env` di test). Respons mentah anonim `testdata/tiktok/raw/*.json`
+    (dibangun `workers/tiktok/tests/make_raw.py` mengikuti struktur itemStruct yang dibaca TikTokApi), fixture JSONL
+    `testdata/tiktok/*.jsonl` hasil worker sungguhan (`tests/regen_fixtures.sh`).
+- **Konsekuensi:** Kode status TikTok tidak terdokumentasi resmi; pemetaan di atas perlu diverifikasi saat E2E dengan
+  akun (MENUNGGU PENGGUNA). Satu run membuka satu Chromium (±300–400 MB RAM) — sesuai batas KONSEP §10 maksimal 2
+  worker berbasis browser. Fixture bukan rekaman jaringan langsung (tidak ada akun), melainkan struktur respons
+  pustaka yang dianonimkan; ganti dengan rekaman nyata yang dianonimkan setelah akun tersedia.
