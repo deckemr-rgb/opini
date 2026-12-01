@@ -161,3 +161,20 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M2-FB (worker Facebook, `workers/facebook`)
+
+Python 3.12.13 (uv, `E:\uv\python`), venv `E:\opini-data\venv\facebook`, versi di-pin di `workers/facebook/uv.lock`.
+
+| Pustaka | Versi | Lisensi | Integritas |
+|---|---|---|---|
+| facebook-gql-scraper | 0.12.0 (PyPI, diunggah 2026-11-27; repo XD-MHLOO/facebook-gql-scraper) | MIT | wheel sha256 `e494706aa7b21903b7486b1a81a19dacb63a1f9311a5b230c7ff925f8b62e7ac`, sdist `2c2860683a8071ef81d736627c63833182899a329c679ee0f08622626a18646a` |
+| ↳ mini-racer (V8, penemuan ulang doc_id) | 0.14.1 | ISC | uv.lock (sdist `0df25889b7c4e753520324a1687d85e41f9f64984efa81963339ed400f004d49`) |
+| ↳ pydantic / pydantic-core | 2.14.4 / 2.50.5 | MIT | uv.lock |
+| ↳ requests / urllib3 / certifi | 2.34.2 / 2.8.0 / 2026.11.20 | Apache-2.0 / MIT / MPL-2.0 | uv.lock |
+| ↳ price-parser / iso4217parse | 0.5.1 / 0.6.2 | BSD-3-Clause / MIT | uv.lock |
+| pytest (dev) | 8.3.4 | MIT | uv.lock |
+
+Catatan: pustaka sangat muda (rilis 0.5.1 → 0.12.0 dalam beberapa minggu). Kode sumber wheel 0.12.0 dibaca
+sebelum dipakai (tanpa telemetri; jaringan hanya ke facebook.com/fbcdn.net). Naik versi = baca diff + rekam ulang
+fixture (`workers/facebook/tests/make_scenarios.py` lalu `record_fixtures.py`).

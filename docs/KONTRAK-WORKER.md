@@ -11,7 +11,7 @@ acuannya di `internal/collect/external/testdata/fakeworker/main.go`.
 | x | `twscrape` | `E:\opini-data\venv\x\Scripts\python.exe -I -X utf8 -u workers\python\x.py` | wajib |
 | tiktok | `tiktokapi` | `…\venv\tiktok\Scripts\python.exe -I -X utf8 -u workers\python\tiktok.py` | wajib |
 | instagram | `instagrapi` | `…\venv\instagram\…\python.exe … workers\python\instagram.py` | wajib |
-| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\python\facebook.py` | wajib |
+| facebook | `fbgql` | `…\venv\facebook\…\python.exe … workers\facebook\facebook.py` (lihat `workers/facebook/README.md`) | wajib |
 | threads | `threads` | `…\venv\threads\…\python.exe … workers\python\threads.py` | wajib |
 | playstore | `gplay` | `node workers\node\playstore.mjs` | tidak |
 

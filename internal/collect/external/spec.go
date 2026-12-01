@@ -163,11 +163,21 @@ func DefaultSpecs() []Spec {
 		mk("twscrape", collect.X, "x", true, true),
 		mk("tiktokapi", collect.TikTok, "tiktok", true, false),
 		mk("instagrapi", collect.Instagram, "instagram", true, false),
-		mk("fbgql", collect.Facebook, "facebook", true, false),
+		facebookSpec(wd, py("facebook")),
 		mk("threads", collect.Threads, "threads", true, false),
 		{Name: "gplay", Platform: collect.PlayStore, Command: "node",
 			Args: []string{filepath.Join(wd, "node", "playstore.mjs")}, SortModes: []string{"latest", "relevance"}},
 	}
+}
+
+// facebookSpec worker Facebook (workers/facebook, facebook-gql-scraper; pyproject+uv.lock, venv
+// E:\opini-dataenvacebook). Pencarian post publik lewat SERP GraphQL dengan sesi cookie dari pool.
+// Filter tanggal server tidak dijamin, jadi since/until disaring di worker (DateFilter=false). Sort "latest" =
+// filter recent_posts, "top" = relevansi. Jeda istirahat akun 3 m untuk menekan risiko checkpoint.
+func facebookSpec(wd, python string) Spec {
+	return Spec{Name: "fbgql", Platform: collect.Facebook, Command: python,
+		Args:         pythonArgs(filepath.Join(wd, "facebook", "facebook.py")),
+		NeedsAccount: true, SortModes: []string{"latest", "top"}, AccountRest: Duration(3 * time.Minute)}
 }
 
 // ChannelCollector nama collector eksternal bawaan per kanal.
