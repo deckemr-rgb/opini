@@ -120,7 +120,7 @@ func TestXFixtureContract(t *testing.T) {
 		truncated bool
 		cps       int
 	}{
-		"banjir_latest.jsonl": {30, true, 2},
+		"banjir_latest.jsonl": {30, true, 1}, // limit di tengah halaman 2 → hanya checkpoint halaman 1
 		"rentang_top.jsonl":   {11, false, 1},
 	}
 	files, err := filepath.Glob(filepath.Join(xRepoRoot(t), "testdata", "x", "*.jsonl"))

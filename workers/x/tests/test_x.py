@@ -224,9 +224,44 @@ def test_run_limit_checkpoint_done():
     assert code == 0 and exc is None
     items = [x for x in lines if x["type"] == "item"]
     cps = [x["cursor"] for x in lines if x["type"] == "checkpoint"]
-    assert len(items) == 30 and len(cps) == 2
+    # Limit tercapai di tengah halaman 2 → checkpoint halaman 2 TIDAK dikirim (akan melompati sisa tweet-nya).
+    assert len(items) == 30 and cps == [mapping.next_cursor(P1)]
     assert lines[-1] == {"type": "done", "count": 30, "truncated": True}
     assert api.calls[0]["product"] == "Latest" and "cursor" not in api.calls[0]
+    # Lanjutan dari checkpoint terakhir mencakup sisa halaman 2 yang belum terkirim.
+    sent = {x["native_id"] for x in items}
+    _, _, lines2, _ = run_fake(req(limit=100, cursor=cps[-1]), [P1, P2])
+    rest = {x["native_id"] for x in lines2 if x["type"] == "item"}
+    all_ids = {t.id_str for t in mapping.parse_page(P1, set()) + mapping.parse_page(P2, set())}
+    assert sent | rest == all_ids
+
+
+def test_run_limit_pas_akhir_halaman_checkpoint_dikirim():
+    _, _, lines, _ = run_fake(req(limit=20), [P1, P2])
+    cps = [x["cursor"] for x in lines if x["type"] == "checkpoint"]
+    assert cps == [mapping.next_cursor(P1)] and lines[-1]["count"] == 20
+
+
+def test_tmp_buatan_sendiri_dihapus(monkeypatch, tmp_path):
+    """Tanpa tmp_dir dari runner, folder sementara (berisi SQLite twscrape + cookie) dihapus worker sendiri."""
+    from xworker import main as xmain
+
+    made = []
+    real = xmain.tempfile.mkdtemp
+
+    def mk(**kw):
+        d = real(dir=str(tmp_path), **kw)
+        made.append(d)
+        return d
+
+    monkeypatch.setattr(xmain.tempfile, "mkdtemp", mk)
+    monkeypatch.delenv("XWORKER_REPLAY", raising=False)
+    line = json.dumps({"type": "request", "query": "banjir",
+                       "account": {"id": 1, "label": "a", "secret": "auth_token=x"}}).encode() + b"\n"
+    monkeypatch.setattr(xmain.sys, "stdin", type("S", (), {"buffer": io.BytesIO(line)})())
+    monkeypatch.setattr(xmain, "Emitter", lambda: contract.Emitter(io.BytesIO()))
+    assert xmain.main() == contract.EXIT_BANNED
+    assert made and not os.path.exists(made[0])
 
 
 def test_run_habis_tidak_truncated_dan_top():

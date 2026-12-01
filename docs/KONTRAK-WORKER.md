@@ -135,6 +135,9 @@ retry atau pindah akun:
 {"type":"checkpoint","cursor":"<opaque, mis. token paging>"}
 ```
 
+Bila `limit` tercapai di tengah halaman, checkpoint halaman itu **tidak** dikirim: cursornya akan melompati
+sisa item halaman itu. Lanjutan mengulang halaman tersebut; duplikat tersaring `native_id`.
+
 ### 3.3 `done`
 
 Baris terakhir yang **wajib** pada exit 0:

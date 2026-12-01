@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import math
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -56,15 +57,22 @@ async def collect(req: Request, em: Emitter, src: PageSource) -> bool:
         tweets = parse_page(obj, seen)
         if timeline_tweet_entries(obj) > 0 and not tweets:
             raise PlatformChanged("skema tweet X berubah: entri ada tetapi tidak ada yang bisa diurai")
-        for t in tweets:
+        partial = False
+        for i, t in enumerate(tweets):
             if not in_range(t, req.since, req.until):
                 continue
             em.item(tweet_to_item(t))
             if em.count >= req.limit:
+                partial = i < len(tweets) - 1
                 break
         cur = next_cursor(obj)
-        em.checkpoint(cur)
         pages += 1
+        if partial:
+            # Limit tercapai di tengah halaman: cursor Bottom halaman ini akan melompati sisa tweet-nya, jadi
+            # checkpoint terakhir tetap cursor halaman sebelumnya (lanjutan mengulang halaman ini; duplikat
+            # tersaring native_id).
+            return True
+        em.checkpoint(cur)
         if em.count >= req.limit:
             return True
         if not cur:
@@ -101,10 +109,13 @@ async def run(req: Request, em: Emitter, cancelled: threading.Event, src: PageSo
     return EXIT_OK
 
 
-def _prepare_tmp(req: Request) -> str:
-    d = req.tmp_dir or tempfile.mkdtemp(prefix="opini-x-")
-    os.makedirs(d, exist_ok=True)
-    return d
+def _prepare_tmp(req: Request) -> tuple[str, bool]:
+    """Mengembalikan (folder, dibuat_sendiri). Folder buatan sendiri dihapus worker di akhir karena berisi SQLite
+    twscrape dengan cookie sesi; tmp_dir dari runner dihapus runner."""
+    if req.tmp_dir:
+        os.makedirs(req.tmp_dir, exist_ok=True)
+        return req.tmp_dir, False
+    return tempfile.mkdtemp(prefix="opini-x-"), True
 
 
 def make_source(req: Request, tmp: str) -> PageSource:
@@ -128,8 +139,10 @@ def main() -> int:
         return e.code
     watcher = StdinWatcher(sys.stdin.buffer)
     watcher.start()
+    own_tmp = ""
     try:
-        tmp = _prepare_tmp(req)
+        tmp, own = _prepare_tmp(req)
+        own_tmp = tmp if own else ""
         src = make_source(req, tmp)
         return asyncio.run(run(req, em, watcher.cancelled, src))
     except WorkerError as e:
@@ -139,3 +152,6 @@ def main() -> int:
         traceback.print_exc(file=sys.stderr)
         em.log("error", f"galat tak terduga di worker X: {type(e).__name__}")
         return EXIT_RETRY
+    finally:
+        if own_tmp:
+            shutil.rmtree(own_tmp, ignore_errors=True)
