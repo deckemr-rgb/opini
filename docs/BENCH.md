@@ -964,3 +964,17 @@ bin/opini.exe bench llm --model sealion-e2b:q4_k_m --prompts 20 --warmup 2 --pos
 bin/opini.exe bench llm --model sealion-9b:q4_k_m --prompts 20 --warmup 2 --posts 8 --timeout 15m --json
 E:/Ollama/ollama.exe ps    # saat run: PROCESSOR harus "100% GPU"
 ```
+
+## M3 (embed-lang): smoke test GPU embedding + routing bahasa (2026-12-02, bukan bench penuh)
+
+Image `opini-gpu:m3-embed-lang` (build `deploy/Dockerfile.gpu`, `go vet -tags gpu,ORT` lulus). DB uji
+`opini-test-pg-m3embed` (dihapus setelahnya), 600 post sintetis (id/jv/en). Log: `E:\opini-data\logs\m3-embed-lang-smoke.log`.
+
+| Langkah | Hasil |
+|---|---|
+| `opini lang lingua` | 600 diperbarui (0,3 s): id 200, en 200, ms 200 (teks Jawa terbaca `ms` → ragu) |
+| `opini lang glotlid` (model_v4.ftz) | 200 ragu → `jv` 200 (0,1 s setelah model siap ±10 s); uji kedua 10 post `ms` ragu → `id` 10, 1 job sentimen priority 4 |
+| `opini embed backfill` | 600 post → 2 job `embed` (512 + 88), priority 4 |
+| `worker --queues gpu` (CUDA, `OPINI_GPU_WARM=0`) | sesi ORT e5 dibuat 21,9 s (dingin), job 512 post 23,6 s total termasuk muat model, job 88 post 0,24 s; lalu ORTSlot menutup e5 dan membuat sesi sentimen 8,5 s, 10 post berlabel. 600 baris `embeddings`, dimensi 384, rata-rata norma L2 1,000 |
+
+Throughput penuh dan dampak pergantian sesi sentimen↔embed terhadap sentimen live (≤ 15 s) diukur agen uji terima.

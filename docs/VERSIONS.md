@@ -239,3 +239,32 @@ Tidak ada pustaka baru (importer murni Go stdlib). Struktur yang dibaca diambil 
 |---|---|---|---|
 | digitalmethodsinitiative/zeeschuimer (v1.14.4) | `1df252be7296a5914c34d4f32d2a7fcfb1fa2e0b` | MPL-2.0 | `js/zs-background.js` (field item: nav_index, item_id, timestamp_collected, last_updated, source_platform, source_platform_url, source_url, user_agent, data), `popup/interface.js` `get_ndjson_blob`, `modules/*.js` (ID modul twitter.com, tiktok.com, tiktok-comments, instagram.com, threads.net) |
 | digitalmethodsinitiative/4cat | `407c13ad38b9759c300adf193add29f8f3e2ee9d` | MPL-2.0 | `common/lib/helpers.py` `format_import_item` (`{...data, "__import_meta": {...}}`), `datasources/{twitter-import,tiktok,tiktok_comments,instagram,threads}/search_*.py` `map_item` |
+
+## Tambahan agen M3 EMBED-LANG (embedding e5 + deteksi bahasa)
+
+Tanggal cek: 2026-12-02.
+
+### Modul Go (`go.mod`)
+
+| Nama | Versi | URL | Lisensi | Catatan |
+|---|---|---|---|---|
+| github.com/pemistahl/lingua-go | v1.4.0 (tag 2023-09-05, commit `320c87b00cfb62b6f6cee032f43caa9610b1d18b`; rilis terbaru di proxy.golang.org) | https://proxy.golang.org/github.com/pemistahl/lingua-go/@v/v1.4.0.info | Apache-2.0 | Prefilter bahasa di ingest: hanya id/en/ms, `WithLowAccuracyMode()` (trigram). Ikut menarik shopspring/decimal v1.3.1, golang.org/x/exp, google.golang.org/protobuf (indirect). **Catatan ukuran:** paket ini `//go:embed` seluruh model 75 bahasa (±123 MB zip) sehingga `opini.exe` membesar dari 57,1 MB (m0b-done) menjadi 185,6 MB (diukur 2026-12-02); RAM hanya terpakai untuk model id/en/ms yang dimuat. Lihat ADR-M3-bahasa |
+
+### Worker Python `workers/glotlid` (uv, `uv.lock` di-commit; venv `E:\opini-data\venv\glotlid`)
+
+| Nama | Versi | URL | Lisensi | Catatan |
+|---|---|---|---|---|
+| Python | 3.12 (`requires-python >=3.12,<3.13`; teruji 3.12.13) | — | PSF | |
+| fasttext-turbo | 0.1.1 (wheel cp312 win_amd64, unggah 2026-11-05) | https://pypi.org/project/fasttext-turbo/0.1.1/ | MIT | drop-in `import fasttext`, direkomendasikan model card GlotLID (±3× lebih cepat dari fasttext asli, prediksi sama) |
+| numpy | 2.5.5 (dependensi fasttext-turbo, terkunci di uv.lock) | https://pypi.org/project/numpy/ | BSD-3-Clause | |
+| pytest | 8.4.2 (grup dev) | https://pypi.org/project/pytest/ | MIT | |
+
+### Model
+
+| Model | Revisi HF (sha) | Lisensi | Berkas | sha256 | Lokasi |
+|---|---|---|---|---|---|
+| cis-lmu/glotlid | `e9592e0a9bc3b6f2a946de94faaa188d1dd6f522` (lastModified 2026-11-05) | Apache-2.0 plus notices (`license: other`, `license_name: apache-2.0-plus-notices`; LICENSE di repo HF) | `model_v4.ftz` (101.204.412 B; GlotLID v4 terkuantisasi, 2.060 label; label teratas sama dengan v4 penuh untuk 99,8% baris menurut model card) | `42039e8e9d18a1f75ce334c8aa0b47e8de4b74b887538f0bc7780ab9ae52eab3` (cocok LFS HF) | `E:\opini-data\models\glotlid\e9592e0a\model_v4.ftz` |
+
+Unduh/verifikasi: `opini lang glotlid --download` (URL `https://huggingface.co/cis-lmu/glotlid/resolve/<rev>/model_v4.ftz`,
+sha256 diverifikasi sebelum rename). Konstanta di `internal/lang/glotlid.go`. Embedding memakai
+intfloat/multilingual-e5-small revisi yang sama dengan M0b(2) (di atas), disimpan dengan `embeddings.model_version`.

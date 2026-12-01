@@ -70,6 +70,7 @@ require (
 	github.com/mfridman/interpolate v0.2.0 // indirect
 	github.com/nlnwa/whatwg-url v0.6.2 // indirect
 	github.com/ogen-go/ogen v1.23.0 // indirect
+	github.com/pemistahl/lingua-go v1.4.0 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/riverqueue/river/riverdriver v0.51.2 // indirect

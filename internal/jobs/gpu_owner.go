@@ -5,6 +5,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -23,13 +24,22 @@ type GPUOwnerOptions struct {
 	Probe gpuown.Probe
 	// Sentiment processor encoder; hook Release encoder menutup sesi ORT-nya.
 	Sentiment *SentimentProcessor
+	// Encoders processor encoder ORT lain di proses yang sama (embedding, NER). Koordinator dipasang
+	// ke masing-masing (SetGPU) dan hook Release encoder ikut menutup sesi mereka.
+	Encoders []GPUEncoder
 	// Role awalan InstanceID (bawaan "opini-gpu").
 	Role string
 }
 
+// GPUEncoder processor encoder ORT selain sentimen yang memegang GPU lewat koordinator.
+type GPUEncoder interface {
+	Close() error
+	SetGPU(GPUGate)
+}
+
 // NewGPUOwner merakit koordinator opini-gpu dan memasangnya ke SentimentProcessor:
 //   - Prepare encoder: unload semua model Ollama (keep_alive:0) sebelum VRAM diukur.
-//   - Release encoder: tutup sesi ORT (VRAM kembali sebelum LLM/whisper mengambil alih).
+//   - Release encoder: tutup sesi ORT semua processor encoder (VRAM kembali sebelum LLM/whisper mengambil alih).
 //   - Release llm: unload Ollama (job LLM M5 memakai Acquire(KindLLM)).
 //
 // Mengembalikan nil (tanpa galat) bila tabel lease belum dimigrasi: opini-gpu tetap berjalan dengan
@@ -61,9 +71,26 @@ func NewGPUOwner(ctx context.Context, o GPUOwnerOptions) (*gpuown.Coordinator, e
 		Prepare:  map[gpuown.Kind]gpuown.Hook{gpuown.KindEncoder: unload},
 		Release:  map[gpuown.Kind]gpuown.Hook{gpuown.KindLLM: unload},
 	}
+	var closers []func() error
 	if p := o.Sentiment; p != nil {
-		c.Release[gpuown.KindEncoder] = func(context.Context) error { return p.Close() }
+		closers = append(closers, p.Close)
 		p.GPU = c
+	}
+	for _, e := range o.Encoders {
+		if e == nil {
+			continue
+		}
+		closers = append(closers, e.Close)
+		e.SetGPU(c)
+	}
+	if len(closers) > 0 {
+		c.Release[gpuown.KindEncoder] = func(context.Context) error {
+			var errs []error
+			for _, f := range closers {
+				errs = append(errs, f())
+			}
+			return errors.Join(errs...)
+		}
 	}
 	return c, nil
 }

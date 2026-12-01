@@ -337,3 +337,32 @@ func TestSentimentSnoozeKoordinator(t *testing.T) {
 		t.Fatal("melebihi anggaran bukan snooze")
 	}
 }
+
+// Hook Release encoder menutup sesi SEMUA processor encoder (sentimen + Encoders), dan koordinator
+// terpasang ke masing-masing (merge M3: embedding/NER ikut pemilik tunggal GPU).
+func TestNewGPUOwnerBanyakEncoder(t *testing.T) {
+	u := testpg.Start(t)
+	ctx := context.Background()
+	pool, err := store.Open(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	fc, fe := &fakeClassifier{}, &fakeEmbedder{}
+	p := &SentimentProcessor{cls: fc}
+	ep := &EmbedProcessor{emb: fe}
+	own, err := NewGPUOwner(ctx, GPUOwnerOptions{Pool: pool, Log: slog.New(slog.DiscardHandler), Sentiment: p,
+		Encoders: []GPUEncoder{ep}})
+	if err != nil || own == nil {
+		t.Fatalf("NewGPUOwner: %v %v", own, err)
+	}
+	if p.GPU == nil || ep.GPU == nil {
+		t.Fatal("koordinator mestinya terpasang ke semua encoder")
+	}
+	if err := own.Release[gpuown.KindEncoder](ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !fc.closed || !fe.closed || p.cls != nil || ep.emb != nil {
+		t.Fatalf("semua sesi mestinya ditutup: sentimen=%v embed=%v", fc.closed, fe.closed)
+	}
+}

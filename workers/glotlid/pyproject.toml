@@ -1,0 +1,17 @@
+[project]
+name = "opini-worker-glotlid"
+version = "0.1.0"
+description = "Worker batch GlotLID (deteksi bahasa) untuk opini — kontrak JSONL sederhana"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fasttext-turbo==0.1.1",
+]
+
+[dependency-groups]
+dev = ["pytest==8.4.2"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

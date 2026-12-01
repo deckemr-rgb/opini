@@ -26,6 +26,16 @@ func (fakeSentimentWorker) Work(context.Context, *river.Job[SentimentArgs]) erro
 	return nil
 }
 
+// fakeEmbedWorker pengganti embedWorker (build tag gpu) untuk uji di Windows.
+type fakeEmbedWorker struct {
+	river.WorkerDefaults[EmbedArgs]
+}
+
+func (fakeEmbedWorker) Timeout(*river.Job[EmbedArgs]) time.Duration { return embedTimeout }
+func (fakeEmbedWorker) Work(context.Context, *river.Job[EmbedArgs]) error {
+	return nil
+}
+
 // registered: true bila kind sudah terdaftar (AddWorkerSafely menolak pendaftaran ganda).
 func registered[T river.JobArgs](ws *river.Workers) bool {
 	return river.AddWorkerSafely(ws, &stubWorker[T]{}) != nil
@@ -39,6 +49,7 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 		EnrichArticleArgs{}.Kind(): registered[EnrichArticleArgs],
 		LinkResolveArgs{}.Kind():   registered[LinkResolveArgs],
 		SentimentArgs{}.Kind():     registered[SentimentArgs],
+		EmbedArgs{}.Kind():         registered[EmbedArgs],
 	}
 	if len(checks) != len(allJobKinds) {
 		t.Fatalf("daftar cek %d kind, allJobKinds %d — kind baru belum diuji", len(checks), len(allJobKinds))
@@ -57,7 +68,7 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 func TestWorkerSetsCoverAllKinds(t *testing.T) {
 	d := &Deps{Log: slog.New(slog.DiscardHandler)}
 	coversAll(t, "opini.exe", func() *river.Workers { return mainWorkers(d) })
-	coversAll(t, "opini-gpu", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, d.Log) })
+	coversAll(t, "opini-gpu", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, d.Log) })
 
 	// timeout stub = timeout worker asli (keputusan rescuer sama di kedua proses)
 	if (&thumbsWorker{}).Timeout(nil) != thumbsTimeout || (&enrichWorker{}).Timeout(nil) != enrichTimeout ||
@@ -173,7 +184,7 @@ func TestRescuerTidakMembuangKindProsesLain(t *testing.T) {
 		// konfigurasi sama dengan startGPU (gpu_worker_gpu.go)
 		c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 			Logger:               riverLogger(log),
-			Workers:              gpuWorkers(fakeSentimentWorker{}, log),
+			Workers:              gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, log),
 			Queues:               map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
 			JobTimeout:           sentimentTimeout,
 			RescueStuckJobsAfter: 15 * time.Minute,
