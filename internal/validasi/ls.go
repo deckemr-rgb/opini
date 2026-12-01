@@ -252,6 +252,13 @@ func Pull(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string) (
 				unknown[a.CompletedBy.ID] = true
 				continue
 			}
+			// Satu anotasi LS = satu baris: bila kunci baris berubah (peran coder diganti coder<->adjudikator
+			// atau ls_user_id dipetakan ulang), hapus baris lama ber-ls_annotation_id sama agar indeks unik
+			// annotations_ls_idx tidak menggagalkan seluruh pull.
+			batch.Queue(`
+DELETE FROM annotations WHERE ls_annotation_id = $1
+  AND (post_pk, task, coder_id, is_adjudicated) IS DISTINCT FROM ($2::bigint, $3::text, $4::bigint, $5::boolean)`,
+				a.ID, pk, b.Task, cr.userID, cr.adj)
 			batch.Queue(`
 INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi, is_adjudicated, batch_id, source,
                          ls_annotation_id, lead_time_s, created_at, updated_at)

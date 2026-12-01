@@ -295,6 +295,30 @@ WHERE batch_id='b1' AND source='labelstudio' AND task='sentiment' AND ls_annotat
 	if nAnn != 4 || lbl != "neg" {
 		t.Fatalf("pull ulang: %d anotasi, label coder2 %q", nAnn, lbl)
 	}
+	// Peran coder1 diganti → adjudikator: pull ulang tidak boleh gagal pada indeks unik ls_annotation_id;
+	// baris lama pindah kunci (is_adjudicated = true), jumlah anotasi tetap. Lalu dikembalikan.
+	for _, peran := range []string{"adjudikator", "coder"} {
+		if _, err := validasi.UpsertCoder(ctx, db, "coder1", peran, &ls1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := validasi.Pull(ctx, db, c, "b1"); err != nil {
+			t.Fatalf("pull setelah peran %s: %v", peran, err)
+		}
+		var nC1, nAdjC1 int
+		_ = db.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE a.is_adjudicated) FROM annotations a
+JOIN users u ON u.id=a.coder_id WHERE u.username='coder1'`).Scan(&nC1, &nAdjC1)
+		want := 0
+		if peran == "adjudikator" {
+			want = 2
+		}
+		if nC1 != 2 || nAdjC1 != want {
+			t.Fatalf("peran %s: coder1 %d anotasi, %d adjudikasi (mau 2, %d)", peran, nC1, nAdjC1, want)
+		}
+	}
+	_ = db.QueryRow(ctx, `SELECT count(*) FROM annotations WHERE batch_id='b1'`).Scan(&nAnn)
+	if nAnn != 4 {
+		t.Fatalf("setelah ganti peran: %d anotasi, mau 4", nAnn)
+	}
 	b, _ = validasi.GetBatch(ctx, db, "b1")
 	if b.Status != "beranotasi" || b.LSProjectID == nil || *b.LSProjectID != ps.ProjectID {
 		t.Fatalf("status batch: %+v", b)
