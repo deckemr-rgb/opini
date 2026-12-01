@@ -1,26 +1,32 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**M0a SELESAI (tag `m0a-done`). M0b(1) LULUS. M1 sebagian besar selesai + sentimen GPU live (bagian M3) sudah jalan.**
-Berita (portal/GDELT/GNews) + YouTube, pencarian live SSE, galeri bergambar, chart live, sentimen live via opini-gpu
-(antrean `gpu`), status header DB/GPU/WORKER via detak (`worker_heartbeat`, migrasi 00003), Tautan & Media, Daftar
-padat, Timeline, Explorer dasar, proksi gambar anti-SSRF, ingest+pseudonimisasi, E2E fixture/live/live+gpu.
-Belum: Telegram (ADR-009), bukti Mode Riset ≥1.000 item tanpa duplikat, review r2 → M1 belum di-tag.
+**M1 SELESAI (tag `m1-done`, 2026-12-01 19.05 WIB).** M0a selesai (tag `m0a-done`), M0b(1) lulus.
+Berita (portal/GDELT/GNews) + YouTube + collector Telegram (gotd; bukti live menunggu akun pengguna), pencarian live SSE,
+Mode Riset (antrean `collect_riset`, bukti 7 hari 1.178 item unik, 0 duplikat), galeri, chart live, peta wilayah dari
+geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explorer dasar, proksi gambar anti-SSRF.
+Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
 ## 2. Langkah berikutnya
-1. Bukti Mode Riset 7 hari ≥1.000 item tanpa duplikat (perluas halaman portal di mode riset; GDELT sedang timeout).
-2. Telegram: `opini account add --platform telegram` (OTP oleh pengguna) + collector gotd.
-3. Review adversarial r2 atas perubahan sejak `m0a-done` → perbaikan → tag `m1-done`; lalu M2.
+1. M0b(2–7): e5/NER/NLI, SEA-LION (butuh Ollama), whisper, uji 1 juta post, uji 30 menit.
+2. M2: runner Python/Node, pool akun, kanal X/TikTok/IG/FB/Threads/Play Store, halaman Operasional.
+3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
+   (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
 
 ## 3. Menunggu pengguna
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
-- [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok.
+- [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)
+  karena masuk sleep lalu gagal bangun (Kernel-Power 41, SleepInProgress=5); atur sleep "Never" saat dicolok.
+- [MANUAL] `.	asks.ps1 gpu-up` dengan image `opini-gpu:r2` (container GPU tanpa OPINI_INSTANCE_KEY; kode r2).
 - [MANUAL] (e) Ollama `OllamaSetup.exe /DIR="E:Ollama"` (untuk M0b(3) & M5).
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
-2026-12-01 ~03.27 WIB — E2E final live + GPU (internet nyata, "banjir Jakarta"):
+2026-12-01 19.00 WIB — main setelah merge 4 branch r2 (`3354a6e`): `go build`, `go vet ./...`, `staticcheck ./...` bersih;
+`go test -p 1 -count=1 ./...` lulus (exit 0); `opini e2e` fixture 25/25 lulus (golden URL 44/44: portal 9, GDELT 7,
+GNews 7, YouTube 20; CLS 0,0001; p95 frame 16,7 ms). Review semantik pasca-merge (3 lensa): 0 temuan.
+Riwayat sebelumnya:
 ```
 > binopini.exe e2e --live --gpu --stream 45s   -> 27 lulus, 0 gagal (mode live+gpu, 1m19s)
   time-to-first-card 568 ms | sentimen live 1,9 s (chip >=80% 1,1 s, KPI 1,9 s, chart 1,9 s; 48/48 kartu berchip)
@@ -51,6 +57,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 2026-12-01 19.05 — M1 selesai (tag m1-done): review r2 (25 temuan) → 4 agen perbaikan (riset, telegram, gpu-jobs, geo) → merge + test penuh + E2E 25/25. Dua kali terputus karena laptop sleep.
 - 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.
 - 2026-12-01 03.10 — M0a selesai (tag m0a-done): gelombang 1 (7 agen) + gelombang 2 (4 agen) + review adversarial 3 lensa (29 temuan) + 1 putaran perbaikan (4 agen) + fix regresi YouTube.
 - 2026-12-01 02.00 — M0b(1) LULUS: encoder ONNX di GPU 43× CPU.
