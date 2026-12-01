@@ -140,3 +140,15 @@ func TestFirstLineANSI(t *testing.T) {
 		t.Errorf("FirstLine = %q", got)
 	}
 }
+
+func TestOllamaContainerFixLoopback(t *testing.T) {
+	f := OllamaContainerFix
+	for _, w := range []string{"OLLAMA_HOST=127.0.0.1:11434", "host.docker.internal:11434"} {
+		if !strings.Contains(f, w) {
+			t.Errorf("saran perbaikan tidak memuat %q: %s", w, f)
+		}
+	}
+	if strings.Contains(f, "OLLAMA_HOST=0.0.0.0") {
+		t.Errorf("saran perbaikan tidak boleh membuka Ollama ke LAN: %s", f)
+	}
+}

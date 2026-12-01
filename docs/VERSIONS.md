@@ -37,7 +37,7 @@ diverifikasi lewat `go.sum`).
 | Node.js | v22.23.0 | 2026-12-01 | https://nodejs.org | MIT | `17347995af08dadcc73a1a154f0942559fbc3f37b9ba57d4576b4d2bcb2834a2` | C: (hermes, ADR-004 "!") |
 | ffmpeg (gyan.dev full_build) | 8.1.1 | 2026-12-01 | https://www.gyan.dev/ffmpeg/builds/ | GPL-3.0 (full build) | `09948d4cdd0650da6ff5a87577469f2a218dc2615ae379f8f734d24c49de0f73` | C: (WinGet, ADR-004 "!") |
 | Docker Desktop (engine) | 29.8.2 | 2026-12-01 | https://www.docker.com/products/docker-desktop/ | Docker Subscription Service Agreement | - | VHDX di `E:\DockerDesktopWSL` (ADR-003) |
-| Ollama | belum terpasang | 2026-12-01 | https://ollama.com | MIT | - | rencana `E:\Ollama` |
+| Ollama | 0.40.19 | 2026-12-01 | https://ollama.com (OllamaSetup.exe, ditandatangani Ollama Inc.) | MIT | installer `8B5714E2516809BD8B95D136D42846DF2D98B87DF514CD5508EB69B5E5F43143` | `E:\Ollama` (`/DIR="E:\Ollama"`), model di `E:\opini-data\models\ollama` |
 
 ## Vendor JS & ikon (`web/static/vendor`)
 
@@ -87,3 +87,18 @@ saat pertama kali di-pull.
 | Nama | Versi | Tanggal cek | URL sumber | Lisensi | Catatan |
 |---|---|---|---|---|---|
 | cahyadsn/wilayah (gazetteer ADM1/ADM2) | commit `c2eff0881e3c75b8822f8c84ea9d23affc11aadb` (`db/wilayah.sql`, Kepmendagri 300.2.2-2138/2025, last edit 2026-02-13) | 2026-12-01 | https://github.com/cahyadsn/wilayah | MIT (dicek via GitHub API `/license` + header file; salinan `internal/geo/LICENSE-wilayah.txt`) | sha256 `wilayah.sql` = `c4c3396d9380d4edee072af1d9dff83573b574d7cd00a6562cf82e200e954031`; hanya level 1-2 (38 provinsi + 514 kab/kota, 14 KB) diekstrak ke `internal/geo/wilayah.tsv` dan disematkan (`go:embed`) — tidak perlu unduhan saat setup. Alias & daftar kata umum disusun sendiri di `internal/geo/geo.go`. |
+
+## Model LLM SEA-LION (M0b(3), Ollama)
+
+Dipasang orkestrator 2026-12-01. `ollama pull hf.co/aisingapore/...` berulang kali gagal di CDN Xet
+("max retries exceeded"), jadi GGUF **diunduh langsung** dari Hugging Face pada revisi yang di-pin ke
+`E:\opini-data\models\gguf\`, sha256-nya dicocokkan dengan LFS oid di HF, lalu didaftarkan dengan
+`ollama create <nama> -f Modelfile-<nama>` (Modelfile: `FROM <gguf>` + `PARAMETER num_ctx 4096`;
+file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` / `opini bench llm --model`.
+
+| Nama lokal Ollama | Repo HF @ revisi | File GGUF (sha256 = LFS oid) | Digest Ollama | Arsitektur | Lisensi |
+|---|---|---|---|---|---|
+| `sealion-e2b:q4_k_m` (**bawaan**, ADR-014) | `aisingapore/Gemma-SEA-LION-v5-E2B-GGUF` @ `159dcc2fe2b9d998339dd36fc5721abe2f28c3a5` | `Gemma-SEA-LION-v5-E2B-Q4_K_M.gguf`, 3.427.875.808 B, `f526c36f5df7733c3bc346ba19ca2b25c6a5d34bb972a8e200699d45504fd76e` | `22939310518445e1f147e4eac428e970a34cc9a8bd2532e11524720ab1d65645` | gemma4, 4,6B (E2B), renderer/parser gemma4 bawaan Ollama, thinking (default true → wajib `think:false`) | MIT (kartu model HF) |
+| `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
+
+Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.

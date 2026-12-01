@@ -127,3 +127,34 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   Sesi Riset tidak memakai Google News (sumber §5.4C no. 2) selama portal tersedia — cakupan berita Riset =
   portal + GDELT. Varian Riset dangkal (cakupan varian lebih sedikit, tetapi beban tidak berlipat per varian).
   Riset bisa lebih lama mengantre (2 slot) tetapi tidak lagi menahan Cepat.
+
+## ADR-014 — LLM bawaan SEA-LION E2B, setelan hemat Ollama, OLLAMA_HOST loopback (2026-12-01)
+- **Konteks:** PROMPT M0b(3) meminta Qwen-SEA-LION-v5-9B Q4_K_M dengan cadangan E2B bila tidak muat dalam 6,5–7 GB.
+  Bench (BENCH.md M0b(3)) menunjukkan 9B **muat 100% di GPU** (34/34 layer), tetapi VRAM seluruh GPU naik dari 2,9 ke
+  7,8 GB dari 8,2 GB, sehingga tersisa ±370 MiB. Itu di atas anggaran 6,5–7 GB dan melanggar aturan cadangan "kebutuhan +
+  500 MB" (§3). 9B juga 37 token/detik (2.085 klasifikasi/jam). E2B menghasilkan 91 token/detik (6.193 klasifikasi/jam),
+  VRAM puncak 5,2 GB, dan sama-sama 100% JSON valid. Pengguna meminta laptop tidak dibebani berlebihan.
+- **Keputusan:**
+  - Model bawaan `sealion-e2b:q4_k_m` (Gemma-SEA-LION-v5-E2B Q4_K_M), dapat diganti lewat `OPINI_LLM_MODEL`
+    (`config.DefaultLLMModel`, `config.Config.LLMModel`). `sealion-9b:q4_k_m` tetap terpasang untuk pemakaian manual
+    sampel kecil, tidak dijadikan bawaan. Model dipasang dari GGUF unduhan langsung + `ollama create` karena
+    `ollama pull hf.co/...` gagal di CDN Xet (VERSIONS.md).
+  - Permintaan klasifikasi selalu `think:false` (kedua model punya kapabilitas thinking; Gemma default true) dan
+    `format` = JSON schema, 5–10 post per prompt, `num_ctx` 4096, `temperature` 0. Keluaran divalidasi ulang
+    (`llm.ValidateClassification`) karena skema tidak bisa membatasi jumlah kata.
+  - Setelan hemat Ollama (env pengguna, diatur pengguna/orkestrator, jangan diubah agen):
+    `OLLAMA_MODELS=E:\opini-data\models\ollama` (semua di E:), `OLLAMA_MAX_LOADED_MODELS=1` (VRAM 8 GB tidak cukup
+    untuk dua model + desktop), `OLLAMA_NUM_PARALLEL=1` (satu KV cache; antrean `gpu` memang `MaxWorkers=1`),
+    `OLLAMA_KEEP_ALIVE=2m` (VRAM cepat kembali untuk ONNX/whisper; permintaan tidak mengirim `keep_alive` sendiri
+    dan job ONNX tetap memaksa `keep_alive:0`), `OLLAMA_CONTEXT_LENGTH=4096` (cukup untuk 10 post + jawaban;
+    KV cache kecil), `OLLAMA_FLASH_ATTENTION=1` + `OLLAMA_KV_CACHE_TYPE=q8_0` (KV cache ±separuh fp16).
+  - `OLLAMA_HOST` cukup `127.0.0.1:11434` (bawaan). Docker Desktop meneruskan `host.docker.internal` ke loopback host,
+    sehingga opini-gpu tetap terjangkau (diverifikasi orkestrator dengan `curl` dari container). `0.0.0.0` membuka
+    port 11434 tanpa autentikasi ke seluruh LAN, jadi tidak dipakai. Ini mengubah saran PROMPT §M0a ("atur
+    `OLLAMA_HOST=0.0.0.0:11434`"). Teks perbaikan `opini doctor` (`doctor.OllamaContainerFix`) kini menyarankan
+    127.0.0.1 + host.docker.internal dan diuji tidak menyarankan 0.0.0.0.
+- **Konsekuensi:** Kapasitas LLM ±6.000 klasifikasi/jam per GPU (sintetis, 8 post/prompt). Embedding per-layer E2B
+  memakan ±2,1 GB RAM host saat dimuat. Muat pertama setelah boot bisa lambat (puluhan detik), jadi worker LLM perlu
+  satu prompt pemanasan. Bila kelak butuh mutu lebih tinggi, uji akurasi E2B vs 9B pada set beranotasi lalu tinjau
+  ulang ADR ini. 9B hanya masuk anggaran 7 GB bila VRAM dasar desktop ≤ 2,0 GB.
+
