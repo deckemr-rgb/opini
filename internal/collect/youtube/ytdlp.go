@@ -1,9 +1,12 @@
 // Package youtube: collector YouTube lewat yt-dlp.
-//   - Mode Cepat (Limit ≤ 100): `ytsearch<N>:<q> --flat-playlist -J` (urut relevansi, tanpa tanggal).
-//   - Mode Riset (Limit > 100): beberapa halaman hasil pencarian YouTube dengan filter "tanggal upload"
+//   - Mode Cepat (Request.Deep=false; N = Limit, maks 100): `ytsearch<N>:<q> --flat-playlist -J`
+//     (urut relevansi, tanpa tanggal) — berapa pun target sesi (ADR-013).
+//   - Mode Riset (Request.Deep=true): beberapa halaman hasil pencarian YouTube dengan filter "tanggal upload"
 //     (`/results?search_query=<q>&sp=<filter>`), dipartisi per durasi + satu urut relevansi
 //     (RisetArgSets), `--playlist-end N` (maks RisetMaxLimit) dan `youtubetab:approximate_date` sehingga
 //     setiap video punya perkiraan tanggal upload untuk disaring pasca-ambil terhadap rentang sesi.
+//     Rentang lampau (Until jauh sebelum sekarang): filter "tanggal upload" relatif-ke-sekarang tidak
+//     berguna, jadi kueri diberi operator pencarian YouTube `after:`/`before:` (K-1).
 package youtube
 
 import (
@@ -33,7 +36,20 @@ const (
 	DefaultYtDlpPath = `E:\uv\bin\yt-dlp.exe`
 	// DefaultTempDir TEMP untuk proses yt-dlp (jangan menulis ke C:).
 	DefaultTempDir = `E:\opini-data\tmp`
+	// MaxConcurrent batas proses yt-dlp bersamaan per proses Opini (F/P-1): ±100 MB RAM per proses
+	// Python dan risiko deteksi bot YouTube untuk IP yang sama.
+	MaxConcurrent = 2
+	// pastRangeGap: Until lebih lama dari ini sebelum sekarang = rentang lampau (pakai after:/before:).
+	pastRangeGap = 48 * time.Hour
+	// coarseAge: teks relatif YouTube untuk video lebih tua dari ini berbutir bulan.
+	coarseAge = 28 * 24 * time.Hour
 )
+
+// SearchTimeout batas waktu satu proses yt-dlp (F/P-6). 4 pencarian Riset × 100 s < collectTimeout 8 menit.
+var SearchTimeout = 100 * time.Second
+
+// ytdlpSem semafor global proses yt-dlp (dibagi semua run & sesi dalam satu proses).
+var ytdlpSem = make(chan struct{}, MaxConcurrent)
 
 // Runner menjalankan biner dengan argumen & env, mengembalikan stdout. Bisa diganti di test.
 type Runner func(ctx context.Context, bin string, args, env []string) (stdout, stderr []byte, err error)
@@ -51,7 +67,8 @@ func New() *YtDlp { return &YtDlp{} }
 func (y *YtDlp) Platform() string { return collect.YouTube }
 func (y *YtDlp) Name() string     { return "ytdlp" }
 func (y *YtDlp) Capabilities() collect.Caps {
-	// ytsearch tidak punya filter tanggal → date_filter_supported=false; disaring pasca-ambil.
+	// ytsearch (Cepat) tidak punya filter tanggal → date_filter_supported=false; disaring pasca-ambil.
+	// Jalur Riset memakai filter tanggal upload hanya sebagai penyempit; hasil tetap disaring pasca-ambil.
 	return collect.Caps{DateFilter: false, SortModes: []string{"relevance"}, MaxPerQuery: RisetMaxLimit}
 }
 
@@ -130,6 +147,46 @@ func SearchParam(since, now time.Time, byDate bool, dur int) string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
+// IsPastRange: until lebih dari 48 jam sebelum now (sesi Riset rentang lampau).
+func IsPastRange(until, now time.Time) bool {
+	return !until.IsZero() && now.Sub(until) > pastRangeGap
+}
+
+// dropCoarseDates (rentang lampau): tanggal approximate_date berasal dari teks relatif YouTube; untuk video
+// berumur > 4 minggu teksnya berbutir BULAN ("2 bulan lalu" → tepat 2 bulan sebelum sekarang), jadi
+// tanggalnya tidak bermakna sebagai tanggal hari — video dalam rentang bisa tampak di luar rentang, dan
+// sebaliknya kebetulan jatuh di dalam. Hasil pencarian berlapis after:/before: sudah dibatasi server ke
+// rentang, maka tanggal perkiraan yang berbutir bulan ATAU jatuh di luar rentang (±1 hari) dicatat tidak
+// diketahui (CreatedAt kosong, presisi unknown) alih-alih membuang videonya. Tanggal exact tidak disentuh.
+func dropCoarseDates(items []collect.RawItem, since, until, now time.Time) []collect.RawItem {
+	lo, hi := since.Add(-24*time.Hour), until.Add(24*time.Hour)
+	for i := range items {
+		it := &items[i]
+		if it.CreatedAt.IsZero() || it.CreatedAtPrecision == "exact" {
+			continue
+		}
+		coarse := now.Sub(it.CreatedAt) > coarseAge
+		if coarse || (!since.IsZero() && it.CreatedAt.Before(lo)) || it.CreatedAt.After(hi) {
+			it.CreatedAt = time.Time{}
+			it.CreatedAtPrecision = "unknown"
+		}
+	}
+	return items
+}
+
+// DateQuery menambahkan operator pencarian YouTube after:/before: (tanggal UTC, longgar satu hari di
+// kedua sisi) ke kueri.
+func DateQuery(query string, since, until time.Time) string {
+	q := strings.Join(strings.Fields(query), " ")
+	if !since.IsZero() {
+		q += " after:" + since.UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	}
+	if !until.IsZero() {
+		q += " before:" + until.UTC().AddDate(0, 0, 1).Format("2006-01-02")
+	}
+	return q
+}
+
 // BuildRisetArgs argumen satu pencarian mode Riset: halaman hasil pencarian berfilter tanggal upload
 // (+ durasi), urut terbaru (byDate) atau relevansi.
 func BuildRisetArgs(query string, limit int, since, now time.Time, byDate bool, dur int) []string {
@@ -143,7 +200,15 @@ func BuildRisetArgs(query string, limit int, since, now time.Time, byDate bool, 
 // RisetArgSets daftar pencarian mode Riset. Satu daftar hasil YouTube berhenti di ±250–550 video, jadi
 // hasil dipartisi per durasi (pendek/sedang/panjang, urut terbaru) — tiap partisi daftar terpisah — plus
 // satu pencarian relevansi tanpa partisi. Duplikat antar-pencarian dibuang di Collect.
-func RisetArgSets(query string, limit int, since, now time.Time) [][]string {
+// Rentang lampau (until < now − 48 jam): daftar urut terbaru berfilter "tanggal upload" relatif-ke-now
+// hanya memuat video terbaru dan terpotong sebelum mencapai rentang (K-1), jadi kueri diberi operator
+// `after:`/`before:` (DateQuery; longgar satu hari, disaring tepat oleh FilterByDate) dan filter
+// tanggal upload relatif tidak dipakai.
+func RisetArgSets(query string, limit int, since, until, now time.Time) [][]string {
+	if IsPastRange(until, now) {
+		query = DateQuery(query, since, until)
+		since = time.Time{} // tanpa filter "tanggal upload" relatif-ke-now
+	}
 	return [][]string{
 		BuildRisetArgs(query, limit, since, now, true, DurShort),
 		BuildRisetArgs(query, limit, since, now, true, DurMedium),
@@ -180,6 +245,9 @@ func buildEnv(tempDir string) []string {
 }
 
 // Collect menjalankan yt-dlp, mengurai JSON, menyaring tanggal (bila diketahui), mengirim item.
+// Mode Riset (req.Deep, ADR-013) menjalankan RisetArgSets berurutan; hasil tiap pencarian langsung
+// dikirim ke out (progres live, hasil pencarian yang sudah selesai tidak hilang bila job habis waktu),
+// dan tiap pencarian dibatasi SearchTimeout. Proses yt-dlp dibatasi semafor global (MaxConcurrent).
 func (y *YtDlp) Collect(ctx context.Context, req collect.Request, out chan<- collect.RawItem) (string, error) {
 	q := strings.TrimSpace(req.Query)
 	if v := strings.TrimSpace(req.Variant); v != "" {
@@ -200,15 +268,21 @@ func (y *YtDlp) Collect(ctx context.Context, req collect.Request, out chan<- col
 	if run == nil {
 		run = execRunner
 	}
-	riset := req.Limit > maxLimit
+	riset := req.Deep
+	now := time.Now()
+	past := riset && IsPastRange(req.Until, now)
 	argSets := [][]string{BuildArgs(q, req.Limit)}
 	if riset {
-		argSets = RisetArgSets(q, req.Limit, req.Since, time.Now())
+		argSets = RisetArgSets(q, req.Limit, req.Since, req.Until, now)
 	}
-	var items []collect.RawItem
+	seen := map[string]bool{}
+	sent, parsed := 0, 0
 	var firstErr error
 	for _, args := range argSets {
-		stdout, stderr, err := run(ctx, bin, args, buildEnv(tmp))
+		if req.Limit > 0 && sent >= req.Limit {
+			break
+		}
+		stdout, stderr, err := runOne(ctx, run, bin, args, buildEnv(tmp))
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("ytdlp: dibatalkan: %w", ctx.Err())
 		}
@@ -221,33 +295,50 @@ func (y *YtDlp) Collect(ctx context.Context, req collect.Request, out chan<- col
 			firstErr = cmp.Or(firstErr, err)
 			continue
 		}
-		items = append(items, got...)
+		parsed += len(got)
+		if riset {
+			got = markApprox(got)
+			if past {
+				got = dropCoarseDates(got, req.Since, req.Until, now)
+			}
+		}
+		for _, it := range FilterByDate(got, req.Since, req.Until) {
+			if req.Limit > 0 && sent >= req.Limit {
+				break
+			}
+			if seen[it.NativeID] {
+				continue // hasil pencarian berhalaman bisa memuat video yang sama dua kali
+			}
+			seen[it.NativeID] = true
+			sent++
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case out <- it:
+			}
+		}
 	}
-	if len(items) == 0 && firstErr != nil {
+	if parsed == 0 && firstErr != nil {
 		return "", firstErr
 	}
-	if riset {
-		items = markApprox(items)
-	}
-	items = FilterByDate(items, req.Since, req.Until)
-	seen := map[string]bool{}
-	sent := 0
-	for _, it := range items {
-		if req.Limit > 0 && sent >= req.Limit {
-			break
-		}
-		if seen[it.NativeID] {
-			continue // hasil pencarian berhalaman bisa memuat video yang sama dua kali
-		}
-		seen[it.NativeID] = true
-		sent++
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case out <- it:
-		}
-	}
 	return "", nil
+}
+
+// runOne menjalankan satu pencarian yt-dlp di bawah semafor global dan batas waktu SearchTimeout.
+func runOne(ctx context.Context, run Runner, bin string, args, env []string) ([]byte, []byte, error) {
+	select {
+	case ytdlpSem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
+	defer func() { <-ytdlpSem }()
+	sctx, cancel := context.WithTimeout(ctx, SearchTimeout)
+	defer cancel()
+	stdout, stderr, err := run(sctx, bin, args, env)
+	if err != nil && ctx.Err() == nil && errors.Is(sctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("pencarian melewati batas %s: %w", SearchTimeout, err)
+	}
+	return stdout, stderr, err
 }
 
 func classifyErr(err error, stderr []byte) error {

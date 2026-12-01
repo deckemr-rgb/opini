@@ -10,9 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gocolly/colly/v2"
@@ -31,12 +34,20 @@ const (
 	// DefaultInterval jeda minimum antar-request ke portal yang sama.
 	DefaultInterval = time.Second
 	defaultTimeout  = 15 * time.Second
-	// DeepLimit ambang Limit per portal yang mengaktifkan paging dalam (mode Riset): halaman ke-2..N
-	// diambil sampai Limit terpenuhi, halaman keluar rentang tanggal, atau RisetMaxPages.
-	// Limit di bawah ambang (mode Cepat) tetap memakai MaxPages — Cepat tidak melambat.
+	// DeepLimit ambang Limit per portal minimum untuk paging dalam. Paging dalam hanya aktif bila
+	// Request.Deep (mode Riset, ADR-013) DAN Limit ≥ DeepLimit: halaman ke-2..N diambil sampai Limit
+	// terpenuhi, halaman lebih tua dari rentang, atau RisetMaxPages. Mode Cepat selalu memakai MaxPages
+	// berapa pun Limit-nya — Cepat tidak melambat.
 	DeepLimit = 100
-	// RisetMaxPages batas atas halaman per portal pada paging dalam.
+	// RisetMaxPages batas atas halaman per portal pada paging dalam (termasuk halaman yang dilewati
+	// karena seluruhnya LEBIH BARU dari rentang, mis. sesi Riset rentang lampau).
 	RisetMaxPages = 60
+	// PenaltyDefault jeda limiter bila portal membalas 429/403 tanpa Retry-After.
+	PenaltyDefault = 60 * time.Second
+	// BreakerCooldown lama circuit breaker portal terbuka setelah 429/403: semua run (varian, sesi lain)
+	// berhenti mencoba portal itu selama jeda ini.
+	BreakerCooldown = 5 * time.Minute
+	maxPenalty      = 15 * time.Minute
 )
 
 // Options konfigurasi bersama collector portal.
@@ -80,6 +91,11 @@ type Collector struct {
 	Site    Site
 	Opts    Options
 	limiter *news.Limiter
+
+	mu        sync.Mutex
+	openUntil time.Time       // circuit breaker: portal tidak dicoba sampai waktu ini (setelah 429/403)
+	openErr   error           // galat pemicu (untuk pesan)
+	openKind  collect.ErrKind // jenis galat pemicu: ErrRateLimit (429) atau ErrBanned (403)
 }
 
 // New membuat collector satu portal.
@@ -104,10 +120,11 @@ func (c *Collector) maxPages() int {
 	return DefaultMaxPages
 }
 
-// pagesFor jumlah halaman maksimum untuk limit tertentu: paging dalam bila limit ≥ DeepLimit.
-func (c *Collector) pagesFor(limit int) int {
+// pagesFor jumlah halaman maksimum untuk limit tertentu: paging dalam hanya bila deep (mode Riset)
+// dan limit ≥ DeepLimit; selain itu MaxPages.
+func (c *Collector) pagesFor(limit int, deep bool) int {
 	base := c.maxPages()
-	if limit < DeepLimit {
+	if !deep || limit < DeepLimit {
 		return base
 	}
 	per := max(c.Site.PerPage, 5)
@@ -123,10 +140,47 @@ func SearchTerm(req collect.Request) string {
 	return strings.TrimSpace(req.Query)
 }
 
+// breakerErr galat bila circuit breaker portal sedang terbuka (nil bila tertutup). Jenis galatnya sama
+// dengan pemicu breaker: dibuka oleh 429 → ErrRateLimit, dibuka oleh 403 → ErrBanned — run yang tertahan
+// breaker 403 diperlakukan sama dengan run yang menerima 403 langsung (tidak dicoba ulang sebagai rate limit).
+func (c *Collector) breakerErr() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.openUntil.IsZero() || !time.Now().Before(c.openUntil) {
+		return nil
+	}
+	return &collect.Error{Kind: c.openKind, Err: fmt.Errorf("portal %s: dijeda sampai %s setelah %v",
+		c.Site.Name, c.openUntil.Format("15:04:05"), c.openErr)}
+}
+
+// trip membuka circuit breaker & menunda limiter bersama setelah 429/403 (P-5). kind = jenis galat yang
+// dikembalikan breakerErr selama breaker terbuka; 403 (ErrBanned) tidak diturunkan oleh 429 berikutnya.
+func (c *Collector) trip(kind collect.ErrKind, err error, retryAfter time.Duration) {
+	pen := PenaltyDefault
+	if retryAfter > 0 {
+		pen = min(retryAfter, maxPenalty)
+	}
+	c.limiter.Penalize(pen)
+	c.mu.Lock()
+	if until := time.Now().Add(max(pen, BreakerCooldown)); until.After(c.openUntil) {
+		c.openUntil, c.openErr = until, err
+	}
+	if kind == collect.ErrBanned || c.openKind != collect.ErrBanned {
+		c.openKind = kind
+	}
+	c.mu.Unlock()
+}
+
 // Collect mengambil halaman pencarian 1..N sampai Limit, mengirim item baru ke out. N = MaxPages
-// (mode Cepat) atau, bila Limit ≥ DeepLimit, cukup halaman untuk Limit (maks RisetMaxPages).
-// Paging berhenti bila satu halaman tidak menghasilkan item baru dalam rentang tanggal (hasil urut
-// terbaru → halaman berikutnya sudah keluar rentang) atau halaman kosong/berulang.
+// (mode Cepat) atau, bila req.Deep dan Limit ≥ DeepLimit, cukup halaman untuk Limit (maks RisetMaxPages).
+// Hasil portal urut terbaru dulu, jadi arah keluar rentang dibedakan (K-1):
+//   - halaman tanpa item dalam rentang yang mayoritas kartunya LEBIH BARU dari Until → dilewati, paging lanjut (paging
+//     dalam: tidak memakan jatah halaman, dibatasi RisetMaxPages);
+//   - halaman tanpa item baru dalam rentang selain itu (lebih tua dari Since, kosong, berulang) → berhenti.
+//
+// Bila rentang tidak tercapai sama sekali (semua halaman yang diambil lebih baru dari Until), galat
+// ErrPermanent dikembalikan agar run tidak 'selesai' diam-diam dengan 0 item.
+// 429/403 → limiter bersama ditunda & circuit breaker portal dibuka (run lain ikut berhenti mencoba).
 func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<- collect.RawItem) (string, error) {
 	q := SearchTerm(req)
 	if q == "" {
@@ -136,18 +190,35 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
-	seen := map[string]bool{}
+	wait := c.limiter.Wait
+	if req.Deep {
+		wait = c.limiter.WaitLow // paging Riset tidak boleh menahan run Cepat (F/P-2)
+	}
+	seen := map[string]bool{}     // item yang sudah dikirim
+	pageSeen := map[string]bool{} // semua kartu yang pernah muncul (deteksi halaman berulang)
 	sent := 0
-	pages := c.pagesFor(limit)
-	for page := 1; page <= pages; page++ {
-		if err := c.limiter.Wait(ctx); err != nil {
+	pages := c.pagesFor(limit, req.Deep)
+	allNewer := false
+	page := 1
+	for ; page <= pages; page++ {
+		if err := wait(ctx); err != nil {
+			return "", err
+		}
+		if err := c.breakerErr(); err != nil {
+			if sent > 0 {
+				slog.Warn("portal: paging berhenti, circuit breaker terbuka", "portal", c.Site.Name, "halaman", page,
+					"terkirim", sent, "err", err)
+				return "", nil
+			}
 			return "", err
 		}
 		u := c.Site.SearchURL(q, page)
 		body, final, err := c.fetch(ctx, u)
 		if err != nil {
-			if page > 1 && sent > 0 {
-				// halaman lanjutan gagal: hasil yang sudah terkirim tetap berlaku.
+			if page > 1 && sent > 0 && ctx.Err() == nil {
+				// halaman lanjutan gagal: hasil yang sudah terkirim tetap berlaku (dicatat agar terlihat).
+				slog.Warn("portal: paging berhenti karena galat halaman lanjutan", "portal", c.Site.Name,
+					"halaman", page, "terkirim", sent, "err", err)
 				return "", nil
 			}
 			return "", err
@@ -173,11 +244,55 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 				return "", nil
 			}
 		}
-		if len(items) == 0 || fresh == 0 {
-			return "", nil // halaman kosong / berulang: berhenti
+		allNewer = false
+		if len(items) == 0 {
+			return "", nil // halaman kosong: berhenti
+		}
+		repeated := true // portal yang mengabaikan parameter halaman mengulang halaman yang sama
+		for _, it := range items {
+			if !pageSeen[it.NativeID] {
+				repeated = false
+				pageSeen[it.NativeID] = true
+			}
+		}
+		if fresh == 0 {
+			if repeated || !newerThan(items, req.Until) {
+				return "", nil // halaman sudah lebih tua dari rentang / berulang: berhenti
+			}
+			// kartu bertanggal (mayoritas) masih lebih baru dari Until: rentang ada di halaman berikutnya.
+			allNewer = true
+			if req.Deep && limit >= DeepLimit && pages < RisetMaxPages {
+				pages++ // halaman yang dilewati tidak memakan jatah halaman paging dalam
+			}
 		}
 	}
+	if allNewer && sent == 0 {
+		return "", &collect.Error{Kind: collect.ErrPermanent, Err: fmt.Errorf(
+			"portal %s: rentang tanggal tidak tercapai dalam %d halaman (semua hasil lebih baru dari %s)",
+			c.Site.Name, page-1, req.Until.Format("2006-01-02"))}
+	}
 	return "", nil
+}
+
+// newerThan: halaman punya kartu bertanggal dan MAYORITAS-nya lebih baru dari until (dipanggil hanya bila
+// halaman tidak berisi item baru dalam rentang). Mayoritas, bukan semua: hasil pencarian detik dkk. urut
+// terbaru tetapi tiap halaman bisa memuat satu-dua artikel lama (pencilan relevansi) — pencilan itu tidak
+// boleh menghentikan paging menuju rentang lampau.
+func newerThan(items []collect.RawItem, until time.Time) bool {
+	if until.IsZero() {
+		return false
+	}
+	dated, newer := 0, 0
+	for _, it := range items {
+		if it.CreatedAt.IsZero() {
+			continue
+		}
+		dated++
+		if it.CreatedAt.After(until) {
+			newer++
+		}
+	}
+	return dated > 0 && newer*2 > dated
 }
 
 // FilterPage menyaring satu halaman hasil menurut rentang tanggal. Item bertanggal di luar rentang
@@ -242,8 +357,10 @@ func (c *Collector) fetch(ctx context.Context, u string) ([]byte, string, error)
 	}
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
+		c.trip(collect.ErrRateLimit, errors.New("HTTP 429"), retryAfter(resp.Header.Get("Retry-After"), time.Now()))
 		return nil, "", &collect.Error{Kind: collect.ErrRateLimit, Err: fmt.Errorf("portal %s: HTTP 429", c.Site.Name)}
 	case resp.StatusCode == http.StatusForbidden:
+		c.trip(collect.ErrBanned, errors.New("HTTP 403"), retryAfter(resp.Header.Get("Retry-After"), time.Now()))
 		return nil, "", &collect.Error{Kind: collect.ErrBanned, Err: fmt.Errorf("portal %s: HTTP 403 (diblokir/anti-bot)", c.Site.Name)}
 	case resp.StatusCode >= 500:
 		return nil, "", &collect.Error{Kind: collect.ErrRetry, Err: fmt.Errorf("portal %s: HTTP %d", c.Site.Name, resp.StatusCode)}
@@ -255,6 +372,24 @@ func (c *Collector) fetch(ctx context.Context, u string) ([]byte, string, error)
 		final = resp.Request.URL.String()
 	}
 	return body, final, nil
+}
+
+// retryAfter mengurai header Retry-After (detik atau tanggal HTTP); 0 = tidak ada/tidak valid.
+func retryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(v); err == nil {
+		if n <= 0 {
+			return 0
+		}
+		return time.Duration(n) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil && t.After(now) {
+		return t.Sub(now)
+	}
+	return 0
 }
 
 // fixedTransport melayani satu body HTML untuk request apa pun (dipakai ParseHTML: Colly tanpa jaringan).

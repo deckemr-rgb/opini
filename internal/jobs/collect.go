@@ -181,7 +181,8 @@ func (w *collectWorker) Work(ctx context.Context, job *river.Job[CollectArgs]) e
 	if limit <= 0 {
 		limit = 100
 	}
-	req := collect.Request{RunID: r.ID, SessionID: r.SID, Query: r.Query, Variant: r.Variant, SortMode: r.SortMode, Limit: limit}
+	req := collect.Request{RunID: r.ID, SessionID: r.SID, Query: r.Query, Variant: r.Variant, SortMode: r.SortMode, Limit: limit,
+		Deep: job.Args.Deep}
 	if r.Since != nil {
 		req.Since = *r.Since
 	}

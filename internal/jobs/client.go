@@ -175,6 +175,10 @@ func ParseQueues(s string) (map[string]int, error) {
 			return nil, fmt.Errorf("antrean tidak dikenal %q (pilihan: %s)", q, strings.Join(known, ","))
 		}
 		out[q] = n
+		if q == QueueCollect {
+			// run Riset (collect_riset) bagian dari tugas collect: worker "collect" juga mengonsumsinya.
+			out[QueueCollectRiset] = DefaultQueues[QueueCollectRiset]
+		}
 	}
 	return out, nil
 }

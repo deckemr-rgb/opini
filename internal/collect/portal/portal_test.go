@@ -310,13 +310,13 @@ func TestStructureChanged(t *testing.T) {
 
 func TestPagesFor(t *testing.T) {
 	c := New(Detik, Options{})
-	if got := c.pagesFor(40); got != DefaultMaxPages {
+	if got := c.pagesFor(40, true); got != DefaultMaxPages {
 		t.Fatalf("cepat: %d", got)
 	}
-	if got := c.pagesFor(400); got != 400/12+1+3 {
+	if got := c.pagesFor(400, true); got != 400/12+1+3 {
 		t.Fatalf("riset: %d", got)
 	}
-	if got := c.pagesFor(5000); got != RisetMaxPages {
+	if got := c.pagesFor(5000, true); got != RisetMaxPages {
 		t.Fatalf("maks: %d", got)
 	}
 }
@@ -373,7 +373,7 @@ func TestCollectorDeepPaging(t *testing.T) {
 	site := Detik
 	site.SearchURL = func(q string, page int) string { return srv.URL + "/s?q=" + q + "&page=" + strconv.Itoa(page) }
 	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond, Now: func() time.Time { return now }})
-	req := collect.Request{Query: "banjir", Limit: 400, Since: now.AddDate(0, 0, -7), Until: now}
+	req := collect.Request{Query: "banjir", Limit: 400, Since: now.AddDate(0, 0, -7), Until: now, Deep: true}
 	got, err := collectAll(t, c, req)
 	if err != nil {
 		t.Fatal(err)
@@ -389,4 +389,191 @@ func TestCollectorDeepPaging(t *testing.T) {
 	if len(got) != 30 || hits.Load() != int32(DefaultMaxPages) {
 		t.Fatalf("cepat: item=%d hits=%d", len(got), hits.Load())
 	}
+}
+
+// TestPagesForCepat (K-07/P-11): mode Cepat (Deep=false) tetap MaxPages berapa pun Limit-nya.
+func TestPagesForCepat(t *testing.T) {
+	c := New(Detik, Options{})
+	if got := c.pagesFor(400, false); got != DefaultMaxPages {
+		t.Fatalf("cepat limit besar: %d halaman, mau %d", got, DefaultMaxPages)
+	}
+}
+
+// pagedServer melayani halaman pencarian detik palsu: halaman p berisi 10 kartu, tiap halaman ≈1 hari
+// lebih tua (halaman 1 = hari ini). total = jumlah halaman berisi (selebihnya kosong).
+func pagedServer(t *testing.T, now time.Time, total int, hits *atomic.Int32) (*httptest.Server, Site) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		p, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		var b strings.Builder
+		b.WriteString("<html><body>")
+		for i := 0; i < 10 && p <= total; i++ {
+			ts := now.Add(-time.Duration(p-1)*24*time.Hour - time.Duration(i)*time.Hour).Unix()
+			fmt.Fprintf(&b, `<article class="list-content__item"><h3 class="media__title"><a href="https://news.detik.com/berita/d-%d%02d/x">Judul %d-%d</a></h3><div class="media__date"><span d-time="%d"></span></div></article>`, p, i, p, i, ts)
+		}
+		b.WriteString("</body></html>")
+		_, _ = w.Write([]byte(b.String()))
+	}))
+	t.Cleanup(srv.Close)
+	site := Detik
+	site.SearchURL = func(q string, page int) string { return srv.URL + "/s?q=" + q + "&page=" + strconv.Itoa(page) }
+	return srv, site
+}
+
+// TestCollectorPastRange (K-1): rentang di masa lalu — halaman yang seluruhnya LEBIH BARU dari Until
+// dilewati (bukan berhenti), item dalam rentang tetap terkumpul.
+func TestCollectorPastRange(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	var hits atomic.Int32
+	srv, site := pagedServer(t, now, 80, &hits)
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond, Now: func() time.Time { return now }})
+	// rentang 30..37 hari lalu: halaman 31..38 (kurang-lebih) berisi item dalam rentang
+	req := collect.Request{Query: "banjir", Limit: 400, Deep: true,
+		Since: now.AddDate(0, 0, -37), Until: now.AddDate(0, 0, -30)}
+	got, err := collectAll(t, c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) < 60 {
+		t.Fatalf("rentang lampau: hanya %d item (hits=%d)", len(got), hits.Load())
+	}
+	for _, it := range got {
+		if it.CreatedAt.Before(req.Since) || it.CreatedAt.After(req.Until) {
+			t.Fatalf("item di luar rentang: %s %v", it.NativeID, it.CreatedAt)
+		}
+	}
+	// berhenti setelah halaman pertama yang lebih tua dari Since (tidak sampai RisetMaxPages)
+	if h := hits.Load(); h > 40 {
+		t.Fatalf("paging tidak berhenti setelah rentang terlewati: hits=%d", h)
+	}
+}
+
+// TestCollectorPastRangeUnreachable (K-1): rentang lebih tua dari halaman yang bisa dijangkau → galat
+// eksplisit, bukan 'selesai' diam-diam dengan 0 item.
+func TestCollectorPastRangeUnreachable(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	var hits atomic.Int32
+	srv, site := pagedServer(t, now, 1000, &hits)
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond, Now: func() time.Time { return now }})
+	req := collect.Request{Query: "banjir", Limit: 400, Deep: true,
+		Since: now.AddDate(0, 0, -307), Until: now.AddDate(0, 0, -300)}
+	got, err := collectAll(t, c, req)
+	var ce *collect.Error
+	if len(got) != 0 || !errors.As(err, &ce) || ce.Kind != collect.ErrPermanent {
+		t.Fatalf("item=%d err=%v", len(got), err)
+	}
+	if h := hits.Load(); h != RisetMaxPages {
+		t.Fatalf("hits=%d, mau %d", h, RisetMaxPages)
+	}
+}
+
+// TestCollectorCepatLargeLimit (K-07/P-11): mode Cepat dengan Limit besar tidak paging dalam.
+func TestCollectorCepatLargeLimit(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	var hits atomic.Int32
+	srv, site := pagedServer(t, now, 80, &hits)
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond, Now: func() time.Time { return now }})
+	req := collect.Request{Query: "banjir", Limit: 400, Since: now.AddDate(0, 0, -30), Until: now}
+	got, err := collectAll(t, c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != DefaultMaxPages || len(got) != 10*DefaultMaxPages {
+		t.Fatalf("cepat: item=%d hits=%d", len(got), hits.Load())
+	}
+}
+
+// TestCollector429Breaker (P-5): 429 → limiter bersama ditunda & circuit breaker terbuka; run lain
+// (varian/sesi lain) tidak lagi memukul portal dan langsung mendapat ErrRateLimit.
+func TestCollector429Breaker(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	site := Detik
+	site.SearchURL = func(q string, page int) string { return srv.URL + "/s?page=" + strconv.Itoa(page) }
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond})
+	_, err := collectAll(t, c, collect.Request{Query: "a"})
+	var ce *collect.Error
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrRateLimit {
+		t.Fatalf("run 1: %v", err)
+	}
+	// run kedua: breaker terbuka → tidak ada request ke portal. Limiter juga ditunda 120 s, jadi pakai ctx
+	// pendek untuk membuktikan run tidak menembak portal (Wait diblok penalti, lalu ctx habis).
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	out := make(chan collect.RawItem, 10)
+	_, err = c.Collect(ctx, collect.Request{Query: "b"}, out)
+	if err == nil || hits.Load() != 1 {
+		t.Fatalf("run 2: err=%v hits=%d (mau 1 request total)", err, hits.Load())
+	}
+	// setelah penalti limiter habis, breaker tetap menahan run berikutnya tanpa request
+	c.limiter = news.NewLimiter(time.Millisecond)
+	_, err = collectAll(t, c, collect.Request{Query: "c"})
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrRateLimit || hits.Load() != 1 {
+		t.Fatalf("run 3: err=%v hits=%d", err, hits.Load())
+	}
+	if d := retryAfter("Wed, 21 Oct 2099 07:28:00 GMT", time.Now()); d <= 0 {
+		t.Fatalf("Retry-After tanggal: %v", d)
+	}
+}
+
+// TestNewerThanOutlier (K-1): halaman urut terbaru dengan satu artikel lama (pencilan relevansi, mis. detik)
+// tetap dianggap "lebih baru dari rentang" sehingga paging menuju rentang lampau tidak berhenti.
+func TestNewerThanOutlier(t *testing.T) {
+	until := time.Date(2026, 10, 7, 23, 0, 0, 0, WIB)
+	var items []collect.RawItem
+	for i := 0; i < 11; i++ {
+		items = append(items, collect.RawItem{NativeID: strconv.Itoa(i), CreatedAt: until.AddDate(0, 0, 40+i)})
+	}
+	items = append(items, collect.RawItem{NativeID: "lama", CreatedAt: until.AddDate(0, -3, 0)})
+	if !newerThan(items, until) {
+		t.Fatal("halaman dengan satu pencilan lama dianggap sudah keluar rentang")
+	}
+	old := []collect.RawItem{{NativeID: "a", CreatedAt: until.AddDate(0, 0, -30)}, {NativeID: "b", CreatedAt: until.AddDate(0, 0, 3)}}
+	if newerThan(old, until) {
+		t.Fatal("halaman yang separuh lebih tua dianggap lebih baru")
+	}
+}
+
+// TestCollector403BreakerBanned (P-5, review r2): breaker yang dibuka oleh HTTP 403 menahan run berikutnya
+// dengan ErrBanned (bukan ErrRateLimit) tanpa request baru; 429 sesudahnya tidak menurunkan jenisnya.
+func TestCollector403BreakerBanned(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	site := Detik
+	site.SearchURL = func(q string, page int) string { return srv.URL + "/s?page=" + strconv.Itoa(page) }
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond})
+	_, err := collectAll(t, c, collect.Request{Query: "a"})
+	var ce *collect.Error
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrBanned {
+		t.Fatalf("run 1: %v", err)
+	}
+	c.limiter = news.NewLimiter(time.Millisecond) // lewati penalti limiter; breaker tetap terbuka
+	_, err = collectAll(t, c, collect.Request{Query: "b"})
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrBanned || hits.Load() != 1 {
+		t.Fatalf("run 2 (breaker 403): err=%v kind=%v hits=%d (mau ErrBanned, 1 request total)", err, kindOf(err), hits.Load())
+	}
+	c.trip(collect.ErrRateLimit, errors.New("HTTP 429"), 0)
+	c.limiter = news.NewLimiter(time.Millisecond)
+	_, err = collectAll(t, c, collect.Request{Query: "c"})
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrBanned {
+		t.Fatalf("run 3: 429 menurunkan breaker 403 menjadi %v", kindOf(err))
+	}
+}
+
+func kindOf(err error) any {
+	var ce *collect.Error
+	if errors.As(err, &ce) {
+		return ce.Kind
+	}
+	return nil
 }

@@ -42,9 +42,10 @@ const (
 var DefaultTargets = map[string]int{collect.News: 200, collect.YouTube: 50, collect.Telegram: 200}
 
 // RisetTargets target MINIMUM per kanal pada mode Riset. Collector membaca target sebagai Limit run:
-// news 2000 → portal ≈400/portal (≥ portal.DeepLimit → paging dalam sampai keluar rentang tanggal),
-// youtube 1500 (> 100 → beberapa pencarian YouTube berfilter tanggal upload, dipartisi per durasi).
-// Mode Cepat tidak terpengaruh.
+// news 2000 → portal ≈400/portal (paging dalam sampai keluar rentang tanggal), youtube 1500 (beberapa
+// pencarian YouTube berfilter tanggal upload, dipartisi per durasi). Kedalaman itu hanya dipakai run
+// Deep (mode Riset, query utama, portal/ytdlp — ADR-013); kedalaman TIDAK dipicu besarnya target, jadi
+// mode Cepat dengan target besar tetap dangkal.
 var RisetTargets = map[string]int{collect.News: MaxTarget, collect.YouTube: 1500}
 
 // applyRisetTargets menaikkan target kanal ke RisetTargets (bila mode Riset).
@@ -260,12 +261,18 @@ type runSpec struct {
 	platform, collector, variant string
 	since, until                 time.Time
 	failCode, failMsg            string
+	// deep run berkedalaman Riset (collect.Request.Deep, antrean collect_riset).
+	deep bool
 }
+
+// deepCollectors collector yang punya jalur kedalaman Riset (paging dalam / pencarian berlapis).
+var deepCollectors = map[string]bool{"portal": true, "ytdlp": true}
 
 // planRuns menyusun run per (kanal × varian × collector); mode riset: GDELT fan-out per hari.
 // Portal & YouTube TIDAK di-fan-out per hari (hasil pencarian keduanya tidak berparameter tanggal per hari);
-// kedalaman mode riset datang dari target besar (RisetTargets) → paging dalam portal sampai keluar rentang
-// dan pencarian YouTube berfilter tanggal upload.
+// kedalaman mode riset (paging dalam portal sampai keluar rentang, pencarian YouTube berfilter tanggal
+// upload) hanya untuk run query UTAMA (deep). Run varian memakai jalur dangkal (seperti Cepat) agar
+// kedalaman tidak berlipat per varian (F/P-1, ADR-013).
 func planRuns(req CreateReq) []runSpec {
 	variants := append([]string{""}, req.Variants...)
 	var out []runSpec
@@ -290,7 +297,7 @@ func planRuns(req CreateReq) []runSpec {
 				}
 				if req.Mode == ModeRiset && col == "gnews" && risetSkipGNews() {
 					// GNews memberi tautan perantara Google News (native_id ≠ URL artikel asli) sehingga artikel
-					// yang sama dengan hasil portal menjadi baris ganda; mode riset memakai portal (ADR-008).
+					// yang sama dengan hasil portal menjadi baris ganda; mode riset memakai portal (ADR-013).
 					continue
 				}
 				if req.Mode == ModeRiset && col == "gdelt" {
@@ -299,7 +306,8 @@ func planRuns(req CreateReq) []runSpec {
 					}
 					continue
 				}
-				out = append(out, runSpec{platform: ch, collector: col, variant: v, since: req.Since, until: req.Until})
+				out = append(out, runSpec{platform: ch, collector: col, variant: v, since: req.Since, until: req.Until,
+					deep: req.Mode == ModeRiset && v == "" && deepCollectors[col]})
 			}
 		}
 	}
@@ -331,11 +339,12 @@ func splitDays(since, until time.Time) [][2]time.Time {
 	return out
 }
 
-// CreateSession membuat search_sessions + collection_runs + job collect (priority 1 cepat, 3 riset)
-// dalam satu transaksi. userID 0 = tanpa pemilik.
-// PelengkapDelay jeda job collector berita pelengkap (gdelt/gnews) bila collector portal ikut berjalan.
+// PelengkapDelay jeda job collector berita pelengkap (gdelt/gnews) bila collector portal ikut berjalan
+// (ADR-013).
 var PelengkapDelay = 6 * time.Second
 
+// CreateSession membuat search_sessions + collection_runs + job collect (priority 1 cepat, 3 riset)
+// dalam satu transaksi. userID 0 = tanpa pemilik. Run deep masuk antrean collect_riset (F/P-2).
 func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.Tx], userID int64, req CreateReq) (string, error) {
 	if db == nil || rc == nil {
 		return "", errors.New("db/klien river nil")
@@ -396,8 +405,9 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 	}
 	var params []river.InsertManyParams
 	plan := planRuns(req)
-	// ADR-008: kanal news — portal (bergambar, URL asli) mengisi carousel lebih dulu; gdelt/gnews sebagai pelengkap
-	// dijadwalkan sedikit kemudian agar 24 slot carousel tidak terisi kartu tanpa gambar.
+	// ADR-013 (amandemen ADR-008): kanal news — portal (bergambar, URL asli) mengisi carousel lebih dulu;
+	// gdelt/gnews sebagai pelengkap dijadwalkan PelengkapDelay kemudian agar 24 slot carousel tidak terisi kartu
+	// tanpa gambar.
 	hasPortal := false
 	for _, rs := range plan {
 		if rs.collector == "portal" && rs.failCode == "" {
@@ -426,7 +436,7 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 			if hasPortal && (rs.collector == "gdelt" || rs.collector == "gnews") {
 				opts.ScheduledAt = time.Now().Add(PelengkapDelay)
 			}
-			params = append(params, river.InsertManyParams{Args: jobs.CollectArgs{RunID: runID}, InsertOpts: opts})
+			params = append(params, river.InsertManyParams{Args: jobs.CollectArgs{RunID: runID, Deep: rs.deep}, InsertOpts: opts})
 		}
 	}
 	if len(params) > 0 {

@@ -41,7 +41,10 @@ type Request struct {
 	SortMode                 string // latest|top|relevance
 	Limit                    int
 	Cursor                   string
-	Account                  *AccountLease `json:"-"`
+	// Deep = kedalaman mode Riset (paging dalam portal, pencarian YouTube berfilter tanggal). Ditentukan
+	// oleh mode sesi (ADR-013), BUKAN oleh besarnya Limit: mode Cepat dengan target besar tetap dangkal.
+	Deep    bool
+	Account *AccountLease `json:"-"`
 }
 
 type Author struct {

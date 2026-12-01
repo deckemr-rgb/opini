@@ -25,8 +25,19 @@ import (
 
 func TestParseQueues(t *testing.T) {
 	q, err := ParseQueues("collect, thumbs")
-	if err != nil || len(q) != 2 || q["collect"] != 6 || q["thumbs"] != 8 {
+	// collect juga mengonsumsi collect_riset (run Riset panjang, F/P-2)
+	if err != nil || len(q) != 3 || q["collect"] != 6 || q["thumbs"] != 8 || q[QueueCollectRiset] != 2 {
 		t.Fatalf("%v %v", q, err)
+	}
+	// F/P-2: run Deep di antrean terpisah berkapasitas kecil; run lain di collect
+	if o := (CollectArgs{RunID: 1, Deep: true}).InsertOpts(); o.Queue != QueueCollectRiset {
+		t.Fatalf("deep → %q", o.Queue)
+	}
+	if o := (CollectArgs{RunID: 1}).InsertOpts(); o.Queue != QueueCollect {
+		t.Fatalf("cepat → %q", o.Queue)
+	}
+	if DefaultQueues[QueueCollectRiset] >= DefaultQueues[QueueCollect] {
+		t.Fatal("collect_riset harus lebih kecil dari collect")
 	}
 	if _, err := ParseQueues("gpu"); err == nil {
 		t.Fatal("gpu mestinya ditolak")

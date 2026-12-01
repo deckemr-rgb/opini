@@ -77,7 +77,7 @@ func TestLive(t *testing.T) {
 func TestLiveDeep(t *testing.T) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	now := time.Now()
-	req := collect.Request{Query: "banjir", Limit: 400, Since: now.Add(-7 * 24 * time.Hour), Until: now}
+	req := collect.Request{Query: "banjir", Limit: 400, Since: now.Add(-7 * 24 * time.Hour), Until: now, Deep: true}
 	total := 0
 	for _, c := range All(Options{Client: client}) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
