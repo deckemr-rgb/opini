@@ -16,3 +16,13 @@ func New(_ context.Context, _ Options) (Classifier, error) {
 func NewEmbedder(_ context.Context, _ Options) (Embedder, error) {
 	return nil, ErrButuhBuildGPU
 }
+
+// NewTokenTagger pada build non-gpu selalu gagal dengan ErrButuhBuildGPU.
+func NewTokenTagger(_ context.Context, _ Options) (TokenTagger, error) {
+	return nil, ErrButuhBuildGPU
+}
+
+// TokenIDs pada build non-gpu selalu gagal dengan ErrButuhBuildGPU.
+func TokenIDs(_ string, _ []string) ([][]int, error) {
+	return nil, ErrButuhBuildGPU
+}

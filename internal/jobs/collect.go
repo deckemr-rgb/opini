@@ -477,6 +477,7 @@ func (d *Deps) ingestBatch(ctx context.Context, r runInfo, scope string, terms [
 		d.enqueueFollowups(ctx, after)
 	}
 	d.enqueueSentiment(ctx, r.SID, pks) // antrean gpu (opini-gpu), priority 1
+	d.enqueueNER(ctx, r.SID, pks)       // antrean gpu (opini-gpu), priority 2
 	return len(pks), newN, nil
 }
 

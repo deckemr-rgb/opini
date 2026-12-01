@@ -26,6 +26,14 @@ func (fakeSentimentWorker) Work(context.Context, *river.Job[SentimentArgs]) erro
 	return nil
 }
 
+// fakeNERWorker pengganti nerWorker (build tag gpu).
+type fakeNERWorker struct {
+	river.WorkerDefaults[NERArgs]
+}
+
+func (fakeNERWorker) Timeout(*river.Job[NERArgs]) time.Duration       { return nerTimeout }
+func (fakeNERWorker) Work(context.Context, *river.Job[NERArgs]) error { return nil }
+
 // registered: true bila kind sudah terdaftar (AddWorkerSafely menolak pendaftaran ganda).
 func registered[T river.JobArgs](ws *river.Workers) bool {
 	return river.AddWorkerSafely(ws, &stubWorker[T]{}) != nil
@@ -39,6 +47,7 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 		EnrichArticleArgs{}.Kind(): registered[EnrichArticleArgs],
 		LinkResolveArgs{}.Kind():   registered[LinkResolveArgs],
 		SentimentArgs{}.Kind():     registered[SentimentArgs],
+		NERArgs{}.Kind():           registered[NERArgs],
 	}
 	if len(checks) != len(allJobKinds) {
 		t.Fatalf("daftar cek %d kind, allJobKinds %d — kind baru belum diuji", len(checks), len(allJobKinds))
@@ -57,7 +66,14 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 func TestWorkerSetsCoverAllKinds(t *testing.T) {
 	d := &Deps{Log: slog.New(slog.DiscardHandler)}
 	coversAll(t, "opini.exe", func() *river.Workers { return mainWorkers(d) })
-	coversAll(t, "opini-gpu", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, d.Log) })
+	coversAll(t, "opini-gpu", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, fakeNERWorker{}, d.Log) })
+	// model NER belum ada: kind ner tetap terdaftar (stub) agar job macet tidak dibuang
+	coversAll(t, "opini-gpu tanpa NER", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, nil, d.Log) })
+	// kind ner terdaftar (worker asli; stub tidak menimpanya)
+	ws := gpuWorkers(fakeSentimentWorker{}, fakeNERWorker{}, d.Log)
+	if river.AddWorkerSafely(ws, fakeNERWorker{}) == nil {
+		t.Fatal("kind ner belum terdaftar")
+	}
 
 	// timeout stub = timeout worker asli (keputusan rescuer sama di kedua proses)
 	if (&thumbsWorker{}).Timeout(nil) != thumbsTimeout || (&enrichWorker{}).Timeout(nil) != enrichTimeout ||
@@ -173,7 +189,7 @@ func TestRescuerTidakMembuangKindProsesLain(t *testing.T) {
 		// konfigurasi sama dengan startGPU (gpu_worker_gpu.go)
 		c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 			Logger:               riverLogger(log),
-			Workers:              gpuWorkers(fakeSentimentWorker{}, log),
+			Workers:              gpuWorkers(fakeSentimentWorker{}, fakeNERWorker{}, log),
 			Queues:               map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
 			JobTimeout:           sentimentTimeout,
 			RescueStuckJobsAfter: 15 * time.Minute,

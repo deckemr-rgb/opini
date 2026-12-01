@@ -68,6 +68,34 @@ func (w *sentimentWorker) Work(ctx context.Context, job *river.Job[SentimentArgs
 	return nil
 }
 
+type nerWorker struct {
+	river.WorkerDefaults[NERArgs]
+	p   *NERProcessor
+	log *slog.Logger
+}
+
+func (w *nerWorker) Timeout(*river.Job[NERArgs]) time.Duration { return nerTimeout }
+
+func (w *nerWorker) Work(ctx context.Context, job *river.Job[NERArgs]) error {
+	if NERExpired(job.CreatedAt, time.Now()) {
+		w.log.Info("job NER kedaluwarsa, dilewati", "job", job.ID, "sid", job.Args.SessionID,
+			"post", len(job.Args.PostPKs), "umur", time.Since(job.CreatedAt).Round(time.Second))
+		return nil
+	}
+	res, err := w.p.Process(ctx, job.Args)
+	if err != nil {
+		if d, ok := SentimentSnooze(err, jobSnoozes(job.Metadata)); ok {
+			w.log.Warn("NER ditunda", "job", job.ID, "err", err)
+			return river.JobSnooze(d)
+		}
+		return fmt.Errorf("job ner %d: %w", job.ID, err)
+	}
+	w.log.Info("NER selesai", "job", job.ID, "sid", job.Args.SessionID, "post", res.Posts,
+		"entitas", res.Entities, "dilewati", res.Skipped, "per_tipe", res.ByType, "ms", res.Duration.Milliseconds(),
+		"antre_ms", time.Since(job.CreatedAt).Milliseconds())
+	return nil
+}
+
 func envInt(k string, def int) int {
 	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(k))); err == nil && v > 0 {
 		return v
@@ -170,16 +198,51 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 			log.Warn("tutup sesi ORT", "err", err)
 		}
 	}()
+
+	// NER (M3): pipeline kedua di sesi ORT bersama. Model belum diekspor → worker ner tidak aktif
+	// (stub: job ditunda, tidak dibuang) dan sentimen tetap berjalan.
+	var ner river.Worker[NERArgs]
+	nerModel := firstNonEmpty(os.Getenv("OPINI_NER_MODEL"), filepath.Join(modelsDir, "onnx", "indonesian-ner"))
+	var np *NERProcessor
+	if _, err := os.Stat(filepath.Join(nerModel, "model.onnx")); err != nil {
+		log.Warn("model NER tidak ditemukan, job ner ditunda sampai model tersedia", "model", nerModel, "err", err)
+	} else {
+		np = &NERProcessor{
+			DB:  pool,
+			Log: log,
+			NewTagger: func(context.Context) (nlp.TokenTagger, error) {
+				return nlp.NewTokenTagger(ctx, nlp.Options{ModelPath: nerModel, Device: dev, OrtLibPath: ortLib})
+			},
+			BeforeSession: func(c context.Context) { unloadOllama(c, cfg.OllamaURL, log) },
+			NeedSessionMB: envInt("OPINI_GPU_NEED_NER_MB", 1200),
+			NeedBatchMB:   envInt("OPINI_GPU_NEED_NER_BATCH_MB", 600),
+		}
+		if dev == nlp.DeviceCUDA {
+			np.FreeVRAM = nvidiaFreeMB
+		}
+		ner = &nerWorker{p: np, log: log}
+		defer func() {
+			if err := np.Close(); err != nil {
+				log.Warn("tutup pipeline NER", "err", err)
+			}
+		}()
+	}
+
 	if os.Getenv("OPINI_GPU_WARM") != "0" {
 		if err := p.Warm(ctx); err != nil {
 			// tidak fatal: sesi dicoba lagi saat job pertama (VRAM bisa saja sedang dipakai)
 			log.Warn("pemanasan sesi ORT gagal, dicoba saat job pertama", "err", err)
 		}
+		if np != nil {
+			if err := np.Warm(ctx); err != nil {
+				log.Warn("pemanasan pipeline NER gagal, dicoba saat job pertama", "err", err)
+			}
+		}
 	}
 
 	// Semua kind terdaftar (collect/thumbs/enrich/linkresolve sebagai stub) agar rescuer leader tidak
 	// membuang job opini.exe yang macet (workers_stub.go, P/K-02).
-	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, log)
+	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, ner, log)
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:     riverLogger(log),
 		Workers:    workers,
@@ -196,7 +259,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	if err := c.Start(ctx); err != nil {
 		return fmt.Errorf("start river gpu: %w", err)
 	}
-	log.Info("worker gpu berjalan", "antrean", QueueGPU, "model", model, "device", dev)
+	log.Info("worker gpu berjalan", "antrean", QueueGPU, "model", model, "ner", ner != nil, "device", dev)
 	go RunHeartbeat(ctx, pool, "gpu", log)
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

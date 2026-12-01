@@ -161,3 +161,24 @@ file ada di folder yang sama). Nama lokal inilah yang dipakai `OPINI_LLM_MODEL` 
 | `sealion-9b:q4_k_m` | `aisingapore/Qwen-SEA-LION-v5-9B-GGUF` @ `6f9870153062fd342795e235ea4ab1e4ece13833` | `Qwen-SEA-LION-v5-9B-Q4_K_M.gguf`, 5.780.092.064 B, `3195c10774580dc2ae8f0135b94bfefb0f4d0866d0aed797ad7837437783c107` | `a09a69979a6cc11b51050822fa31553568141cf84491c915adfaf16831db63a4` | qwen35, 9,2B, template chat dari GGUF, thinking (wajib `think:false`) | MIT (kartu model HF) |
 
 Digest Ollama dibaca dari `GET /api/tags`. Setelan server (env pengguna): lihat ADR-014.
+
+## Tambahan agen M3-NER (NER + chart entitas)
+
+### Model (dipakai)
+
+| Model | Revisi HF (sha) | Tanggal cek | Lisensi | Berkas | sha256 | Lokasi |
+|---|---|---|---|---|---|---|
+| cahya/bert-base-indonesian-NER | `a3a3fa494cf7555ef87f446af5e826de3ed181c0` | 2026-12-02 | MIT (kartu model HF, dicek M0b(2)) | `model.onnx` (440.436.796 B, fp32, ekspor sendiri `--task token-classification`) | `574a8e2a094cdc2fb9ccbc003c30f9355e0683b403bd811abb04b0a327187908` | `E:\opini-data\models\onnx\indonesian-ner\` |
+| 〃 | 〃 | 〃 | 〃 | `tokenizer.json` (733.035 B, WordPiece ditulis optimum dari `vocab.txt`; BertNormalizer lowercase) | `0a32aac97ad2d4a1fe0652d1db9cc8454f56bceec287808133c050a252c8046b` | 〃 |
+| 〃 | 〃 | 〃 | 〃 | `vocab.txt` (229.513 B) | `fd533992b2175d1b86180f830c64db6adea7247138ad9056a2b0378af098af69` | 〃 |
+| 〃 | 〃 | 〃 | 〃 | `config.json` (39 label BIO: CRD DAT EVT FAC GPE LAN LAW LOC MON NOR ORD ORG PER PRC PRD QTY REG TIM WOA + O) | `bd3db62f58e620355bb2a6aacac3b3a2791fe2da60f53f25c51fe806beda6a0d` | 〃 |
+| 〃 | 〃 | 〃 | 〃 | `tokenizer_config.json` / `special_tokens_map.json` | `7616fe094803b1e255d7d96e7117a6868e2ae3ec1ed7829289c3fe8c28773bfd` / `3c3507f36dff57bce437223db3b3081d1e2b52ec3e56ee55438193ecb2c94dd6` | 〃 |
+
+Ekspor: `ml/export_onnx.py --task token-classification --revision a3a3fa4…` (uv, Python 3.12; optimum 2.1.0,
+optimum-onnx 0.1.0, transformers 4.57.6, torch 2.15.0, onnx 1.23.2, onnxruntime 1.32.0; log
+`E:\opini-data\logs\m3-ner-export.log`). optimum menulis `tokenizer.json` sendiri, jadi tidak perlu dibangun dari
+`vocab.txt`. `ml/ner_reference.py` memverifikasi id token `tokenizer.json` (fast) == `BertTokenizer` lambat dari
+`vocab.txt` pada 20 kalimat uji (lulus), lalu menulis referensi `internal/bench/nerref/reference.json`
+(transformers 5.24.1 + torch 2.15.0+cpu, pipeline `token-classification` `aggregation_strategy="first"`,
+bobot PyTorch revisi yang sama). Tidak ada pustaka Go baru: pipeline `TokenClassification` hugot v0.9.0 +
+go-huggingface v0.4.41 yang sudah dipin.

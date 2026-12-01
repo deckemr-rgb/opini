@@ -267,17 +267,22 @@ func (p *SentimentProcessor) log() *slog.Logger {
 
 // checkVRAM mengembalikan ErrVRAMKurang bila VRAM bebas < need + cadangan.
 func (p *SentimentProcessor) checkVRAM(ctx context.Context, need int) error {
-	if p.FreeVRAM == nil {
+	return checkFreeVRAM(ctx, p.FreeVRAM, need, p.log(), "sentimen")
+}
+
+// checkFreeVRAM: free nil = tanpa pengecekan; galat baca = ErrVRAMTakDiketahui (fail-closed, P/K-09:
+// jangan membuat sesi/menjalankan batch tanpa tahu VRAM bebas); bebas < need + cadangan = ErrVRAMKurang.
+func checkFreeVRAM(ctx context.Context, free func(context.Context) (int, error), need int, log *slog.Logger, what string) error {
+	if free == nil {
 		return nil
 	}
-	free, err := p.FreeVRAM(ctx)
+	mb, err := free(ctx)
 	if err != nil {
-		// fail-closed (P/K-09): jangan membuat sesi/menjalankan batch tanpa tahu VRAM bebas.
-		p.log().Warn("cek VRAM gagal, job sentimen ditunda", "err", err)
+		log.Warn("cek VRAM gagal, job "+what+" ditunda", "err", err)
 		return fmt.Errorf("%w: %w", ErrVRAMTakDiketahui, err)
 	}
-	if free < need+VRAMReserveMB {
-		return fmt.Errorf("%w: bebas %d MB < butuh %d + %d MB", ErrVRAMKurang, free, need, VRAMReserveMB)
+	if mb < need+VRAMReserveMB {
+		return fmt.Errorf("%w: bebas %d MB < butuh %d + %d MB", ErrVRAMKurang, mb, need, VRAMReserveMB)
 	}
 	return nil
 }

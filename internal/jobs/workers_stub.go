@@ -55,7 +55,7 @@ func addStub[T river.JobArgs](ws *river.Workers, timeout time.Duration, owner st
 // allJobKinds daftar semua kind job di repo (uji memastikan kedua set worker mencakup semuanya).
 var allJobKinds = []string{
 	CollectArgs{}.Kind(), ThumbsArgs{}.Kind(), EnrichArticleArgs{}.Kind(), LinkResolveArgs{}.Kind(),
-	SentimentArgs{}.Kind(),
+	SentimentArgs{}.Kind(), NERArgs{}.Kind(),
 }
 
 // Timeout worker asli per kind (dipakai juga oleh stub di proses lain).
@@ -74,13 +74,19 @@ func mainWorkers(d *Deps) *river.Workers {
 	river.AddWorker(ws, &enrichWorker{d: d})
 	river.AddWorker(ws, &linkResolveWorker{d: d})
 	addStub[SentimentArgs](ws, sentimentTimeout, "opini-gpu", d.Log)
+	addStub[NERArgs](ws, nerTimeout, "opini-gpu", d.Log)
 	return ws
 }
 
-// gpuWorkers set worker opini-gpu: worker sentiment asli + stub untuk semua kind milik opini.exe.
-func gpuWorkers(sentiment river.Worker[SentimentArgs], log *slog.Logger) *river.Workers {
+// gpuWorkers set worker opini-gpu: worker sentiment (+ ner bila tidak nil) asli + stub untuk semua kind
+// milik opini.exe. ner nil (mis. model NER belum diekspor) → stub ner: job ditunda, tidak dibuang.
+func gpuWorkers(sentiment river.Worker[SentimentArgs], ner river.Worker[NERArgs], log *slog.Logger) *river.Workers {
 	ws := river.NewWorkers()
 	river.AddWorker(ws, sentiment)
+	if ner != nil {
+		river.AddWorker(ws, ner)
+	}
+	addStub[NERArgs](ws, nerTimeout, "opini-gpu (model NER belum tersedia)", log)
 	addStub[CollectArgs](ws, collectTimeout, "opini.exe", log)
 	addStub[ThumbsArgs](ws, thumbsTimeout, "opini.exe", log)
 	addStub[EnrichArticleArgs](ws, enrichTimeout, "opini.exe", log)

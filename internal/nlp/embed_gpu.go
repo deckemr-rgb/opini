@@ -17,7 +17,7 @@ const EmbedPreCutBytes = 4096
 
 type hugotEmbedder struct {
 	ctx      context.Context
-	session  *hugot.Session
+	name     string // nama pipeline di sesi bersama ("" = sudah ditutup)
 	pipeline *pipelines.FeatureExtractionPipeline
 	tr       truncator
 }
@@ -27,22 +27,22 @@ type hugotEmbedder struct {
 // attention mask lalu dinormalisasi L2 (WithNormalization), sama dengan resep model card e5.
 // o.MaxTokens 0 berarti E5MaxTokens. Hanya satu sesi ORT boleh aktif per proses; tutup dengan Close.
 func NewEmbedder(ctx context.Context, o Options) (Embedder, error) {
-	session, err := newORTSession(ctx, o)
+	session, name, err := acquireSession(ctx, o, "embed")
 	if err != nil {
 		return nil, err
 	}
 	cfg := hugot.FeatureExtractionConfig{
 		ModelPath:    o.ModelPath,
-		Name:         "embed",
+		Name:         name,
 		OnnxFilename: o.OnnxFile,
 		Options:      []hugot.FeatureExtractionOption{pipelines.WithNormalization()},
 	}
 	p, err := session.NewPipeline(cfg)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("nlp: buat pipeline embedding dari %s: %w", o.ModelPath, err), session.Destroy())
+		return nil, errors.Join(fmt.Errorf("nlp: buat pipeline embedding dari %s: %w", o.ModelPath, err), releaseSession(name))
 	}
 	if r := len(p.Output.Dimensions); r != 2 && r != 3 {
-		return nil, errors.Join(fmt.Errorf("nlp: keluaran %q rank %d, ingin 2 atau 3", p.Output.Name, r), session.Destroy())
+		return nil, errors.Join(fmt.Errorf("nlp: keluaran %q rank %d, ingin 2 atau 3", p.Output.Name, r), releaseSession(name))
 	}
 	maxTok := o.MaxTokens
 	if maxTok == 0 {
@@ -50,9 +50,9 @@ func NewEmbedder(ctx context.Context, o Options) (Embedder, error) {
 	}
 	tr, err := newTruncator(o.ModelPath, maxTok, EmbedPreCutBytes)
 	if err != nil {
-		return nil, errors.Join(err, session.Destroy())
+		return nil, errors.Join(err, releaseSession(name))
 	}
-	return &hugotEmbedder{ctx: ctx, session: session, pipeline: p, tr: tr}, nil
+	return &hugotEmbedder{ctx: ctx, name: name, pipeline: p, tr: tr}, nil
 }
 
 // EmbedBatch mengembalikan embedding ternormalisasi L2 untuk setiap teks.
@@ -80,15 +80,12 @@ func (e *hugotEmbedder) EmbedBatch(texts []string) ([][]float32, error) {
 	return out.Embeddings, nil
 }
 
-// Close menutup pipeline dan sesi ORT (membebaskan VRAM).
+// Close menutup pipeline; sesi ORT bersama dihancurkan bila tidak ada pipeline lain.
 func (e *hugotEmbedder) Close() error {
-	if e.session == nil {
+	if e.name == "" {
 		return nil
 	}
-	err := e.session.Destroy()
-	e.session = nil
-	if err != nil {
-		return fmt.Errorf("nlp: tutup sesi ORT embedding: %w", err)
-	}
-	return nil
+	err := releaseSession(e.name)
+	e.name = ""
+	return err
 }

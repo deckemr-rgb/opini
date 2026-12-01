@@ -964,3 +964,15 @@ bin/opini.exe bench llm --model sealion-e2b:q4_k_m --prompts 20 --warmup 2 --pos
 bin/opini.exe bench llm --model sealion-9b:q4_k_m --prompts 20 --warmup 2 --posts 8 --timeout 15m --json
 E:/Ollama/ollama.exe ps    # saat run: PROCESSOR harus "100% GPU"
 ```
+
+## M3-NER: smoke `opini bench ner` (2026-12-02, image `opini-gpu:m3-ner`, smoke singkat — bench penuh oleh agen uji terima)
+
+`docker run --rm --gpus all -v E:\opini-data\models:/models:ro opini-gpu:m3-ner bench ner --device cuda --n 200 --batch 32`
+```
+BENCH ner device=cuda n=200 batch=32 detik=0.23 post/detik=886.9 p50_batch=32.8ms p95_batch=45.3ms entitas/post=0.48
+CEK ner kalimat=20 id_token_sama=20 entitas_py=67 entitas_go=67 cocok=67 max_selisih_skor=3.71e-04 tol=1e-03 lulus=true
+```
+Cek silang Go (hugot/ORT CUDA + `nlp.AggregateFirst`) vs Python (transformers 5.24.1, `aggregation_strategy="first"`):
+id token 20/20 sama, 67/67 entitas sama persis (tipe + rentang karakter), selisih skor maks 3,7e-4.
+Smoke worker (`opini worker --queues gpu`, DB uji): job `ner` + job `sentiment` berjalan di satu sesi ORT bersama;
+pemuatan pipeline NER ±38 s di CUDA (dingin), post contoh menghasilkan 5 entitas + `entity_runs` untuk post tanpa entitas.

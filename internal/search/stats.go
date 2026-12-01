@@ -60,11 +60,15 @@ type Stats struct {
 	TopTerms          []Pair            `json:"top_terms"`
 	TopHashtags       []Pair            `json:"top_hashtags"`
 	TopEntities       []Pair            `json:"top_entities"`
-	TopDomains        []Pair            `json:"top_domains"`
-	TopLinks          []TopLink         `json:"top_links"`
-	TopVideos         []TopVideo        `json:"top_videos"`
-	Regions           map[string]int    `json:"regions"`
-	GeoCoverage       float64           `json:"geo_coverage"`
+	// TopEntitiesTyped entitas teratas beserta tipe (PER/ORG/NOR/GPE/LOC/…) untuk pewarnaan chart (M3).
+	TopEntitiesTyped []TopEntity `json:"top_entities_typed"`
+	// EntityCoverage pecahan post sesi yang sudah diproses NER (0–1).
+	EntityCoverage float64        `json:"entity_coverage"`
+	TopDomains     []Pair         `json:"top_domains"`
+	TopLinks       []TopLink      `json:"top_links"`
+	TopVideos      []TopVideo     `json:"top_videos"`
+	Regions        map[string]int `json:"regions"`
+	GeoCoverage    float64        `json:"geo_coverage"`
 	// Hours [[ISODOW 1-7, jam 0-23 WIB, n], ...].
 	Hours         [][3]int `json:"hours"`
 	UniqueSources int      `json:"unique_sources"`
@@ -276,7 +280,7 @@ func computeStats(ctx context.Context, db *pgxpool.Pool, sid string) (Stats, err
 	s := Stats{
 		ByChannel: map[string]int{}, SentimentByChannel: map[string]Sentiment{}, Timeline: []Pair{},
 		TimelineByChannel: map[string][]Pair{}, TopTerms: []Pair{}, TopHashtags: []Pair{}, TopEntities: []Pair{},
-		TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
+		TopEntitiesTyped: []TopEntity{}, TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
 	}
 	wrap := func(what string, err error) error { return fmt.Errorf("stats %s sesi %s: %w", what, sid, err) }
 
@@ -337,6 +341,14 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 		}
 		return nil
 	})
+	// entitas (job ner menulis tabel entities tanpa mengubah xmin posts) → selalu dihitung
+	var ent Stats
+	g.Go(func() error {
+		if err := statsEntitas(gctx, db, sid, &ent); err != nil {
+			return wrap("entitas", err)
+		}
+		return nil
+	})
 	// video: bergantung juga pada post YouTube DI LUAR sesi (judul/gambar/view) → selalu dihitung
 	g.Go(func() error {
 		v, err := statsVideo(gctx, db, sid)
@@ -354,6 +366,7 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 	}
 	s.UniqueSources = uniq
 	s.TopVideos = videos
+	s.TopEntities, s.TopEntitiesTyped, s.EntityCoverage = ent.TopEntities, ent.TopEntitiesTyped, ent.EntityCoverage
 
 	// Tahap 2: bagian berat, hanya bila sidik berubah.
 	fpPosts := sidikPosts(posts)
