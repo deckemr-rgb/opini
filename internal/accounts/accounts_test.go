@@ -160,7 +160,7 @@ func TestStoreDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	chans, err := s.Channels(ctx, true)
-	if err != nil || len(chans) != 1 || chans[0].ChannelID != 99 || chans[0].ResolvedBy != id || chans[0].Title != "Kanal Uji" {
+	if err != nil || len(chans) != 1 || chans[0].ChannelID != 99 || chans[0].Title != "Kanal Uji" {
 		t.Fatalf("channels: %+v %v", chans, err)
 	}
 	if err := s.SetStatus(ctx, id, StatusNonaktif, nil); err != nil {
@@ -174,5 +174,110 @@ func TestStoreDB(t *testing.T) {
 	}
 	if err := s.RemoveChannel(ctx, "kanaluji"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("hapus dua kali: %v", err)
+	}
+}
+
+// Regresi review M1 r2: K-4 (tulis optimistik), F-2 (cache peer per (kanal, akun)), F-1 (NextCooldown).
+func TestStoreR2(t *testing.T) {
+	url := testpg.Start(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s := New(pool, testKeys(t))
+	plain, _ := MarshalTelegram(TelegramSecret{APIID: 1, APIHash: "rahasia-sekali-0123", Session: []byte("sesi-1")})
+
+	// Migrasi 00005 menyalin cache resolve lama (telegram_channels.resolved_account_id) ke telegram_channel_peers.
+	if err := store.MigrateDownTo(ctx, url, 4); err != nil {
+		t.Fatal(err)
+	}
+	var legacy int64
+	if err := pool.QueryRow(ctx, `INSERT INTO accounts (platform, label, secret_enc) VALUES ('telegram','lama','\x00') RETURNING id`).Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO telegram_channels (username, channel_id, access_hash, resolved_account_id)
+		VALUES ('kanallama', 5, 77, $1), ('kanalbaru', NULL, NULL, NULL)`, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MigrateUp(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.ChannelPeers(ctx, legacy); err != nil || len(p) != 1 {
+		t.Fatalf("cache lama tersalin: %v %v", p, err)
+	} else {
+		for _, v := range p {
+			if v.ChannelID != 5 || v.AccessHash != 77 {
+				t.Fatalf("isi cache: %+v", v)
+			}
+		}
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM telegram_channels; DELETE FROM accounts`); err != nil {
+		t.Fatal(err)
+	}
+
+	idA, _, err := s.Upsert(ctx, "telegram", "a", plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idB, _, _ := s.Upsert(ctx, "telegram", "b", plain)
+
+	// K-4: lease dibaca, lalu login ulang (Upsert) → UpdateSecret/SetStatusIfSecret dari run lama ditolak.
+	lease, err := s.Acquire(ctx, "telegram")
+	if err != nil || len(lease.Enc) == 0 {
+		t.Fatalf("acquire: %v enc=%d", err, len(lease.Enc))
+	}
+	enc2, err := s.UpdateSecret(ctx, lease.ID, lease.Enc, plain) // versi cocok → sukses, versi baru dikembalikan
+	if err != nil || len(enc2) == 0 {
+		t.Fatalf("update cocok: %v", err)
+	}
+	if _, err := s.UpdateSecret(ctx, lease.ID, lease.Enc, plain); !errors.Is(err, ErrSecretChanged) {
+		t.Fatalf("versi lama harus ditolak: %v", err)
+	}
+	relogin, _ := MarshalTelegram(TelegramSecret{APIID: 1, APIHash: "rahasia-sekali-0123", Session: []byte("sesi-login-baru")})
+	if _, _, err := s.Upsert(ctx, "telegram", map[int64]string{idA: "a", idB: "b"}[lease.ID], relogin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateSecret(ctx, lease.ID, enc2, plain); !errors.Is(err, ErrSecretChanged) {
+		t.Fatalf("setelah login ulang harus ErrSecretChanged: %v", err)
+	}
+	if err := s.SetStatusIfSecret(ctx, lease.ID, enc2, StatusCheckpoint, nil); !errors.Is(err, ErrSecretChanged) {
+		t.Fatalf("status dari sesi lama harus ditolak: %v", err)
+	}
+	var st string
+	var raw []byte
+	_ = pool.QueryRow(ctx, `SELECT status, secret_enc FROM accounts WHERE id=$1`, lease.ID).Scan(&st, &raw)
+	got, _ := s.Open(raw)
+	if st != StatusAktif || !bytes.Equal(got, relogin) {
+		t.Fatalf("hasil login ulang tertimpa: status=%s", st)
+	}
+	if err := s.SetStatusIfSecret(ctx, 99999, raw, StatusCheckpoint, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("akun hilang: %v", err)
+	}
+
+	// F-2: dua akun me-resolve kanal sama → masing-masing punya access_hash sendiri, tidak saling timpa.
+	if _, err := s.AddChannel(ctx, "kanaluji"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.SaveResolved(ctx, "kanaluji", idA, 99, 111, "Kanal Uji")
+	_ = s.SaveResolved(ctx, "kanaluji", idB, 99, 222, "")
+	chans, _ := s.Channels(ctx, true)
+	pa, _ := s.ChannelPeers(ctx, idA)
+	pb, _ := s.ChannelPeers(ctx, idB)
+	if len(chans) != 1 || pa[chans[0].ID].AccessHash != 111 || pb[chans[0].ID].AccessHash != 222 || chans[0].Title != "Kanal Uji" {
+		t.Fatalf("cache per akun: chans=%+v A=%v B=%v", chans, pa, pb)
+	}
+
+	// F-1: NextCooldown hanya untuk cooldown yang masih berjalan.
+	if tm, err := s.NextCooldown(ctx, "telegram"); err != nil || !tm.IsZero() {
+		t.Fatalf("tanpa cooldown: %v %v", tm, err)
+	}
+	soon, later := time.Now().Add(5*time.Minute), time.Now().Add(time.Hour)
+	_ = s.SetStatus(ctx, idA, StatusCooldown, &later)
+	_ = s.SetStatus(ctx, idB, StatusCooldown, &soon)
+	if tm, err := s.NextCooldown(ctx, "telegram"); err != nil || tm.Sub(soon).Abs() > time.Second {
+		t.Fatalf("cooldown terdekat: %v %v", tm, err)
 	}
 }

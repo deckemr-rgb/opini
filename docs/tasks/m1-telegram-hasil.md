@@ -36,3 +36,25 @@ Branch `wt/telegram`. gotd `github.com/gotd/td v0.166.1` (MIT, cek 2026-12-01; r
   "out of memory" — atasi `GOGC=25 go build -p 1 -gcflags='all=-c=1' ...` (sekali, lalu ter-cache).
 - `views/hasil_test.go` masih memakai teks lama pesan Telegram secara literal (tidak memanggil konstanta) — tidak gagal.
 - Bukti live tidak mungkin (butuh OTP pengguna): langkah verifikasi di `docs/SETUP-MANUAL.md` bagian (f).
+
+## Perbaikan review M1 putaran 2 (branch wt/tg2)
+- **F-1** FLOOD_WAIT panjang: `Acquire` → `ErrNoAccount` tetapi ada akun `cooldown` yang belum usai →
+  `ErrRateLimit` + `CooldownError{Until}` ("sedang jeda FLOOD_WAIT sampai …"), bukan pesan "tambahkan akun".
+  `FloodError`/`CooldownError` punya `RetryAfter()`; `jobs/collect.go` men-snooze sampai jeda usai bila masih dalam
+  `rateLimitGiveUp` (10 menit), selebihnya run gagal dengan kode `ratelimit` dan sisa jeda di pesan.
+  Store: `NextCooldown(platform)`.
+- **F-2** cache resolve per (kanal, akun): migrasi `00005_telegram_peers.sql` (tabel `telegram_channel_peers`,
+  salin cache lama dari `telegram_channels.resolved_account_id`; kolom lama tetap diisi agar binari lama jalan).
+  Store: `ChannelPeers(accountID)`; `SaveResolved` meng-upsert per akun. Field `Channel.AccessHash/ResolvedBy` dihapus.
+- **K-2** jatah adil: tanpa `minPerChan`; water-filling (putaran 1 `ceil(limit/n)`, sisa dibagi ulang ke kanal yang
+  masih punya hasil, lanjut dari offset) + rotasi urutan kanal per run (hash RunID; RunID 0 = acak).
+- **K-3** hanya kanal siaran: `Resolve` menolak megagroup/gigagroup/non-broadcast; `Search` juga menolak peer cache
+  yang ternyata supergrup (cek `Chats` hasil `messages.search`, tanpa RPC tambahan) → galat kanal (`last_error`).
+- **K-4** tulis optimistik: `Lease.Enc` (ciphertext saat Acquire) sebagai versi; `UpdateSecret(id, prevEnc, secret)`
+  dan `SetStatusIfSecret` hanya menulis bila `secret_enc` belum diganti → `ErrSecretChanged`; sesi/status hasil
+  login ulang di tengah run dipertahankan.
+- **F/P-7** semafor sibuk → `BusyError{Wait 15–25 s}` (`SnoozeFor()`, Kind `ErrRetry`) tanpa menunggu;
+  `jobs/collect.go` mengembalikan run ke `antri` dan `JobSnooze` (tidak memakai attempt), gagal `sibuk` bila sesi
+  > 20 menit (di bawah sweep 30 menit).
+- Perubahan di `internal/jobs/collect.go` (bukan file milik): satu blok di cabang `found == 0` + konstanta
+  `busyGiveUp`; antarmuka struktural `SnoozeFor()`/`RetryAfter()` (generik, bisa dipakai collector lain).

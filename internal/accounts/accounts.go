@@ -67,7 +67,13 @@ type Lease struct {
 	ID     int64
 	Label  string
 	Secret []byte
+	// Enc ciphertext secret_enc saat Acquire — dipakai sebagai versi untuk tulis optimistik (UpdateSecret,
+	// SetStatusIfSecret): bila `opini account add` mengganti sesi di tengah run, tulis dari run lama ditolak.
+	Enc []byte
 }
+
+// ErrSecretChanged secret_enc akun sudah diganti (mis. login ulang) sejak dibaca: tulis optimistik ditolak.
+var ErrSecretChanged = errors.New("rahasia akun sudah diganti sejak dibaca (login ulang?)")
 
 // Seal mengenkripsi rahasia (nonce||ciphertext+tag, AES-256-GCM kunci instans).
 func (s *Store) Seal(plain []byte) ([]byte, error) {
@@ -149,6 +155,19 @@ func (s *Store) List(ctx context.Context, platform string) ([]Info, error) {
 
 // SetStatus mengubah status akun berdasarkan id. until hanya dipakai untuk cooldown.
 func (s *Store) SetStatus(ctx context.Context, id int64, status string, until *time.Time) error {
+	return s.setStatus(ctx, id, nil, status, until)
+}
+
+// SetStatusIfSecret seperti SetStatus, tetapi hanya bila secret_enc masih sama dengan prevEnc (ciphertext yang
+// dibaca run). Bila akun sudah login ulang di tengah run → ErrSecretChanged dan status hasil login ulang dipertahankan.
+func (s *Store) SetStatusIfSecret(ctx context.Context, id int64, prevEnc []byte, status string, until *time.Time) error {
+	if len(prevEnc) == 0 {
+		return errors.New("prevEnc kosong: pakai SetStatus")
+	}
+	return s.setStatus(ctx, id, prevEnc, status, until)
+}
+
+func (s *Store) setStatus(ctx context.Context, id int64, prevEnc []byte, status string, until *time.Time) error {
 	switch status {
 	case StatusAktif, StatusCooldown, StatusBanned, StatusCheckpoint, StatusNonaktif:
 	default:
@@ -159,14 +178,27 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status string, until *t
 		cd = *until
 	}
 	tag, err := s.DB.Exec(ctx, `UPDATE accounts SET status = $2, cooldown_until = $3,
-		fail_count = CASE WHEN $2 IN ('aktif','nonaktif') THEN 0 ELSE fail_count + 1 END WHERE id = $1`, id, status, cd)
+		fail_count = CASE WHEN $2 IN ('aktif','nonaktif') THEN 0 ELSE fail_count + 1 END
+		WHERE id = $1 AND ($4::bytea IS NULL OR secret_enc = $4)`, id, status, cd, prevEnc)
 	if err != nil {
 		return fmt.Errorf("ubah status akun %d: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("akun %d: %w", id, ErrNotFound)
+		return s.missReason(ctx, id)
 	}
 	return nil
+}
+
+// missReason membedakan akun yang hilang (ErrNotFound) dari tulis optimistik yang kalah (ErrSecretChanged).
+func (s *Store) missReason(ctx context.Context, id int64) error {
+	var ok bool
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1)`, id).Scan(&ok); err != nil {
+		return fmt.Errorf("cek akun %d: %w", id, err)
+	}
+	if !ok {
+		return fmt.Errorf("akun %d: %w", id, ErrNotFound)
+	}
+	return fmt.Errorf("akun %d: %w", id, ErrSecretChanged)
 }
 
 // FindID mencari id akun (platform,label).
@@ -195,6 +227,20 @@ func (s *Store) HasActive(ctx context.Context, platform string) (bool, error) {
 	return ok, nil
 }
 
+// NextCooldown waktu cooldown_until terdekat di antara akun platform yang masih jeda (status cooldown,
+// cooldown_until > now). Nol bila tidak ada — mis. memang belum ada akun, atau akun checkpoint/banned/nonaktif.
+func (s *Store) NextCooldown(ctx context.Context, platform string) (time.Time, error) {
+	var t *time.Time
+	if err := s.DB.QueryRow(ctx, `SELECT min(cooldown_until) FROM accounts
+		WHERE platform = $1 AND status = 'cooldown' AND cooldown_until > now()`, platform).Scan(&t); err != nil {
+		return time.Time{}, fmt.Errorf("cek cooldown akun %s: %w", platform, err)
+	}
+	if t == nil {
+		return time.Time{}, nil
+	}
+	return *t, nil
+}
+
 // Acquire memilih akun siap pakai yang paling lama tidak dipakai, menandai last_used_at, lalu mendekripsi
 // rahasianya. ErrNoAccount bila tidak ada.
 func (s *Store) Acquire(ctx context.Context, platform string) (*Lease, error) {
@@ -215,19 +261,28 @@ func (s *Store) Acquire(ctx context.Context, platform string) (*Lease, error) {
 	if err != nil {
 		return nil, fmt.Errorf("akun %d: %w", l.ID, err)
 	}
+	l.Enc = enc
 	return &l, nil
 }
 
-// UpdateSecret mengganti rahasia akun (mis. sesi gotd diperbarui setelah dipakai).
-func (s *Store) UpdateSecret(ctx context.Context, id int64, secret []byte) error {
+// UpdateSecret mengganti rahasia akun (mis. sesi gotd diperbarui setelah dipakai) secara optimistik: hanya bila
+// secret_enc masih sama dengan prevEnc (Lease.Enc). Bila sudah diganti (login ulang di tengah run) →
+// ErrSecretChanged dan rahasia baru dipertahankan. prevEnc nil = tanpa syarat. Mengembalikan ciphertext baru
+// (versi berikutnya untuk tulis optimistik lanjutan).
+func (s *Store) UpdateSecret(ctx context.Context, id int64, prevEnc, secret []byte) ([]byte, error) {
 	enc, err := s.Seal(secret)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := s.DB.Exec(ctx, `UPDATE accounts SET secret_enc = $2 WHERE id = $1`, id, enc); err != nil {
-		return fmt.Errorf("perbarui rahasia akun %d: %w", id, err)
+	tag, err := s.DB.Exec(ctx, `UPDATE accounts SET secret_enc = $2 WHERE id = $1 AND ($3::bytea IS NULL OR secret_enc = $3)`,
+		id, enc, prevEnc)
+	if err != nil {
+		return nil, fmt.Errorf("perbarui rahasia akun %d: %w", id, err)
 	}
-	return nil
+	if tag.RowsAffected() == 0 {
+		return nil, s.missReason(ctx, id)
+	}
+	return enc, nil
 }
 
 // TelegramSecret isi rahasia akun Telegram (JSON, lalu dienkripsi utuh).
