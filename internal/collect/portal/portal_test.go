@@ -3,10 +3,12 @@ package portal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -303,5 +305,88 @@ func TestStructureChanged(t *testing.T) {
 	var ce *collect.Error
 	if !errors.As(err, &ce) || ce.Kind != collect.ErrPlatformChanged {
 		t.Fatalf("want ErrPlatformChanged: %v", err)
+	}
+}
+
+func TestPagesFor(t *testing.T) {
+	c := New(Detik, Options{})
+	if got := c.pagesFor(40); got != DefaultMaxPages {
+		t.Fatalf("cepat: %d", got)
+	}
+	if got := c.pagesFor(400); got != 400/12+1+3 {
+		t.Fatalf("riset: %d", got)
+	}
+	if got := c.pagesFor(5000); got != RisetMaxPages {
+		t.Fatalf("maks: %d", got)
+	}
+}
+
+func TestFilterPage(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	since := now.AddDate(0, 0, -7)
+	it := func(id string, d int) collect.RawItem {
+		r := collect.RawItem{NativeID: id}
+		if d >= 0 {
+			r.CreatedAt = now.AddDate(0, 0, -d)
+		}
+		return r
+	}
+	ids := func(xs []collect.RawItem) string {
+		var s []string
+		for _, x := range xs {
+			s = append(s, x.NativeID)
+		}
+		return strings.Join(s, ",")
+	}
+	// halaman campuran: item dalam rentang + tanpa tanggal dipertahankan
+	if got := ids(FilterPage([]collect.RawItem{it("a", 1), it("x", -1), it("b", 20)}, since, now)); got != "a,x" {
+		t.Fatalf("campuran: %s", got)
+	}
+	// halaman yang seluruh item bertanggalnya di luar rentang: item tanpa tanggal ikut dibuang
+	if got := ids(FilterPage([]collect.RawItem{it("b", 20), it("x", -1), it("c", 40)}, since, now)); got != "" {
+		t.Fatalf("di luar rentang: %s", got)
+	}
+	// halaman tanpa tanggal sama sekali: dipertahankan
+	if got := ids(FilterPage([]collect.RawItem{it("x", -1), it("y", -1)}, since, now)); got != "x,y" {
+		t.Fatalf("tanpa tanggal: %s", got)
+	}
+}
+
+// TestCollectorDeepPaging: Limit ≥ DeepLimit → paging melewati MaxPages sampai halaman keluar rentang.
+func TestCollectorDeepPaging(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		p, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		var b strings.Builder
+		b.WriteString("<html><body>")
+		for i := 0; i < 10; i++ {
+			// tiap halaman ≈ 1 hari lebih tua; halaman 9 dst. di luar rentang 7 hari
+			ts := now.Add(-time.Duration(p-1)*24*time.Hour - time.Duration(i)*time.Hour).Unix()
+			fmt.Fprintf(&b, `<article class="list-content__item"><h3 class="media__title"><a href="https://news.detik.com/berita/d-%d%02d/x">Judul %d-%d</a></h3><div class="media__date"><span d-time="%d"></span></div></article>`, p, i, p, i, ts)
+		}
+		b.WriteString("</body></html>")
+		_, _ = w.Write([]byte(b.String()))
+	}))
+	defer srv.Close()
+	site := Detik
+	site.SearchURL = func(q string, page int) string { return srv.URL + "/s?q=" + q + "&page=" + strconv.Itoa(page) }
+	c := New(site, Options{Client: srv.Client(), Interval: time.Millisecond, Now: func() time.Time { return now }})
+	req := collect.Request{Query: "banjir", Limit: 400, Since: now.AddDate(0, 0, -7), Until: now}
+	got, err := collectAll(t, c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// halaman 1..8 berisi item dalam rentang (sebagian halaman 8 terpotong), halaman 9 tidak → berhenti.
+	if len(got) < 71 || len(got) > 80 || hits.Load() != 9 {
+		t.Fatalf("item=%d hits=%d", len(got), hits.Load())
+	}
+	// mode cepat (Limit kecil) tetap berhenti di MaxPages
+	hits.Store(0)
+	req.Limit = 40
+	got, _ = collectAll(t, c, req)
+	if len(got) != 30 || hits.Load() != int32(DefaultMaxPages) {
+		t.Fatalf("cepat: item=%d hits=%d", len(got), hits.Load())
 	}
 }

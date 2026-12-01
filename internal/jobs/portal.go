@@ -10,6 +10,8 @@ import (
 
 // portalCollector membungkus portal.Multi: Limit dari sesi adalah total untuk kanal news,
 // sedangkan Multi memperlakukan Limit per portal — dibagi rata (minimal 8 per portal).
+// Mode Riset (target news 2000 → ≈400/portal ≥ portal.DeepLimit) memicu paging dalam di tiap portal;
+// mode Cepat (target 200 → 40/portal) tetap memakai portal.DefaultMaxPages halaman.
 type portalCollector struct{ m *portal.Multi }
 
 func newPortal(hc *http.Client) collect.Collector {

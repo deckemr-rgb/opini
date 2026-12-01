@@ -27,3 +27,24 @@ func TestLiveYtDlp(t *testing.T) {
 	}
 	t.Logf("yt-dlp: err=%v video=%d waktu=%v", err, n, time.Since(start))
 }
+
+// go test -tags live -run TestLiveRiset -v ./internal/collect/youtube/  (mode Riset: 7 hari, Limit 1500)
+func TestLiveRiset(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	now := time.Now()
+	out := make(chan collect.RawItem, 64)
+	start := time.Now()
+	n := 0
+	done := make(chan struct{})
+	go func() {
+		for range out {
+			n++
+		}
+		close(done)
+	}()
+	_, err := New().Collect(ctx, collect.Request{Query: "banjir", Limit: 1500, Since: now.Add(-7 * 24 * time.Hour), Until: now}, out)
+	close(out)
+	<-done
+	t.Logf("yt-dlp riset: err=%v video=%d waktu=%v", err, n, time.Since(start).Round(time.Second))
+}

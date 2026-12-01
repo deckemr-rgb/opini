@@ -58,7 +58,8 @@ func TestParseCreateFormJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.Mode != ModeRiset || req.Targets["news"] != 300 || req.Targets["telegram"] != 200 {
+	// mode riset: target news dinaikkan ke minimum RisetTargets (2000); kanal tanpa minimum tetap.
+	if req.Mode != ModeRiset || req.Targets["news"] != MaxTarget || req.Targets["telegram"] != 200 {
 		t.Fatalf("%+v", req)
 	}
 	if got := req.Since.In(WIB).Format("2006-01-02 15:04"); got != "2026-11-20 00:00" {
@@ -398,4 +399,47 @@ func TestSessionEndToEnd(t *testing.T) {
 
 	checkStats(t, e.pool, sid)
 	checkExport(t, e.pool, sid)
+}
+
+func TestRisetTargets(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, WIB)
+	for _, tc := range []struct {
+		mode         string
+		news, yt     int
+		wantN, wantY int
+	}{
+		{"cepat", 200, 50, 200, 50},
+		{"riset", 200, 50, MaxTarget, 1500},
+		{"riset", MaxTarget, 1800, MaxTarget, 1800},
+	} {
+		req, err := normalize(jsonReq{Query: "banjir", Mode: tc.mode, Range: "7d",
+			Targets: map[string]int{"news": tc.news, "youtube": tc.yt}}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req.Targets["news"] != tc.wantN || req.Targets["youtube"] != tc.wantY {
+			t.Errorf("%s %d/%d → %v", tc.mode, tc.news, tc.yt, req.Targets)
+		}
+	}
+}
+
+// TestPlanRunsRisetGNews: mode riset melewati gnews bila portal tersedia; mode cepat tetap memakainya.
+func TestPlanRunsRisetGNews(t *testing.T) {
+	collect.Override("portal", &fakeCollector{name: "portal", platform: collect.News})
+	t.Cleanup(func() { collect.Override("portal", nil) })
+	now := time.Now()
+	has := func(mode string) (gnews, portal bool) {
+		for _, rs := range planRuns(CreateReq{Query: "banjir", Channels: []string{"news"}, Mode: mode,
+			Since: now.Add(-48 * time.Hour), Until: now}) {
+			gnews = gnews || rs.collector == "gnews"
+			portal = portal || rs.collector == "portal"
+		}
+		return
+	}
+	if g, p := has(ModeRiset); g || !p {
+		t.Fatalf("riset: gnews=%v portal=%v", g, p)
+	}
+	if g, p := has(ModeCepat); !g || !p {
+		t.Fatalf("cepat: gnews=%v portal=%v", g, p)
+	}
 }

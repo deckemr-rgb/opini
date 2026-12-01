@@ -41,6 +41,24 @@ const (
 // DefaultTargets target default mode cepat per kanal.
 var DefaultTargets = map[string]int{collect.News: 200, collect.YouTube: 50, collect.Telegram: 200}
 
+// RisetTargets target MINIMUM per kanal pada mode Riset. Collector membaca target sebagai Limit run:
+// news 2000 → portal ≈400/portal (≥ portal.DeepLimit → paging dalam sampai keluar rentang tanggal),
+// youtube 1500 (> 100 → beberapa pencarian YouTube berfilter tanggal upload, dipartisi per durasi).
+// Mode Cepat tidak terpengaruh.
+var RisetTargets = map[string]int{collect.News: MaxTarget, collect.YouTube: 1500}
+
+// applyRisetTargets menaikkan target kanal ke RisetTargets (bila mode Riset).
+func applyRisetTargets(mode string, targets map[string]int) {
+	if mode != ModeRiset {
+		return
+	}
+	for c, t := range targets {
+		if m := RisetTargets[c]; t < m {
+			targets[c] = m
+		}
+	}
+}
+
 // ChannelCollectors pemetaan kanal → collector (urutan = prioritas tampilan).
 // `portal` (agen PORTAL) dilewati bila belum terdaftar di registry.
 var ChannelCollectors = map[string][]string{
@@ -232,6 +250,7 @@ func normalize(j jsonReq, now time.Time) (CreateReq, error) {
 		}
 		req.Targets[c] = min(max(t, MinTarget), MaxTarget)
 	}
+	applyRisetTargets(req.Mode, req.Targets)
 	return req, nil
 }
 
@@ -242,6 +261,9 @@ type runSpec struct {
 }
 
 // planRuns menyusun run per (kanal × varian × collector); mode riset: GDELT fan-out per hari.
+// Portal & YouTube TIDAK di-fan-out per hari (hasil pencarian keduanya tidak berparameter tanggal per hari);
+// kedalaman mode riset datang dari target besar (RisetTargets) → paging dalam portal sampai keluar rentang
+// dan pencarian YouTube berfilter tanggal upload.
 func planRuns(req CreateReq) []runSpec {
 	variants := append([]string{""}, req.Variants...)
 	var out []runSpec
@@ -264,6 +286,11 @@ func planRuns(req CreateReq) []runSpec {
 						failCode: "belum_tersedia", failMsg: jobs.MsgTelegram})
 					continue
 				}
+				if req.Mode == ModeRiset && col == "gnews" && risetSkipGNews() {
+					// GNews memberi tautan perantara Google News (native_id ≠ URL artikel asli) sehingga artikel
+					// yang sama dengan hasil portal menjadi baris ganda; mode riset memakai portal (ADR-008).
+					continue
+				}
 				if req.Mode == ModeRiset && col == "gdelt" {
 					for _, d := range splitDays(req.Since, req.Until) {
 						out = append(out, runSpec{platform: ch, collector: col, variant: v, since: d[0], until: d[1]})
@@ -275,6 +302,12 @@ func planRuns(req CreateReq) []runSpec {
 		}
 	}
 	return out
+}
+
+// risetSkipGNews: mode riset melewati GNews bila collector portal tersedia.
+func risetSkipGNews() bool {
+	_, ok := collect.Get("portal")
+	return ok
 }
 
 // splitDays memecah rentang menjadi potongan per hari WIB (maks MaxRisetDays, hari terbaru dulu).
@@ -322,6 +355,7 @@ func CreateSession(ctx context.Context, db *pgxpool.Pool, rc *river.Client[pgx.T
 			req.Targets[c] = max(DefaultTargets[c], MinTarget)
 		}
 	}
+	applyRisetTargets(req.Mode, req.Targets)
 	if req.Variants == nil {
 		req.Variants = []string{}
 	}

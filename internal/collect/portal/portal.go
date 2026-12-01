@@ -31,6 +31,12 @@ const (
 	// DefaultInterval jeda minimum antar-request ke portal yang sama.
 	DefaultInterval = time.Second
 	defaultTimeout  = 15 * time.Second
+	// DeepLimit ambang Limit per portal yang mengaktifkan paging dalam (mode Riset): halaman ke-2..N
+	// diambil sampai Limit terpenuhi, halaman keluar rentang tanggal, atau RisetMaxPages.
+	// Limit di bawah ambang (mode Cepat) tetap memakai MaxPages — Cepat tidak melambat.
+	DeepLimit = 100
+	// RisetMaxPages batas atas halaman per portal pada paging dalam.
+	RisetMaxPages = 60
 )
 
 // Options konfigurasi bersama collector portal.
@@ -98,6 +104,17 @@ func (c *Collector) maxPages() int {
 	return DefaultMaxPages
 }
 
+// pagesFor jumlah halaman maksimum untuk limit tertentu: paging dalam bila limit ≥ DeepLimit.
+func (c *Collector) pagesFor(limit int) int {
+	base := c.maxPages()
+	if limit < DeepLimit {
+		return base
+	}
+	per := max(c.Site.PerPage, 5)
+	// +3 halaman cadangan untuk kartu yang terlewat (bukan artikel, duplikat, tanpa tanggal di luar rentang).
+	return min(max(base, (limit+per-1)/per+3), RisetMaxPages)
+}
+
 // SearchTerm kata kunci yang dikirim ke portal: varian bila ada, selain itu query utama.
 func SearchTerm(req collect.Request) string {
 	if v := strings.TrimSpace(req.Variant); v != "" {
@@ -106,8 +123,10 @@ func SearchTerm(req collect.Request) string {
 	return strings.TrimSpace(req.Query)
 }
 
-// Collect mengambil halaman pencarian 1..MaxPages sampai Limit, mengirim item baru ke out.
-// Cursor lanjutan = nomor halaman berikutnya (kosong bila selesai).
+// Collect mengambil halaman pencarian 1..N sampai Limit, mengirim item baru ke out. N = MaxPages
+// (mode Cepat) atau, bila Limit ≥ DeepLimit, cukup halaman untuk Limit (maks RisetMaxPages).
+// Paging berhenti bila satu halaman tidak menghasilkan item baru dalam rentang tanggal (hasil urut
+// terbaru → halaman berikutnya sudah keluar rentang) atau halaman kosong/berulang.
 func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<- collect.RawItem) (string, error) {
 	q := SearchTerm(req)
 	if q == "" {
@@ -119,7 +138,8 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	}
 	seen := map[string]bool{}
 	sent := 0
-	for page := 1; page <= c.maxPages(); page++ {
+	pages := c.pagesFor(limit)
+	for page := 1; page <= pages; page++ {
 		if err := c.limiter.Wait(ctx); err != nil {
 			return "", err
 		}
@@ -137,7 +157,7 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 			return "", err
 		}
 		fresh := 0
-		for _, it := range news.FilterByDate(items, req.Since, req.Until) {
+		for _, it := range FilterPage(items, req.Since, req.Until) {
 			if seen[it.NativeID] {
 				continue
 			}
@@ -158,6 +178,37 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 		}
 	}
 	return "", nil
+}
+
+// FilterPage menyaring satu halaman hasil menurut rentang tanggal. Item bertanggal di luar rentang
+// dibuang; item TANPA tanggal dipertahankan hanya bila halaman itu tidak seluruhnya di luar rentang
+// (halaman hasil portal urut terbaru: kartu tanpa tanggal di halaman yang semua kartu bertanggalnya sudah
+// keluar rentang hampir pasti juga di luar rentang — mencegah artikel lama ikut masuk saat paging dalam).
+func FilterPage(items []collect.RawItem, since, until time.Time) []collect.RawItem {
+	if since.IsZero() && until.IsZero() {
+		return items
+	}
+	dated, inRange := 0, 0
+	for _, it := range items {
+		if it.CreatedAt.IsZero() {
+			continue
+		}
+		dated++
+		if (since.IsZero() || !it.CreatedAt.Before(since)) && (until.IsZero() || !it.CreatedAt.After(until)) {
+			inRange++
+		}
+	}
+	kept := news.FilterByDate(items, since, until)
+	if dated == 0 || inRange > 0 {
+		return kept
+	}
+	out := kept[:0:0]
+	for _, it := range kept {
+		if !it.CreatedAt.IsZero() {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // fetch mengambil satu halaman lewat net/http milik pemanggil; galat dipetakan ke collect.Error.
