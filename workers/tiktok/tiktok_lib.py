@@ -21,6 +21,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Optional, Protocol
+from urllib.parse import quote, quote_plus
 
 COLLECTOR = "tiktokapi"
 PLATFORM = "tiktok"
@@ -233,10 +234,17 @@ def secret_fragments(secret: str, sess: Optional[Session]) -> list[str]:
 
 class Redactor:
     def __init__(self, frags: Iterable[str] = ()):
-        self.frags = [f for f in frags if f]
+        self.frags: list[str] = []
+        self.add(frags)
 
     def add(self, frags: Iterable[str]) -> None:
-        self.frags = sorted(set(self.frags) | {f for f in frags if f}, key=len, reverse=True)
+        # Nilai cookie juga bisa muncul ter-URL-encode (mis. msToken di query URL bertanda tangan pada pesan
+        # galat pustaka), jadi varian quote/quote_plus ikut diredaksi.
+        more = set()
+        for f in frags:
+            if f:
+                more.update({f, quote(f, safe=""), quote_plus(f, safe=""), quote(f)})
+        self.frags = sorted(set(self.frags) | more, key=len, reverse=True)
 
     def __call__(self, s: str) -> str:
         for f in self.frags:
@@ -341,6 +349,15 @@ _RAW_DROP = {"video", "music", "author", "authorStats", "authorStatsV2", "imageP
              "stitchDuet", "itemControl", "warnInfo", "effectStickers", "anchors", "playlistId"}
 
 
+_MENTION_KEYS = ("userId", "userUniqueId", "secUid", "nickname", "awemeId")
+
+
+def _scrub_text_extra(te: Any) -> Any:
+    if not isinstance(te, list):
+        return te
+    return [{k: val for k, val in e.items() if k not in _MENTION_KEYS} if isinstance(e, dict) else e for e in te]
+
+
 def map_video(v: Any, match_type: str = "keyword_match") -> dict:
     """itemStruct (api/search/item/full/ item_list[] atau api/challenge/item_list/ itemList[]) -> item.
 
@@ -428,6 +445,12 @@ def map_video(v: Any, match_type: str = "keyword_match") -> dict:
     auth.setdefault("verified", False)
 
     raw = {k: val for k, val in v.items() if k not in _RAW_DROP}
+    # textExtra memuat id/handle/secUid akun yang di-mention: identitas pihak ketiga tidak disimpan di raw.
+    if "textExtra" in raw:
+        raw["textExtra"] = _scrub_text_extra(raw["textExtra"])
+    if isinstance(raw.get("contents"), list):
+        raw["contents"] = [dict(c, textExtra=_scrub_text_extra(c["textExtra"]))
+                           if isinstance(c, dict) and "textExtra" in c else c for c in raw["contents"]]
     raw["author_sec_uid_present"] = bool(author.get("secUid"))
     if music:
         raw["music"] = {k: music.get(k) for k in ("id", "original", "duration") if k in music}

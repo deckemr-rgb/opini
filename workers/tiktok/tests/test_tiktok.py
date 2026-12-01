@@ -369,3 +369,22 @@ def test_endpoint_sama_dengan_pustaka():
     assert squash(C.WEB_SEARCH_CODE) in src and "api/search/{obj_type}/full/" in src
     hsrc = inspect.getsource(Hashtag)
     assert C.CHALLENGE_ITEMS_URL in hsrc and C.CHALLENGE_DETAIL_URL in hsrc and "challengeName" in hsrc
+
+
+def test_redaksi_varian_url_encode():
+    secret = '[{"name":"msToken","value":"abc/DEF+ghi==xyz","domain":".tiktok.com"}]'
+    red = L.Redactor(L.secret_fragments(secret, L.parse_cookies(secret)))
+    err = io.StringIO()
+    L.RedactingStream(err, red).write(
+        "GET https://www.tiktok.com/api/x?msToken=abc%2FDEF%2Bghi%3D%3Dxyz&a=1 | q=abc%2FDEF+ghi%3D%3Dxyz".replace("+ghi", "%2Bghi"))
+    assert "ghi" not in err.getvalue() and err.getvalue().count("[REDAKSI]") == 2
+
+
+def test_raw_tanpa_identitas_mention():
+    v = fake_client.load("search_banjir_p1.json")["item_list"][0]
+    v = dict(v, textExtra=[{"type": 0, "userId": "6900000000000000001", "userUniqueId": "akun_lain",
+                            "secUid": "MS4wLjABAAAA", "start": 0, "end": 5}],
+             contents=[{"desc": "halo", "textExtra": [{"type": 0, "userUniqueId": "akun_lain"}]}])
+    raw = json.dumps(L.map_video(v)["raw"])
+    assert "akun_lain" not in raw and "MS4wLjABAAAA" not in raw and "6900000000000000001" not in raw
+    assert '"start": 0' in raw
