@@ -14,6 +14,7 @@ import (
 	"github.com/opini-riset/opini/internal/collect/news"
 	"github.com/opini-riset/opini/internal/imgproxy"
 	"github.com/opini-riset/opini/internal/ingest"
+	"github.com/opini-riset/opini/internal/lang"
 )
 
 // ---- thumbs ----
@@ -112,8 +113,16 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 			ch = h[:]
 			mh = ingest.Signature(norm)
 		}
+		// bahasa dideteksi ulang dari teks penuh (prefilter lingua), kecuali sudah diputuskan GlotLID.
+		ld := lang.Detect("", newText, "")
 		if _, err := tx.Exec(ctx, `UPDATE posts SET text = $2, text_norm = $3, content_hash = $4, minhash = $5,
-			text_origin = 'article' WHERE post_pk = $1`, job.Args.PostPK, newText, norm, ch, mh); err != nil {
+			text_origin = 'article',
+			lang = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $6 ELSE lang END,
+			lang_conf = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $7 ELSE lang_conf END,
+			lang_pending = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $9 ELSE lang_pending END,
+			lang_method = CASE WHEN $6::text IS NOT NULL AND lang_method IS DISTINCT FROM 'glotlid' THEN $8 ELSE lang_method END
+			WHERE post_pk = $1`, job.Args.PostPK, newText, norm, ch, mh,
+			nullIfEmpty(ld.Lang), nullIfZero(ld.Conf), nullIfEmpty(ld.Method), ld.Pending); err != nil {
 			return fmt.Errorf("update teks post: %w", err)
 		}
 		th := sha256.Sum256([]byte(newText))
@@ -232,4 +241,18 @@ func (w *linkResolveWorker) Work(ctx context.Context, job *river.Job[LinkResolve
 		d.Log.Warn("notify post_updates", "err", err)
 	}
 	return nil
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullIfZero(f float32) any {
+	if f == 0 {
+		return nil
+	}
+	return f
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/opini-riset/opini/internal/collect"
 	"github.com/opini-riset/opini/internal/geo"
+	"github.com/opini-riset/opini/internal/lang"
 	"github.com/opini-riset/opini/internal/pseudo"
 )
 
@@ -353,6 +354,10 @@ RETURNING author_pk`,
 	return pk, nil
 }
 
+// langRedetect kondisi SQL (ON CONFLICT) kapan bahasa hasil deteksi item baru menggantikan yang tersimpan.
+const langRedetect = `(EXCLUDED.lang_method IS NOT NULL AND (posts.lang_method IS NULL OR posts.lang_method = 'sumber'
+    OR (EXCLUDED.text <> '' AND EXCLUDED.text <> posts.text)))`
+
 // Upsert memasukkan satu RawItem secara idempoten dalam transaksi tx: penulis terenkripsi + hash scope,
 // posts (UPSERT per platform+native_id), post_versions (bila teks berubah), post_metrics (bila metrik
 // berubah), post_links, dan run_items (bila runID > 0).
@@ -407,6 +412,14 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	}
 	sourceURL, publicURL, canonical := StoredURLs(it)
 	img := imageOf(it)
+	ld := lang.Detect(it.Title, it.Text, it.Lang)
+	var langArg, langConf, langMethod any
+	if ld.Lang != "" {
+		langArg, langMethod = ld.Lang, ld.Method
+		if ld.Conf > 0 {
+			langConf = ld.Conf
+		}
+	}
 	metrics := []byte("{}")
 	if len(it.Metrics) > 0 {
 		if metrics, err = json.Marshal(it.Metrics); err != nil {
@@ -424,10 +437,10 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	err = tx.QueryRow(ctx, `
 INSERT INTO posts (platform, native_id, source_url, url_public, canonical_url, url_resolved, author_pk, outlet,
   title, text, text_norm, text_origin, lang, created_at, created_at_precision, parent_pk, content_hash, minhash,
-  image_url, image_hash, duration_s, metrics, collector)
+  image_url, image_hash, duration_s, metrics, collector, lang_conf, lang_method, lang_pending)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
   (SELECT p.post_pk FROM posts p WHERE p.platform = $1 AND p.native_id = $16 AND $16 <> ''),
-  $17,$18,$19,$20,$21,$22::jsonb,$23)
+  $17,$18,$19,$20,$21,$22::jsonb,$23,$24,$25,$26)
 ON CONFLICT (platform, native_id) DO UPDATE SET
   title = COALESCE(EXCLUDED.title, posts.title),
   text = CASE WHEN EXCLUDED.text <> '' THEN EXCLUDED.text ELSE posts.text END,
@@ -440,15 +453,20 @@ ON CONFLICT (platform, native_id) DO UPDATE SET
   duration_s = COALESCE(EXCLUDED.duration_s, posts.duration_s),
   author_pk = COALESCE(posts.author_pk, EXCLUDED.author_pk),
   parent_pk = COALESCE(posts.parent_pk, EXCLUDED.parent_pk),
-  lang = COALESCE(posts.lang, EXCLUDED.lang),
+  -- bahasa dideteksi ulang hanya bila belum pernah dideteksi, masih dari metadata sumber, atau teks berganti
+  -- (hasil GlotLID untuk teks yang sama tidak ditimpa prefilter).
+  lang = CASE WHEN `+langRedetect+` THEN EXCLUDED.lang ELSE COALESCE(posts.lang, EXCLUDED.lang) END,
+  lang_conf = CASE WHEN `+langRedetect+` THEN EXCLUDED.lang_conf ELSE posts.lang_conf END,
+  lang_method = CASE WHEN `+langRedetect+` THEN EXCLUDED.lang_method ELSE posts.lang_method END,
+  lang_pending = CASE WHEN `+langRedetect+` THEN EXCLUDED.lang_pending ELSE posts.lang_pending END,
   outlet = COALESCE(posts.outlet, EXCLUDED.outlet),
   created_at = COALESCE(posts.created_at, EXCLUDED.created_at),
   created_at_precision = CASE WHEN posts.created_at IS NULL THEN EXCLUDED.created_at_precision ELSE posts.created_at_precision END
 RETURNING post_pk, (xmax = 0)`,
 		it.Platform, it.NativeID, sourceURL, publicURL, nullStr(canonical), resolved, authorArg, nullStr(outlet),
-		nullStr(strings.TrimSpace(it.Title)), it.Text, textNorm, origin, nullStr(it.Lang), createdAt, precision,
+		nullStr(strings.TrimSpace(it.Title)), it.Text, textNorm, origin, langArg, createdAt, precision,
 		strings.TrimSpace(it.ParentID), contentHash, minhash, nullStr(img), nullStr(ImageHash(img)), durArg,
-		string(metrics), it.Collector).Scan(&res.PostPK, &res.IsNew)
+		string(metrics), it.Collector, langConf, langMethod, ld.Pending).Scan(&res.PostPK, &res.IsNew)
 	if err != nil {
 		return res, fmt.Errorf("upsert posts %s/%s: %w", it.Platform, it.NativeID, err)
 	}

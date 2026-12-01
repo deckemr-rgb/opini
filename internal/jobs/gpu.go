@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/opini-riset/opini/internal/config"
+	"github.com/opini-riset/opini/internal/lang"
 	"github.com/opini-riset/opini/internal/nlp"
 )
 
@@ -117,16 +118,17 @@ func (d *Deps) enqueueSentiment(ctx context.Context, sid string, pks []int64) {
 	}
 }
 
-// UnlabeledSentiment menyaring pks: buang yang sudah punya label sentimen untuk model kini, dan yang
-// sudah ada di job sentiment tertunda yang belum kedaluwarsa (run varian lain melihat post yang sama).
-// Urutan pks dipertahankan.
+// UnlabeledSentiment menyaring pks: buang post yang bahasanya tidak layak sentimen Indonesia (KONSEP §7,
+// lang.SentimentEligibleSQL), yang sudah punya label sentimen untuk model kini, dan yang sudah ada di job
+// sentiment tertunda yang belum kedaluwarsa (run varian lain melihat post yang sama). Urutan pks dipertahankan.
 func UnlabeledSentiment(ctx context.Context, db GPUDB, pks []int64) ([]int64, error) {
 	if len(pks) == 0 {
 		return nil, nil
 	}
 	rows, err := db.Query(ctx, `
 SELECT u.pk FROM unnest($1::bigint[]) WITH ORDINALITY AS u(pk, ord)
-WHERE NOT EXISTS (SELECT 1 FROM labels l
+WHERE NOT EXISTS (SELECT 1 FROM posts p WHERE p.post_pk = u.pk AND NOT `+lang.SentimentEligibleSQL+`)
+  AND NOT EXISTS (SELECT 1 FROM labels l
                   WHERE l.post_pk = u.pk AND l.task = $2 AND l.model_id = $3 AND l.model_version = $4)
   AND NOT EXISTS (SELECT 1 FROM river_job j
                   WHERE j.kind = $5 AND j.state IN ('available','scheduled','retryable','running','pending')
@@ -246,8 +248,43 @@ type SentimentProcessor struct {
 	// saat sesi sudah ada. Pengecekan: bebas ≥ butuh + VRAMReserveMB.
 	NeedSessionMB, NeedBatchMB int
 
+	// Slot kunci GPU bersama processor ORT lain di proses yang sama (satu sesi ORT per proses). nil =
+	// processor ini satu-satunya pemakai ORT.
+	Slot *ORTSlot
+
 	mu  sync.Mutex
 	cls nlp.Classifier
+}
+
+// lockGPU mengunci slot GPU (bila ada; menutup sesi pemilik lain) lalu mutex processor.
+func (p *SentimentProcessor) lockGPU() func() {
+	var unlockSlot func()
+	if p.Slot != nil {
+		unlockSlot = p.Slot.Acquire(SentimentTask, p.releaseSession)
+	}
+	p.mu.Lock()
+	return func() {
+		p.mu.Unlock()
+		if unlockSlot != nil {
+			unlockSlot()
+		}
+	}
+}
+
+// releaseSession menutup sesi ORT sentimen (dipanggil ORTSlot saat processor lain mengambil GPU).
+func (p *SentimentProcessor) releaseSession() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closeLocked()
+}
+
+func (p *SentimentProcessor) closeLocked() error {
+	if p.cls == nil {
+		return nil
+	}
+	err := p.cls.Close()
+	p.cls = nil
+	return err
 }
 
 // SentimentResult ringkasan satu pemrosesan.
@@ -267,17 +304,22 @@ func (p *SentimentProcessor) log() *slog.Logger {
 
 // checkVRAM mengembalikan ErrVRAMKurang bila VRAM bebas < need + cadangan.
 func (p *SentimentProcessor) checkVRAM(ctx context.Context, need int) error {
-	if p.FreeVRAM == nil {
+	return checkVRAM(ctx, p.FreeVRAM, need, p.log(), "sentimen")
+}
+
+// checkVRAM (PROMPT §2.3): VRAM bebas wajib ≥ need + VRAMReserveMB sebelum sesi/batch. free nil = tanpa
+// pengecekan (device CPU). Galat baca = fail-closed (P/K-09): ErrVRAMTakDiketahui, job ditunda.
+func checkVRAM(ctx context.Context, free func(context.Context) (int, error), need int, log *slog.Logger, what string) error {
+	if free == nil {
 		return nil
 	}
-	free, err := p.FreeVRAM(ctx)
+	mb, err := free(ctx)
 	if err != nil {
-		// fail-closed (P/K-09): jangan membuat sesi/menjalankan batch tanpa tahu VRAM bebas.
-		p.log().Warn("cek VRAM gagal, job sentimen ditunda", "err", err)
+		log.Warn("cek VRAM gagal, job ditunda", "job", what, "err", err)
 		return fmt.Errorf("%w: %w", ErrVRAMTakDiketahui, err)
 	}
-	if free < need+VRAMReserveMB {
-		return fmt.Errorf("%w: bebas %d MB < butuh %d + %d MB", ErrVRAMKurang, free, need, VRAMReserveMB)
+	if mb < need+VRAMReserveMB {
+		return fmt.Errorf("%w: bebas %d MB < butuh %d + %d MB", ErrVRAMKurang, mb, need, VRAMReserveMB)
 	}
 	return nil
 }
@@ -308,8 +350,7 @@ func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, er
 
 // Warm membuat sesi ORT lebih awal (saat worker start) agar label pertama tidak menunggu pemuatan model.
 func (p *SentimentProcessor) Warm(ctx context.Context) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	defer p.lockGPU()()
 	_, err := p.classifier(ctx)
 	return err
 }
@@ -317,12 +358,11 @@ func (p *SentimentProcessor) Warm(ctx context.Context) error {
 // Close menutup sesi ORT (membebaskan VRAM), mis. sebelum job LLM atau saat shutdown.
 func (p *SentimentProcessor) Close() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.cls == nil {
-		return nil
+	err := p.closeLocked()
+	p.mu.Unlock()
+	if p.Slot != nil {
+		p.Slot.Forget(SentimentTask)
 	}
-	err := p.cls.Close()
-	p.cls = nil
 	return err
 }
 
@@ -336,7 +376,9 @@ func (p *SentimentProcessor) Process(ctx context.Context, args SentimentArgs) (S
 	if p.DB == nil {
 		return res, errors.New("DB nil")
 	}
-	rows, err := p.DB.Query(ctx, `SELECT post_pk, COALESCE(title,''), text FROM posts WHERE post_pk = ANY($1) ORDER BY post_pk`, args.PostPKs)
+	// bahasa dicek ulang saat proses: GlotLID bisa memindahkan post ke bahasa lain setelah job di-enqueue.
+	rows, err := p.DB.Query(ctx, `SELECT post_pk, COALESCE(title,''), text FROM posts p
+WHERE post_pk = ANY($1) AND `+lang.SentimentEligibleSQL+` ORDER BY post_pk`, args.PostPKs)
 	if err != nil {
 		return res, fmt.Errorf("muat teks post: %w", err)
 	}
@@ -360,19 +402,19 @@ func (p *SentimentProcessor) Process(ctx context.Context, args SentimentArgs) (S
 	if err := rows.Err(); err != nil {
 		return res, fmt.Errorf("baca teks post: %w", err)
 	}
-	// post terhapus atau tanpa teks tidak dilabeli
+	// post terhapus, tanpa teks, atau berbahasa non-Indonesia tidak dilabeli
 	res.Skipped = len(args.PostPKs) - len(pks)
 	if len(pks) == 0 {
 		return res, nil
 	}
 
-	p.mu.Lock()
+	unlock := p.lockGPU()
 	cls, err := p.classifier(ctx)
 	var labels []nlp.Label
 	if err == nil {
 		labels, err = cls.ClassifyBatch(texts)
 	}
-	p.mu.Unlock()
+	unlock()
 	if err != nil {
 		return res, err
 	}

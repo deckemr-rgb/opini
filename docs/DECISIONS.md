@@ -212,3 +212,52 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   bila Google mengubahnya lagi, job batal cepat dengan galat yang menyebut bagian yang berubah (bukan retry beruntun).
   Uji live `go test -tags live -run TestLiveGNewsResolve ./internal/collect/news/` (opsional
   `OPINI_LIVE_GNEWS_Q=<kueri>`) memeriksa ≥ 80% dari 20 URL RSS nyata ter-resolve ke domain penerbit.
+
+## ADR-M3-bahasa — Deteksi bahasa dua tahap (lingua prefilter → GlotLID batch) dan routing sentimen (2026-12-02)
+- **Konteks:** KONSEP §7 langkah 6 dan PROMPT M3: lingua-go (id/en/ms, low-accuracy) sebagai prefilter murah,
+  GlotLID batch untuk bahasa daerah; post non-Indonesia tidak boleh masuk model sentimen Indonesia. lingua tidak
+  mengenal bahasa daerah, sehingga teks Jawa/Sunda tetap terbaca "id" dengan confidence tinggi.
+- **Keputusan:**
+  - Migrasi `0090_bahasa_embedding.sql`: `posts.lang_method` (`sumber|lingua|glotlid`, CHECK NOT VALID → VALIDATE),
+    `posts.lang_pending` (default false, metadata-only) + indeks parsial `posts_lang_pending_idx` (CONCURRENTLY).
+    `posts.lang` = kode BCP-47 terpendek (ISO 639-1 bila ada, selain itu 639-3; `und` = tak tentu).
+  - Ingest (`ingest.Upsert`, juga enrich artikel): `lang.Detect(judul, teks, lang_sumber)` (≤1.000 rune, ±0,2 ms/post).
+    Hasil ditandai **ragu** (`lang_pending`) bila: < 20 huruf, confidence < 0,80, hasil `ms` (id↔ms mirip pada trigram),
+    aksara non-Latin dominan, atau ≥ 2 kata penanda bahasa daerah berbeda (daftar kata yang tidak lazim dalam bahasa
+    Indonesia informal). Teks tanpa huruf → bahasa metadata collector (`sumber`) bila ada. Upsert ulang hanya mendeteksi
+    ulang bila belum pernah dideteksi, masih `sumber`, atau teks berganti — hasil GlotLID untuk teks yang sama tidak ditimpa.
+  - `opini lang glotlid`: `uv sync --frozen` lalu python venv (`python -I`) menjalankan `workers/glotlid/glotlid_worker.py`
+    sekali per perintah (model dimuat sekali); kontrak JSONL `{"id","text"}` → baris `ready` lalu
+    `{"id","labels":[{label,score}]}` urut sama. Model GlotLID v4 `.ftz` (101 MB, sha256 dicek). Skor < 0,5: label
+    prefilter dipertahankan bila ada di top-3. Tulis dengan penjaga `content_hash` (post yang teksnya berubah dilewati).
+    `opini lang lingua` mengisi post lama (sebelum migrasi) secara batch.
+  - Routing (`lang.RouteOf`): `id` atau kosong (post lama) → sentimen Indonesia; bahasa daerah (jv, su, min, ban, bug,
+    bjn, …) → "perlu validasi" (belum ada model NusaX); lainnya → tidak disentimen. Disaring di
+    `UnlabeledSentiment` (enqueue) dan dicek ulang di `SentimentProcessor.Process`. Post ragu yang terbaca `id` tetap
+    dilabeli sementara agar sentimen live ≤ 15 s; bila GlotLID memutuskan non-Indonesia, label sentimennya dihapus
+    (`DeleteNonIndonesianSentiment`), dan post yang berubah menjadi `id` di-enqueue sentimen priority 4.
+- **Konsekuensi:** `opini.exe` membesar karena lingua-go meng-embed model 75 bahasa (tidak bisa dipangkas tanpa fork).
+  GlotLID berjalan manual/terjadwal, bukan per ingest; sampai dijalankan, post bahasa daerah yang terbaca `id` sempat
+  berlabel sentimen. Job sentimen hasil re-routing tunduk pada TTL 30 menit (`SentimentJobTTL`); yang kedaluwarsa
+  di-enqueue ulang saat post terlihat lagi. Python dipanggil langsung dari venv (bukan `uv run`) agar proses yang
+  dibatalkan benar-benar mati; Job Object runner M2 dapat dipakai saat digabung.
+
+## ADR-M3-embedding — Embedding e5 di antrean gpu, halfvec(384) tanpa HNSW global, satu sesi ORT bergantian (2026-12-02)
+- **Konteks:** KONSEP §6: `embeddings(post_pk, model_id, vec halfvec(384))` TANPA indeks HNSW global. hugot v0.9.0
+  hanya mengizinkan satu sesi ORT aktif per proses, sedangkan opini-gpu sudah memegang sesi sentimen.
+- **Keputusan:**
+  - Job River `embed` (antrean `gpu`, MaxWorkers 1, hanya opini-gpu): di-enqueue job collect setelah upsert
+    (priority 3, di belakang sentimen live priority 1), ≤ 512 post/job, sub-batch 64 (sama bench M0b(2)), input
+    `passage: ` + judul/teks, semua bahasa (e5 multibahasa). Upsert `ON CONFLICT (post_pk, model_id)` + kolom baru
+    `model_version`, `created_at`. Vektor divalidasi (dimensi 384, berhingga, rentang float16). `opini embed backfill`
+    meng-enqueue post lama (priority 4). Kind `embed` didaftarkan sebagai stub di opini.exe (rescuer).
+  - `ORTSlot` (kunci GPU proses): sentimen dan embed bergantian memegang satu sesi ORT; saat pemilik berganti, sesi lama
+    ditutup dulu (VRAM dibebaskan) lalu VRAM dicek (butuh + 500 MB, sebelum sesi dan sebelum setiap sub-batch) dan
+    Ollama di-unload sebelum sesi baru (PROMPT §2.3).
+  - Tidak ada indeks vektor sekarang. Bila pencarian semantik dibutuhkan (M4+), indeks HNSW dibuat **parsial per
+    survei/sesi**: predikat indeks parsial tidak boleh berisi subkueri, jadi vektor anggota survei disalin ke tabel
+    turunan `survey_embeddings(survey_id, post_pk, vec halfvec(384))` dan diindeks
+    `USING hnsw (vec halfvec_cosine_ops) WHERE survey_id = <id>` (dibuat/dihapus bersama survei). BERTopic, dedup
+    semantik, dan penugasan centroid memakai scan per survei (≤ 200 rb vektor) tanpa indeks.
+- **Konsekuensi:** Pergantian sentimen↔embed memuat ulang model (beberapa detik) — masih di dalam target sentimen
+  ≤ 15 s; job embed yang besar mengurangi frekuensi swap. Embedding tidak tampil live.
