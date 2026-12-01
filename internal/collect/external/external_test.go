@@ -495,3 +495,60 @@ func TestWorkerEnvMembuangRahasia(t *testing.T) {
 		}
 	}
 }
+
+func TestRedaksiPotonganCookie(t *testing.T) {
+	tok := "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+	secret := `[{"name":"auth_token","value":"` + tok + `","domain":".twitter.com"},{"name":"ct0","value":"ffee99887766554433"},{"name":"lang","value":"id"}]`
+	r := newRedactor(secret)
+	got := r.apply("Cookie: auth_token=" + tok + "; ct0=ffee99887766554433; domain .twitter.com lang id")
+	if strings.Contains(got, tok) || strings.Contains(got, "ffee99887766554433") {
+		t.Fatalf("potongan rahasia lolos: %s", got)
+	}
+	if !strings.Contains(got, ".twitter.com") || !strings.Contains(got, "auth_token=[RAHASIA]") {
+		t.Fatalf("redaksi berlebihan: %s", got)
+	}
+	if newRedactor("pendek").apply("pendek") != "pendek" || (*redactor)(nil).apply("x") != "x" {
+		t.Fatal("redactor kosong/nil")
+	}
+
+	// end-to-end: worker mencetak satu cookie ke stderr dan log error → tidak ada di galat run maupun berkas log
+	pool := &fakePool{accs: []*fakeAcc{{id: 1, label: "a1", secret: secret}}}
+	s := spec(t, "leak")
+	s.NeedsAccount = true
+	c := newC(t, s, pool)
+	res := run(context.Background(), c, collect.Request{RunID: 1, Query: "q"}, nil)
+	if k, _ := kindOf(res.err); k != collect.ErrPermanent {
+		t.Fatalf("leak: %v", res.err)
+	}
+	if strings.Contains(res.err.Error(), tok) || !strings.Contains(res.err.Error(), "[RAHASIA]") {
+		t.Fatalf("rahasia di pesan galat: %v", res.err)
+	}
+	logs, _ := filepath.Glob(filepath.Join(s.LogDir, "*.log"))
+	if len(logs) == 0 {
+		t.Fatal("berkas log stderr tidak ada")
+	}
+	for _, f := range logs {
+		b, _ := os.ReadFile(f)
+		if strings.Contains(string(b), tok) {
+			t.Fatalf("rahasia di berkas log %s", f)
+		}
+	}
+}
+
+func TestKonsumenLambatBukanStall(t *testing.T) {
+	// ingest lambat menahan kanal out: stdout tidak dibaca, tetapi worker tidak boleh dianggap macet
+	// (worker tetap hidup karena pipe stdout penuh, jadi deteksi stall benar-benar diuji)
+	s := spec(t, "ok", "-n", "600")
+	s.StallTimeout = Duration(time.Second)
+	c := newC(t, s, nil)
+	first := true
+	r := run(context.Background(), c, collect.Request{RunID: 1, Query: "q"}, func(collect.RawItem) {
+		if first {
+			first = false
+			time.Sleep(3 * time.Second)
+		}
+	})
+	if r.err != nil || len(r.items) != 600 {
+		t.Fatalf("konsumen lambat: err=%v item=%d", r.err, len(r.items))
+	}
+}

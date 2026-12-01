@@ -131,14 +131,11 @@ type stderrSink struct {
 	f       *os.File
 	written int64
 	tail    []string
-	secret  string
+	red     *redactor
 }
 
 func (s *stderrSink) line(b []byte) {
-	line := strings.TrimRight(string(b), "\r\n")
-	if s.secret != "" && strings.Contains(line, s.secret) {
-		line = strings.ReplaceAll(line, s.secret, "[RAHASIA]")
-	}
+	line := s.red.apply(strings.TrimRight(string(b), "\r\n"))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.f != nil && s.written < maxLogBytes {
@@ -244,8 +241,8 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 	defer clear(reqLine)
 
 	sink := &stderrSink{}
-	if lease != nil && len(lease.Secret) >= 8 {
-		sink.secret = string(lease.Secret)
+	if lease != nil {
+		sink.red = newRedactor(string(lease.Secret))
 	}
 	logDir := spec.LogDir
 	if logDir == "" {
@@ -331,6 +328,7 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 	}()
 
 	var last atomic.Int64
+	var sending atomic.Bool
 	last.Store(time.Now().UnixNano())
 	var (
 		mu        sync.Mutex
@@ -351,6 +349,12 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 		st, err := collect.ReadJSONL(bufio.NewReaderSize(lr, stdoutBuf), collect.Handlers{
 			OnItem: func(it collect.RawItem) error {
 				c.normalizeItem(&it)
+				// selama menunggu konsumen (ingest lambat) stdout memang tidak dibaca: itu bukan worker macet.
+				sending.Store(true)
+				defer func() {
+					sending.Store(false)
+					last.Store(time.Now().UnixNano())
+				}()
 				select {
 				case out <- it:
 					mu.Lock()
@@ -369,7 +373,8 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 			OnLog: func(msg string) {
 				if strings.HasPrefix(msg, "error: ") || strings.HasPrefix(msg, "fatal: ") {
 					mu.Lock()
-					lastErr = msg
+					// pesan ini masuk ke galat run (DB/UI): rahasia wajib diredaksi juga di sini
+					lastErr = sink.red.apply(msg)
 					mu.Unlock()
 				}
 				sink.line([]byte("[log] " + msg))
@@ -418,7 +423,7 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 		case <-deadline.C:
 			beginCancel(fmt.Sprintf("melewati batas waktu %s", timeout))
 		case <-tick.C:
-			if !exited && time.Since(time.Unix(0, last.Load())) > stall {
+			if !exited && !sending.Load() && time.Since(time.Unix(0, last.Load())) > stall {
 				kill(fmt.Sprintf("stdout diam lebih dari %s", stall))
 			}
 		case <-killTimer:
@@ -462,7 +467,7 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 	if rd.err != nil && !(res.canceled && errors.Is(rd.err, context.Canceled)) {
 		res.err = fmt.Errorf("baca stdout: %w", rd.err)
 	} else if rd.st.BadLines > 0 {
-		c.log.Warn("baris JSONL rusak dari worker", "run", req.RunID, "jumlah", rd.st.BadLines, "contoh", rd.st.Errors[0])
+		c.log.Warn("baris JSONL rusak dari worker", "run", req.RunID, "jumlah", rd.st.BadLines, "contoh", sink.red.apply(rd.st.Errors[0]))
 	}
 	if waitErr != nil && cmd.ProcessState == nil {
 		res.err = errors.Join(res.err, fmt.Errorf("tunggu worker: %w", waitErr))

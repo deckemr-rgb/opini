@@ -154,6 +154,22 @@ func main() {
 		out.WriteString("bukan json\n{\"type\":\"aneh\"}\n")
 		emit(item("b1", "baik", nil))
 		emit(map[string]any{"type": "done", "count": 1})
+	case "leak":
+		// pustaka ceroboh mencetak SATU cookie (bukan rahasia utuh) ke stderr dan ke log error
+		v := ""
+		if req.Account != nil {
+			var cs []map[string]string
+			_ = json.Unmarshal([]byte(req.Account.Secret), &cs)
+			for _, c := range cs {
+				if c["name"] == "auth_token" {
+					v = c["value"]
+				}
+			}
+		}
+		fmt.Fprintln(os.Stderr, "DEBUG header Cookie: auth_token="+v+"; lang=id")
+		emit(map[string]any{"type": "log", "level": "error", "msg": "login gagal token=" + v})
+		out.Flush()
+		os.Exit(13)
 	case "nodone":
 		emit(item("nd1", "tanpa done", nil))
 	case "stall":

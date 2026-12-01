@@ -159,7 +159,7 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   ulang ADR ini. 9B hanya masuk anggaran 7 GB bila VRAM dasar desktop ≤ 2,0 GB.
 
 
-## ADR-016 — Runner worker eksternal & pool akun generik (M2 fondasi) (2026-12-01)
+## ADR-017 — Runner worker eksternal & pool akun generik (M2 fondasi) (2026-12-01)
 - **Konteks:** PROMPT §M2 meminta runner proses eksternal (Job Object, cancel lewat stdin, exit 0/10/11/12/13) dan
   pool akun generik dengan lease `FOR UPDATE SKIP LOCKED` + cooldown. KONSEP §5 tidak merinci cara worker Python
   dijalankan, format rahasia akun non-Telegram, maupun makna "kanal dijeda" pada exit 12.
