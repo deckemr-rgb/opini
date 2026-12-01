@@ -100,12 +100,17 @@ func TestHitungIntegrasi(t *testing.T) {
 	f := siapkan(t)
 	ctx := context.Background()
 
-	// 1) tanpa anotasi → "belum divalidasi", tanpa koreksi
+	// anotasi di luar scope tidak ikut (dan tidak memicu perhitungan penuh scope ini)
+	mustExec(t, f.pool, `INSERT INTO posts (platform, native_id, source_url, url_public) VALUES ('x', 'luar', 'a', 'b')`)
+	mustExec(t, f.pool, `INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi)
+		SELECT post_pk, 'sentiment', $1, 'pos', 'g1' FROM posts WHERE native_id = 'luar'`, f.coders[0])
+
+	// 1) tanpa anotasi di scope → "belum divalidasi", tanpa koreksi, kembali cepat
 	r, err := Hitung(ctx, f.pool, Scope{SessionID: sid}, Opsi{B: 200})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Gate.Status != analysis.GateBelum || r.Annotated != 0 || r.Prev != nil || !math.IsNaN(r.Alpha) {
+	if r.Gate.Status != analysis.GateBelum || r.Annotated != 0 || r.Prev != nil || !math.IsNaN(r.Alpha) || r.PrevErr != "" {
 		t.Fatalf("tanpa anotasi: %+v", r)
 	}
 
@@ -127,10 +132,6 @@ func TestHitungIntegrasi(t *testing.T) {
 		mustExec(t, f.pool, `INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi, is_adjudicated) VALUES ($1, 'sentiment', $2, $3, 'g1', true)`,
 			f.posts[i], f.coders[2], cls[i%3])
 	}
-	// anotasi di luar scope tidak ikut
-	mustExec(t, f.pool, `INSERT INTO posts (platform, native_id, source_url, url_public) VALUES ('x', 'luar', 'a', 'b')`)
-	mustExec(t, f.pool, `INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi)
-		SELECT post_pk, 'sentiment', $1, 'pos', 'g1' FROM posts WHERE native_id = 'luar'`, f.coders[0])
 
 	r, err = Hitung(ctx, f.pool, Scope{SessionID: sid}, Opsi{B: 200})
 	if err != nil {
@@ -165,6 +166,35 @@ func TestHitungIntegrasi(t *testing.T) {
 	}
 	if !kanal["x/*"] || !kanal["news/*"] || !kanal["*/id"] || !kanal["*/*"] {
 		t.Errorf("kelompok F1: %v", kanal)
+	}
+
+	// 2b) kanal youtube berlabel model tetapi tanpa satu pun label emas tetap dinilai: 0 < 100
+	var ytRun int64
+	if err := f.pool.QueryRow(ctx, `INSERT INTO collection_runs (search_session_id, query_text, platform, collector, status)
+		VALUES ($1, 'ppn', 'youtube', 'youtube', 'selesai') RETURNING id`, sid).Scan(&ytRun); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		var pk int64
+		if err := f.pool.QueryRow(ctx, `INSERT INTO posts (platform, native_id, source_url, url_public, lang)
+			VALUES ('youtube', $1, 'https://contoh.test/s', 'https://contoh.test/p', 'id') RETURNING post_pk`, fmt.Sprint("yt", i)).Scan(&pk); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, f.pool, `INSERT INTO run_items (run_id, post_pk) VALUES ($1, $2)`, ytRun, pk)
+		mustExec(t, f.pool, `INSERT INTO labels (post_pk, task, label, model_id, model_version) VALUES ($1, 'sentiment', 'positive', 'm', 'v1')`, pk)
+	}
+	r, err = Hitung(ctx, f.pool, Scope{SessionID: sid}, Opsi{B: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adaYT := false
+	for _, s := range r.Gate.Reasons {
+		if s == "Sampel validasi youtube = 0 < 100." {
+			adaYT = true
+		}
+	}
+	if !adaYT || r.Gate.Status != analysis.GateTentatif || len(r.Gate.Reasons) != 3 {
+		t.Errorf("kanal tanpa emas: %+v", r.Gate)
 	}
 
 	// 3) scope survei: hanya post yang 'masuk' dihitung; author_hash survei tidak ada → klaster per post

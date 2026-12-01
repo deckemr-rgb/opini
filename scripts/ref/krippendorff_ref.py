@@ -8,7 +8,7 @@ Menghitung ulang α nominal & ordinal setiap kasus dengan paket PyPI krippendorf
 membandingkannya dengan angka yang dipakai test Go (internal/analysis/analysis_test.go).
 Juga memeriksa contoh baku Krippendorff (2011) §C: nominal .743, ordinal .815.
 
-Jalankan: uv run --no-project python -I scripts/ref/krippendorff_ref.py testdata/krippendorff_ref.json
+Jalankan: uv run --no-project --with krippendorff==0.8.1 --with numpy==2.2.6 python -I scripts/ref/krippendorff_ref.py testdata/krippendorff_ref.json
 Keluar 0 bila semua cocok (toleransi 1e-9).
 """
 import json

@@ -105,15 +105,18 @@ func Hitung(ctx context.Context, db Querier, sc Scope, o Opsi) (Ringkasan, error
 		o.Seed = analysis.DefaultSeed
 	}
 	r := Ringkasan{Task: o.Task, Kelas: KelasSentimen, Alpha: math.NaN(), MacroF1: math.NaN(), AlphaLevel: analysis.Nominal.String()}
+	cte, arg := sc.cte()
+	// Cek cepat per scope (bukan global): anotasi di sesi/survei lain tidak memicu perhitungan
+	// penuh + bootstrap di setiap render halaman scope yang belum dianotasi.
 	var ada bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM annotations WHERE task = $1)`, o.Task).Scan(&ada); err != nil {
+	if err := db.QueryRow(ctx, `WITH `+cte+`
+SELECT EXISTS (SELECT 1 FROM annotations a JOIN sp USING (post_pk) WHERE a.task = $2)`, arg, o.Task).Scan(&ada); err != nil {
 		return r, fmt.Errorf("cek anotasi: %w", err)
 	}
 	if !ada {
 		r.Gate = analysis.Gate(analysis.GateInput{Alpha: math.NaN(), MacroF1: math.NaN()})
 		return r, nil
 	}
-	cte, arg := sc.cte()
 	// anotasi + prediksi model terbaru + kanal/bahasa + author_hash scope
 	rows, err := db.Query(ctx, `WITH `+cte+`,
 lab AS (SELECT DISTINCT ON (l.post_pk) l.post_pk, l.label FROM labels l JOIN sp USING (post_pk)
@@ -217,11 +220,18 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 	}
 
 	// koreksi kuantifikasi ACC atas seluruh post scope yang berlabel model
-	if len(val) > 0 {
-		test, err := populasi(ctx, db, sc, o.Task)
-		if err != nil {
-			return r, err
+	test, kanalPop, err := populasi(ctx, db, sc, o.Task)
+	if err != nil {
+		return r, err
+	}
+	// KONSEP §8: sampel validasi ≥ minimum per strata kanal. Kanal yang ada di populasi berlabel
+	// tetapi tanpa satu pun label emas wajib ikut dinilai (0 sampel), bukan dilewati diam-diam.
+	for ch := range kanalPop {
+		if _, ok := perStratum[ch]; !ok {
+			perStratum[ch] = 0
 		}
+	}
+	if len(val) > 0 {
 		p, err := analysis.Quantify(test, val, KelasSentimen, analysis.ACC, o.B, o.Seed)
 		if err != nil {
 			r.PrevErr = err.Error()
@@ -238,36 +248,39 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 	return r, nil
 }
 
-// populasi label model terbaru per post scope, diagregasi per (penulis, label) di SQL lalu diekspansi.
-func populasi(ctx context.Context, db Querier, sc Scope, task string) ([]analysis.TestItem, error) {
+// populasi label model terbaru per post scope, diagregasi per (penulis, label, kanal) di SQL lalu
+// diekspansi. Juga mengembalikan himpunan kanal yang punya post berlabel (untuk syarat per strata).
+func populasi(ctx context.Context, db Querier, sc Scope, task string) ([]analysis.TestItem, map[string]bool, error) {
 	cte, arg := sc.cte()
 	rows, err := db.Query(ctx, `WITH `+cte+`,
 lab AS (SELECT DISTINCT ON (l.post_pk) l.post_pk, l.label FROM labels l JOIN sp USING (post_pk)
         WHERE l.task = $2 ORDER BY l.post_pk, l.created_at DESC)
-SELECT COALESCE(encode(sa.author_hash, 'hex'), 'post:' || p.post_pk::text) AS a, lab.label, count(*)
+SELECT COALESCE(encode(sa.author_hash, 'hex'), 'post:' || p.post_pk::text) AS a, lab.label, p.platform, count(*)
 FROM lab JOIN posts p ON p.post_pk = lab.post_pk
 LEFT JOIN survey_authors sa ON sa.scope_id = $3 AND sa.author_pk = p.author_pk
-GROUP BY 1, 2`, arg, task, sc.scopeID())
+GROUP BY 1, 2, 3`, arg, task, sc.scopeID())
 	if err != nil {
-		return nil, fmt.Errorf("kueri populasi: %w", err)
+		return nil, nil, fmt.Errorf("kueri populasi: %w", err)
 	}
 	defer rows.Close()
 	var out []analysis.TestItem
+	kanal := map[string]bool{}
 	for rows.Next() {
-		var a, label string
+		var a, label, ch string
 		var n int
-		if err := rows.Scan(&a, &label, &n); err != nil {
-			return nil, fmt.Errorf("scan populasi: %w", err)
+		if err := rows.Scan(&a, &label, &ch, &n); err != nil {
+			return nil, nil, fmt.Errorf("scan populasi: %w", err)
 		}
 		l := NormSentimen(label)
 		if l == "" {
 			continue
 		}
+		kanal[ch] = true
 		for i := 0; i < n; i++ {
 			out = append(out, analysis.TestItem{Pred: l, Author: a})
 		}
 	}
-	return out, rows.Err()
+	return out, kanal, rows.Err()
 }
 
 // mayoritas label dengan suara terbanyak tunggal; seri → "" (perlu adjudikasi).
