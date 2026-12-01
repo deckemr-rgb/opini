@@ -546,9 +546,21 @@ WHERE ($3 = '' OR p.tsv @@ websearch_to_tsquery('simple', $3))
   AND ($2 = '' OR p.post_pk IN (` + sessionPKs + `))
   AND ($5::bigint = 0 OR p.post_pk < $5)`
 
+// explorerRowsSQL halaman kartu Explorer: $1 scope, $2 sid, $3 q, $4 kanal, $5 after, $6 limit.
+const explorerRowsSQL = cardSelect + explorerWhere + ` ORDER BY p.post_pk DESC LIMIT $6`
+
+// explorerCountSQL total Explorer: $1 = 0 (pengganti after), $2 sid, $3 q, $4 kanal.
+var explorerCountSQL = `SELECT count(*) FROM posts p` + strings.ReplaceAll(explorerWhere, "$5", "$1")
+
+// ExplorerSQL mengembalikan kueri Explorer persis seperti dipakai halaman (kartu keyset + total) untuk
+// bench FTS M0b(5) (internal/bench), agar angka p50/p95 mengukur kueri yang sama dengan UI.
+// Argumen rows: scope, sid, q, kanal, after, limit. Argumen count: 0, sid, q, kanal.
+func ExplorerSQL() (rows, count string, pageSize int) {
+	return explorerRowsSQL, explorerCountSQL, listPage
+}
+
 func (l *Live) explorerRows(ctx context.Context, f exFilter, limit int) ([]cardRow, error) {
-	return scanCards(ctx, l.DB, cardSelect+explorerWhere+` ORDER BY p.post_pk DESC LIMIT $6`,
-		scopeOf(f.SID), f.SID, f.Q, f.Ch, f.After, limit)
+	return scanCards(ctx, l.DB, explorerRowsSQL, scopeOf(f.SID), f.SID, f.Q, f.Ch, f.After, limit)
 }
 
 func (l *Live) explorerTerms(ctx context.Context, f exFilter) []string {
@@ -581,8 +593,7 @@ func (l *Live) handleExplorer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var total int64
-	if err := l.DB.QueryRow(ctx, `SELECT count(*) FROM posts p`+strings.ReplaceAll(explorerWhere, "$5", "$1"),
-		int64(0), f.SID, f.Q, f.Ch).Scan(&total); err != nil {
+	if err := l.DB.QueryRow(ctx, explorerCountSQL, int64(0), f.SID, f.Q, f.Ch).Scan(&total); err != nil {
 		l.Log.Warn("explorer: hitung total", "err", err)
 	}
 	vm := views.ExplorerVM{Query: f.Q, SID: f.SID, Channel: f.Ch, Total: web.FormatPenuh(total)}
