@@ -23,7 +23,7 @@ const Available = true
 
 type hugotClassifier struct {
 	ctx      context.Context
-	session  *hugot.Session
+	name     string // nama pipeline di sesi bersama ("" = sudah ditutup)
 	pipeline *pipelines.TextClassificationPipeline
 	tr       truncator
 }
@@ -91,28 +91,29 @@ func newORTSession(ctx context.Context, o Options) (*hugot.Session, error) {
 	return session, nil
 }
 
-// New membuat sesi ORT (CPU atau CUDA EP) dan pipeline klasifikasi teks hugot.
-// Hanya satu sesi ORT boleh aktif per proses (batasan hugot); tutup dengan Close.
+// New membuat (atau memakai bersama) sesi ORT dan pipeline klasifikasi teks hugot.
+// Hanya satu sesi ORT boleh aktif per proses (batasan hugot): semua pipeline (sentimen, NER,
+// embedding) memakai sesi bersama ber-refcount (shared.go); tutup dengan Close.
 func New(ctx context.Context, o Options) (Classifier, error) {
-	session, err := newORTSession(ctx, o)
+	session, name, err := acquireSession(ctx, o, "sentimen")
 	if err != nil {
 		return nil, err
 	}
 	cfg := hugot.TextClassificationConfig{
 		ModelPath:    o.ModelPath,
-		Name:         "sentimen",
+		Name:         name,
 		OnnxFilename: o.OnnxFile,
 		Options:      []hugot.TextClassificationOption{pipelines.WithSoftmax(), pipelines.WithSingleLabel()},
 	}
 	p, err := session.NewPipeline(cfg)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("nlp: buat pipeline dari %s: %w", o.ModelPath, err), session.Destroy())
+		return nil, errors.Join(fmt.Errorf("nlp: buat pipeline dari %s: %w", o.ModelPath, err), releaseSession(name))
 	}
 	tr, err := newTruncator(o.ModelPath, o.MaxTokens, PreCutBytes)
 	if err != nil {
-		return nil, errors.Join(err, session.Destroy())
+		return nil, errors.Join(err, releaseSession(name))
 	}
-	return &hugotClassifier{ctx: ctx, session: session, pipeline: p, tr: tr}, nil
+	return &hugotClassifier{ctx: ctx, name: name, pipeline: p, tr: tr}, nil
 }
 
 // ClassifyBatch mengembalikan label teratas (softmax) untuk setiap teks, urutan sama dengan input.
@@ -141,17 +142,14 @@ func (c *hugotClassifier) ClassifyBatch(texts []string) ([]Label, error) {
 	return labels, nil
 }
 
-// Close menutup pipeline dan sesi ORT (membebaskan VRAM).
+// Close menutup pipeline; sesi ORT bersama dihancurkan (VRAM bebas) bila tidak ada pipeline lain.
 func (c *hugotClassifier) Close() error {
-	if c.session == nil {
+	if c.name == "" {
 		return nil
 	}
-	err := c.session.Destroy()
-	c.session = nil
-	if err != nil {
-		return fmt.Errorf("nlp: tutup sesi ORT: %w", err)
-	}
-	return nil
+	err := releaseSession(c.name)
+	c.name = ""
+	return err
 }
 
 // truncate memotong teks ke maxTokens token (2 slot disisakan untuk <s> dan </s>) memakai span byte

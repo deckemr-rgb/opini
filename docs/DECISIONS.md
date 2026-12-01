@@ -465,3 +465,36 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
     semantik, dan penugasan centroid memakai scan per survei (≤ 200 rb vektor) tanpa indeks.
 - **Konsekuensi:** Pergantian sentimen↔embed memuat ulang model (beberapa detik) — masih di dalam target sentimen
   ≤ 15 s; job embed yang besar mengurangi frekuensi swap. Embedding tidak tampil live.
+
+## ADR-M3-ner — NER: agregasi "first" di Go, sesi ORT bersama, tabel entity_runs (2026-12-02)
+
+- **Konteks.** M3 butuh NER Indonesia (cahya/bert-base-indonesian-NER, MIT) di opini-gpu dan chart "Entitas teratas".
+  hugot hanya mengizinkan SATU sesi ORT per proses, padahal worker gpu kini butuh dua model (sentimen + NER).
+  Agregasi bawaan hugot (`SIMPLE`) berbeda dari strategi HF yang lazim dipakai untuk model BERT WordPiece, dan
+  keluaran `Word`-nya hasil decode (huruf kecil), bukan teks asli.
+- **Keputusan.**
+  1. Sesi ORT bersama ber-refcount (`internal/nlp/shared_gpu.go`): setiap pemakai (sentimen, NER, embedding) mendapat
+     pipeline bernama unik di sesi yang sama; `Close` menutup pipeline-nya, sesi dihancurkan saat pipeline terakhir
+     ditutup (aturan §2.3 "tutup sesi ORT sebelum LLM" = tutup semua pemakai).
+  2. Pipeline hugot dijalankan tanpa agregasi (label + skor per token + rentang byte); agregasi meniru HF
+     `aggregation_strategy="first"` ditulis di Go murni (`nlp.AggregateFirst`), teks entitas diambil dari teks asli.
+     Cek silang terhadap Python (`ml/ner_reference.py` → `internal/bench/nerref/reference.json`, 20 kalimat):
+     `opini bench ner` membandingkan id token, tipe + rentang karakter setiap entitas (harus sama persis), dan skor
+     (toleransi 1e-3).
+  3. Teks panjang dipotong ≤ 1.200 byte per potongan pada batas kalimat/spasi, maksimal 8 potongan per post
+     (artikel > ±9,6 KB hanya awalnya yang diproses). Disimpan hanya tipe entitas bernama
+     (PER ORG NOR GPE LOC FAC EVT LAW PRD WOA REG); tipe angka/waktu/bahasa dibuang.
+  4. Penyimpanan: tabel `entities` (00001) dengan `model_version = "cahya/bert-base-indonesian-NER@<sha>"`, offset
+     KARAKTER pada teks input NER (judul + ". " + teks, sama dengan input sentimen), `norm` hasil
+     `nlp.NormalizeEntity` (huruf kecil, aksen dilipat, singkatan tanpa titik, gelar/sapaan PER dibuang, klitik -nya).
+     Tabel baru `entity_runs(post_pk, model_version, n_entities)` menandai post yang sudah diproses (termasuk tanpa
+     entitas) agar enqueue hanya untuk post yang belum diproses model kini (pola sentimen).
+  5. Job River `ner` di antrean `gpu`, prioritas 2 (setelah sentimen sesi = 1, sebelum survei 3–4), ≤ 128 post/job,
+     TTL 6 jam, cek VRAM fail-closed sama dengan sentimen (`OPINI_GPU_NEED_NER_MB` 1200, `_BATCH_MB` 600).
+     Model NER tidak ada → `nerUnavailableWorker` (job ditunda 10 menit, yang > TTL diselesaikan agar tidak menumpuk),
+     sentimen tetap jalan. Potongan dikirim ke ORT per sub-batch ≤ 32 (`nlp.NERTagBatch`), bukan satu RunPipeline
+     per job (128 post × 8 potongan × 512 token akan OOM CUDA).
+  6. Chart entitas di halaman hasil pencarian: top 20 per kunci normal, dihitung per jumlah post berbeda, nama tampilan
+     = bentuk asli tersering, warna per tipe, tabel menyertakan cakupan NER sesi (`entity_coverage`).
+- **Konsekuensi.** Agregasi di Go harus tetap sama dengan HF bila transformers mengubah heuristik subword; cek silang
+  `opini bench ner` menangkapnya. Halaman Dasbor survei (pages.templ) masih state kosong sampai stats survei dibuat.

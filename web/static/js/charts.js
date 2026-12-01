@@ -15,6 +15,11 @@
     facebook: 'Facebook', telegram: 'Telegram', kaskus: 'Kaskus', playstore: 'Play Store'
   };
   var HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  // Tipe entitas NER (model cahya, label NERGrit/OntoNotes) → nama tampilan.
+  var TIPE_ENTITAS = {
+    PER: 'Orang', ORG: 'Organisasi', NOR: 'Lembaga/politik', GPE: 'Wilayah', LOC: 'Lokasi', FAC: 'Fasilitas',
+    EVT: 'Peristiwa', LAW: 'Hukum/aturan', PRD: 'Produk', WOA: 'Karya', REG: 'Agama'
+  };
   // Plugin UMD echarts-wordcloud mendaftarkan diri sebagai window['echarts-wordcloud'].
   var awanKata = !!window['echarts-wordcloud'];
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -177,6 +182,35 @@
       return { option: opt, table: tabel };
     },
     hashtag: function (s) { var r = pairs(s.top_hashtags); return { option: barH(r, 'Frekuensi'), table: { head: ['Hashtag', 'Frekuensi'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
+    // Entitas teratas (M3, NER): bar diwarnai per tipe; tabel Entitas/Tipe/Post. Tanpa top_entities_typed
+    // (stats lama) → bar polos dari top_entities.
+    entitas: function (s) {
+      var typed = Array.isArray(s.top_entities_typed) ? s.top_entities_typed.filter(function (e) { return e && typeof e === 'object'; }) : [];
+      if (!typed.length) {
+        var r = pairs(s.top_entities);
+        return { option: barH(r, 'Post'), table: { head: ['Entitas', 'Post'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } };
+      }
+      var c = palette();
+      var tipe = [];
+      typed.forEach(function (e) { var t = String(e.type || ''); if (tipe.indexOf(t) < 0) tipe.push(t); });
+      var rows = typed.slice(0, 15).reverse();
+      var opt = barH(rows.map(function (e) { return [String(e.name || ''), Number(e.n) || 0]; }), 'Post');
+      opt.series[0].data = rows.map(function (e) {
+        return { value: Number(e.n) || 0, itemStyle: { color: c[tipe.indexOf(String(e.type || '')) % c.length] } };
+      });
+      opt.tooltip = {
+        trigger: 'axis', axisPointer: { type: 'shadow' },
+        formatter: function (ps) {
+          var p = Array.isArray(ps) ? ps[0] : ps;
+          var e = rows[p ? p.dataIndex : -1] || {};
+          return '<b>' + enc(String(e.name || '')) + '</b><br/>' + enc(TIPE_ENTITAS[e.type] || String(e.type || '')) + ': <b>' + enc(fmt(e.n)) + '</b> post';
+        }
+      };
+      var cak = Number(s.entity_coverage);
+      var tabel = { head: ['Entitas', 'Tipe', 'Post'], rows: typed.map(function (e) { return [String(e.name || ''), TIPE_ENTITAS[e.type] || String(e.type || ''), fmt(e.n)]; }) };
+      if (cak > 0 && cak < 1) tabel.rows.push(['Post sudah dianalisis NER', '', pct(cak) + '%']);
+      return { option: opt, table: tabel };
+    },
     domain: function (s) { var r = pairs(s.top_domains); return { option: barH(r, 'Post'), table: { head: ['Domain', 'Post'], rows: r.map(function (x) { return [String(x[0]), fmt(x[1])]; }) } }; },
     jam: function (s) {
       var h = Array.isArray(s.hours) ? s.hours.filter(function (x) { return Array.isArray(x) && x.length >= 3; }) : [];

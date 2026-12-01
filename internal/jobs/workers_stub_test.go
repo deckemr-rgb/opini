@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -36,6 +37,14 @@ func (fakeEmbedWorker) Work(context.Context, *river.Job[EmbedArgs]) error {
 	return nil
 }
 
+// fakeNERWorker pengganti nerWorker (build tag gpu).
+type fakeNERWorker struct {
+	river.WorkerDefaults[NERArgs]
+}
+
+func (fakeNERWorker) Timeout(*river.Job[NERArgs]) time.Duration       { return nerTimeout }
+func (fakeNERWorker) Work(context.Context, *river.Job[NERArgs]) error { return nil }
+
 // registered: true bila kind sudah terdaftar (AddWorkerSafely menolak pendaftaran ganda).
 func registered[T river.JobArgs](ws *river.Workers) bool {
 	return river.AddWorkerSafely(ws, &stubWorker[T]{}) != nil
@@ -50,6 +59,7 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 		LinkResolveArgs{}.Kind():   registered[LinkResolveArgs],
 		SentimentArgs{}.Kind():     registered[SentimentArgs],
 		EmbedArgs{}.Kind():         registered[EmbedArgs],
+		NERArgs{}.Kind():           registered[NERArgs],
 	}
 	if len(checks) != len(allJobKinds) {
 		t.Fatalf("daftar cek %d kind, allJobKinds %d — kind baru belum diuji", len(checks), len(allJobKinds))
@@ -68,7 +78,16 @@ func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 func TestWorkerSetsCoverAllKinds(t *testing.T) {
 	d := &Deps{Log: slog.New(slog.DiscardHandler)}
 	coversAll(t, "opini.exe", func() *river.Workers { return mainWorkers(d) })
-	coversAll(t, "opini-gpu", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, d.Log) })
+	coversAll(t, "opini-gpu", func() *river.Workers {
+		return gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, fakeNERWorker{}, d.Log)
+	})
+	// model NER belum ada: kind ner tetap terdaftar (stub) agar job macet tidak dibuang
+	coversAll(t, "opini-gpu tanpa NER", func() *river.Workers { return gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, nil, d.Log) })
+	// kind ner terdaftar (worker asli; stub tidak menimpanya)
+	ws := gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, fakeNERWorker{}, d.Log)
+	if river.AddWorkerSafely(ws, fakeNERWorker{}) == nil {
+		t.Fatal("kind ner belum terdaftar")
+	}
 
 	// timeout stub = timeout worker asli (keputusan rescuer sama di kedua proses)
 	if (&thumbsWorker{}).Timeout(nil) != thumbsTimeout || (&enrichWorker{}).Timeout(nil) != enrichTimeout ||
@@ -184,7 +203,7 @@ func TestRescuerTidakMembuangKindProsesLain(t *testing.T) {
 		// konfigurasi sama dengan startGPU (gpu_worker_gpu.go)
 		c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 			Logger:               riverLogger(log),
-			Workers:              gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, log),
+			Workers:              gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, fakeNERWorker{}, log),
 			Queues:               map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
 			JobTimeout:           sentimentTimeout,
 			RescueStuckJobsAfter: 15 * time.Minute,
@@ -194,4 +213,28 @@ func TestRescuerTidakMembuangKindProsesLain(t *testing.T) {
 		}
 		run(t, c, r.Job.ID)
 	})
+}
+
+// opini-gpu tanpa model NER: job ner baru ditunda (tidak dibuang), job yang melewati NERJobTTL
+// diselesaikan agar tidak menumpuk tanpa batas di antrean gpu.
+func TestNERUnavailableWorker(t *testing.T) {
+	w := &nerUnavailableWorker{log: slog.New(slog.DiscardHandler)}
+	if w.Timeout(nil) != nerTimeout {
+		t.Fatal("timeout harus sama dengan worker ner asli")
+	}
+	job := func(age time.Duration) *river.Job[NERArgs] {
+		return &river.Job[NERArgs]{JobRow: &rivertype.JobRow{ID: 1, CreatedAt: time.Now().Add(-age)}, Args: NERArgs{PostPKs: []int64{1}}}
+	}
+	var snooze *river.JobSnoozeError
+	if err := w.Work(context.Background(), job(time.Minute)); !errors.As(err, &snooze) || snooze.Duration != nerUnavailableSnooze {
+		t.Fatalf("job baru harus ditunda %v: %v", nerUnavailableSnooze, err)
+	}
+	if err := w.Work(context.Background(), job(NERJobTTL+time.Minute)); err != nil {
+		t.Fatalf("job kedaluwarsa harus selesai tanpa galat: %v", err)
+	}
+	// gpuWorkers(…, nil, …) memakai worker ini (bukan stub generik yang menunda tanpa batas)
+	ws := gpuWorkers(fakeSentimentWorker{}, fakeEmbedWorker{}, nil, slog.New(slog.DiscardHandler))
+	if river.AddWorkerSafely(ws, &nerUnavailableWorker{}) == nil {
+		t.Fatal("kind ner tidak terdaftar")
+	}
 }

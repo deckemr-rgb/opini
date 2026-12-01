@@ -92,6 +92,34 @@ func (w *embedWorker) Work(ctx context.Context, job *river.Job[EmbedArgs]) error
 	return nil
 }
 
+type nerWorker struct {
+	river.WorkerDefaults[NERArgs]
+	p   *NERProcessor
+	log *slog.Logger
+}
+
+func (w *nerWorker) Timeout(*river.Job[NERArgs]) time.Duration { return nerTimeout }
+
+func (w *nerWorker) Work(ctx context.Context, job *river.Job[NERArgs]) error {
+	if NERExpired(job.CreatedAt, time.Now()) {
+		w.log.Info("job NER kedaluwarsa, dilewati", "job", job.ID, "sid", job.Args.SessionID,
+			"post", len(job.Args.PostPKs), "umur", time.Since(job.CreatedAt).Round(time.Second))
+		return nil
+	}
+	res, err := w.p.ProcessPriority(ctx, job.Args, job.Priority)
+	if err != nil {
+		if d, ok := SentimentSnooze(err, jobSnoozes(job.Metadata)); ok {
+			w.log.Warn("NER ditunda", "job", job.ID, "err", err)
+			return river.JobSnooze(d)
+		}
+		return fmt.Errorf("job ner %d: %w", job.ID, err)
+	}
+	w.log.Info("NER selesai", "job", job.ID, "sid", job.Args.SessionID, "post", res.Posts,
+		"entitas", res.Entities, "dilewati", res.Skipped, "per_tipe", res.ByType, "ms", res.Duration.Milliseconds(),
+		"antre_ms", time.Since(job.CreatedAt).Milliseconds())
+	return nil
+}
+
 func envInt(k string, def int) int {
 	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(k))); err == nil && v > 0 {
 		return v
@@ -176,7 +204,8 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	}
 	ortLib := os.Getenv("OPINI_ORT_LIB")
 	embedModel := firstNonEmpty(os.Getenv("OPINI_EMBED_MODEL"), filepath.Join(modelsDir, "onnx", "multilingual-e5-small"))
-	// satu sesi ORT per proses (hugot): sentimen & embedding bergantian memegang slot GPU.
+	// satu sesi ORT per proses (hugot): sentimen, embedding & NER bergantian memegang slot GPU (pipeline
+	// pemilik lama ditutup; hanya sentimen yang dipanaskan karena paling sensitif latensi).
 	slot := &ORTSlot{Log: log}
 	p := &SentimentProcessor{
 		Slot: slot,
@@ -202,17 +231,44 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		NeedBatchMB:   envInt("OPINI_GPU_EMBED_NEED_BATCH_MB", 300),
 		SubBatch:      envInt("OPINI_GPU_EMBED_SUB_BATCH", EmbedSubBatch),
 	}
+	// NER (M3): pipeline di sesi ORT bersama, bergantian dengan sentimen/embedding lewat slot. Model belum
+	// diekspor → worker ner tidak aktif (nerUnavailableWorker: job ditunda, yang kedaluwarsa diselesaikan)
+	// dan sentimen tetap berjalan.
+	var ner river.Worker[NERArgs]
+	nerModel := firstNonEmpty(os.Getenv("OPINI_NER_MODEL"), filepath.Join(modelsDir, "onnx", "indonesian-ner"))
+	var np *NERProcessor
+	encoders := []GPUEncoder{ep}
+	if _, err := os.Stat(filepath.Join(nerModel, "model.onnx")); err != nil {
+		log.Warn("model NER tidak ditemukan, job ner ditunda sampai model tersedia", "model", nerModel, "err", err)
+	} else {
+		np = &NERProcessor{
+			DB:   pool,
+			Log:  log,
+			Slot: slot,
+			NewTagger: func(context.Context) (nlp.TokenTagger, error) {
+				return nlp.NewTokenTagger(ctx, nlp.Options{ModelPath: nerModel, Device: dev, OrtLibPath: ortLib})
+			},
+			BeforeSession: func(c context.Context) { unloadOllama(c, cfg.OllamaURL, log) },
+			NeedSessionMB: envInt("OPINI_GPU_NEED_NER_MB", 1200),
+			NeedBatchMB:   envInt("OPINI_GPU_NEED_NER_BATCH_MB", 600),
+		}
+		ner = &nerWorker{p: np, log: log}
+		encoders = append(encoders, np)
+	}
 	var probe gpuown.Probe
 	if dev == nlp.DeviceCUDA {
 		p.FreeVRAM = nvidiaFreeMB
 		ep.FreeVRAM = nvidiaFreeMB
+		if np != nil {
+			np.FreeVRAM = nvidiaFreeMB
+		}
 		probe = gpuown.NvidiaSMI
 	}
 	// pemilik tunggal GPU (§2.3): lease di Postgres bersama opini.exe (whisper) dan job LLM. Semua
-	// processor encoder (sentimen, embedding) memegang GPU lewat koordinator yang sama; hook Release
+	// processor encoder (sentimen, embedding, NER) memegang GPU lewat koordinator yang sama; hook Release
 	// encoder menutup sesi ORT mereka semua.
 	own, err := NewGPUOwner(ctx, GPUOwnerOptions{Pool: pool, Log: log, OllamaURL: cfg.OllamaURL, Probe: probe,
-		Sentiment: p, Encoders: []GPUEncoder{ep}})
+		Sentiment: p, Encoders: encoders})
 	if err != nil {
 		return err
 	}
@@ -229,7 +285,13 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		if err := ep.Close(); err != nil {
 			log.Warn("tutup sesi ORT embedding", "err", err)
 		}
+		if np != nil {
+			if err := np.Close(); err != nil {
+				log.Warn("tutup pipeline NER", "err", err)
+			}
+		}
 	}()
+
 	if os.Getenv("OPINI_GPU_WARM") != "0" {
 		if err := p.Warm(ctx); err != nil {
 			// tidak fatal: sesi dicoba lagi saat job pertama (VRAM bisa saja sedang dipakai)
@@ -239,7 +301,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 
 	// Semua kind terdaftar (collect/thumbs/enrich/linkresolve sebagai stub) agar rescuer leader tidak
 	// membuang job opini.exe yang macet (workers_stub.go, P/K-02).
-	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, log)
+	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, ner, log)
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:     riverLogger(log),
 		Workers:    workers,
@@ -256,7 +318,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	if err := c.Start(ctx); err != nil {
 		return fmt.Errorf("start river gpu: %w", err)
 	}
-	log.Info("worker gpu berjalan", "antrean", QueueGPU, "model", model, "embed_model", embedModel, "device", dev)
+	log.Info("worker gpu berjalan", "antrean", QueueGPU, "model", model, "embed_model", embedModel, "ner", ner != nil, "device", dev)
 	go RunHeartbeat(ctx, pool, "gpu", log)
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

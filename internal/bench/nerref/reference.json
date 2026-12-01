@@ -1,0 +1,961 @@
+{
+ "model": "cahya/bert-base-indonesian-NER",
+ "revision": "a3a3fa494cf7555ef87f446af5e826de3ed181c0",
+ "aggregation": "first",
+ "transformers": "5.24.1",
+ "torch": "2.15.0+cpu",
+ "tokenizer_fast_equals_vocab": true,
+ "cases": [
+  {
+   "text": "Presiden Joko Widodo meresmikan Bendungan Sadawarna di Subang, Jawa Barat, pada Selasa pagi.",
+   "input_ids": [
+    3,
+    2601,
+    10492,
+    12328,
+    17902,
+    10384,
+    5343,
+    5113,
+    1990,
+    1495,
+    14346,
+    15,
+    2326,
+    2070,
+    15,
+    1535,
+    12915,
+    5690,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "PER",
+     "start": 9,
+     "end": 20,
+     "text": "Joko Widodo",
+     "score": 0.982539
+    },
+    {
+     "type": "LOC",
+     "start": 32,
+     "end": 51,
+     "text": "Bendungan Sadawarna",
+     "score": 0.541394
+    },
+    {
+     "type": "GPE",
+     "start": 55,
+     "end": 61,
+     "text": "Subang",
+     "score": 0.995223
+    },
+    {
+     "type": "GPE",
+     "start": 63,
+     "end": 73,
+     "text": "Jawa Barat",
+     "score": 0.993066
+    },
+    {
+     "type": "DAT",
+     "start": 80,
+     "end": 86,
+     "text": "Selasa",
+     "score": 0.984182
+    }
+   ]
+  },
+  {
+   "text": "Menteri Keuangan Sri Mulyani mengatakan kenaikan PPN menjadi 12 persen berlaku mulai Januari.",
+   "input_ids": [
+    3,
+    2788,
+    4525,
+    4351,
+    24886,
+    2053,
+    3270,
+    9428,
+    6297,
+    1010,
+    1637,
+    2162,
+    5471,
+    5564,
+    2148,
+    2772,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "NOR",
+     "start": 0,
+     "end": 16,
+     "text": "Menteri Keuangan",
+     "score": 0.921855
+    },
+    {
+     "type": "PER",
+     "start": 17,
+     "end": 28,
+     "text": "Sri Mulyani",
+     "score": 0.997039
+    },
+    {
+     "type": "LAW",
+     "start": 49,
+     "end": 52,
+     "text": "PPN",
+     "score": 0.91773
+    },
+    {
+     "type": "PRC",
+     "start": 61,
+     "end": 70,
+     "text": "12 persen",
+     "score": 0.992386
+    },
+    {
+     "type": "DAT",
+     "start": 85,
+     "end": 92,
+     "text": "Januari",
+     "score": 0.985662
+    }
+   ]
+  },
+  {
+   "text": "Polda Metro Jaya menahan dua tersangka kasus penipuan investasi bodong di Jakarta Selatan.",
+   "input_ids": [
+    3,
+    16596,
+    6792,
+    5283,
+    8417,
+    1887,
+    14208,
+    3711,
+    18911,
+    7534,
+    7626,
+    1621,
+    1495,
+    2647,
+    2086,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "NOR",
+     "start": 0,
+     "end": 16,
+     "text": "Polda Metro Jaya",
+     "score": 0.993232
+    },
+    {
+     "type": "CRD",
+     "start": 25,
+     "end": 28,
+     "text": "dua",
+     "score": 0.934546
+    },
+    {
+     "type": "GPE",
+     "start": 74,
+     "end": 89,
+     "text": "Jakarta Selatan",
+     "score": 0.996035
+    }
+   ]
+  },
+  {
+   "text": "Anies Baswedan dan Ganjar Pranowo hadir dalam debat yang digelar KPU di Istora Senayan.",
+   "input_ids": [
+    3,
+    31941,
+    30748,
+    1509,
+    24195,
+    1008,
+    13589,
+    9445,
+    5515,
+    1570,
+    13816,
+    1510,
+    7655,
+    16919,
+    1495,
+    2388,
+    3228,
+    19900,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "PER",
+     "start": 0,
+     "end": 14,
+     "text": "Anies Baswedan",
+     "score": 0.993979
+    },
+    {
+     "type": "PER",
+     "start": 19,
+     "end": 33,
+     "text": "Ganjar Pranowo",
+     "score": 0.988933
+    },
+    {
+     "type": "NOR",
+     "start": 65,
+     "end": 68,
+     "text": "KPU",
+     "score": 0.950025
+    },
+    {
+     "type": "LOC",
+     "start": 72,
+     "end": 86,
+     "text": "Istora Senayan",
+     "score": 0.954975
+    }
+   ]
+  },
+  {
+   "text": "Banjir merendam ratusan rumah warga di Kabupaten Bandung setelah Sungai Citarum meluap.",
+   "input_ids": [
+    3,
+    7558,
+    26352,
+    6608,
+    7599,
+    2177,
+    3167,
+    1495,
+    2198,
+    3786,
+    1753,
+    2457,
+    25871,
+    1532,
+    1626,
+    20372,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "GPE",
+     "start": 39,
+     "end": 56,
+     "text": "Kabupaten Bandung",
+     "score": 0.974292
+    },
+    {
+     "type": "LOC",
+     "start": 65,
+     "end": 79,
+     "text": "Sungai Citarum",
+     "score": 0.990022
+    }
+   ]
+  },
+  {
+   "text": "Bank Indonesia mempertahankan suku bunga acuan sebesar 6 persen dalam rapat dewan gubernur.",
+   "input_ids": [
+    3,
+    3634,
+    1766,
+    4835,
+    2660,
+    3684,
+    15119,
+    2506,
+    25,
+    5471,
+    1570,
+    7492,
+    3076,
+    3840,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "ORG",
+     "start": 0,
+     "end": 14,
+     "text": "Bank Indonesia",
+     "score": 0.991545
+    },
+    {
+     "type": "PRC",
+     "start": 55,
+     "end": 63,
+     "text": "6 persen",
+     "score": 0.990041
+    },
+    {
+     "type": "EVT",
+     "start": 70,
+     "end": 90,
+     "text": "rapat dewan gubernur",
+     "score": 0.935079
+    }
+   ]
+  },
+  {
+   "text": "Pemain Timnas Indonesia, Marselino Ferdinan, mencetak gol ke gawang Vietnam di Stadion GBK.",
+   "input_ids": [
+    3,
+    2627,
+    10144,
+    1766,
+    15,
+    19423,
+    4320,
+    1016,
+    13261,
+    1487,
+    15,
+    4924,
+    3130,
+    1519,
+    10744,
+    5089,
+    1495,
+    4102,
+    15624,
+    1028,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "ORG",
+     "start": 7,
+     "end": 23,
+     "text": "Timnas Indonesia",
+     "score": 0.954707
+    },
+    {
+     "type": "PER",
+     "start": 25,
+     "end": 43,
+     "text": "Marselino Ferdinan",
+     "score": 0.992902
+    },
+    {
+     "type": "ORG",
+     "start": 68,
+     "end": 75,
+     "text": "Vietnam",
+     "score": 0.90147
+    },
+    {
+     "type": "LOC",
+     "start": 79,
+     "end": 90,
+     "text": "Stadion GBK",
+     "score": 0.887147
+    }
+   ]
+  },
+  {
+   "text": "KPK memeriksa mantan Gubernur Papua Lukas Enembe terkait dugaan suap proyek infrastruktur.",
+   "input_ids": [
+    3,
+    15233,
+    12618,
+    3651,
+    3840,
+    5369,
+    10417,
+    1964,
+    2166,
+    1019,
+    4144,
+    10976,
+    24941,
+    3583,
+    8731,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "NOR",
+     "start": 0,
+     "end": 3,
+     "text": "KPK",
+     "score": 0.989846
+    },
+    {
+     "type": "NOR",
+     "start": 21,
+     "end": 35,
+     "text": "Gubernur Papua",
+     "score": 0.985983
+    },
+    {
+     "type": "PER",
+     "start": 36,
+     "end": 48,
+     "text": "Lukas Enembe",
+     "score": 0.997168
+    }
+   ]
+  },
+  {
+   "text": "Warga Surabaya mengeluhkan antrean panjang di kantor BPJS Kesehatan sejak pagi hari.",
+   "input_ids": [
+    3,
+    3167,
+    4399,
+    22619,
+    1507,
+    24171,
+    4395,
+    2153,
+    1495,
+    3564,
+    6500,
+    23880,
+    3766,
+    2079,
+    5690,
+    1994,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "GPE",
+     "start": 6,
+     "end": 14,
+     "text": "Surabaya",
+     "score": 0.998183
+    },
+    {
+     "type": "LOC",
+     "start": 46,
+     "end": 57,
+     "text": "kantor BPJS",
+     "score": 0.507419
+    },
+    {
+     "type": "ORG",
+     "start": 58,
+     "end": 67,
+     "text": "Kesehatan",
+     "score": 0.382532
+    }
+   ]
+  },
+  {
+   "text": "Gojek dan Tokopedia resmi bergabung membentuk GoTo pada Mei 2021.",
+   "input_ids": [
+    3,
+    3180,
+    3490,
+    1509,
+    5282,
+    5305,
+    1534,
+    2771,
+    2988,
+    3101,
+    9653,
+    1016,
+    1535,
+    2726,
+    16564,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "ORG",
+     "start": 0,
+     "end": 5,
+     "text": "Gojek",
+     "score": 0.940996
+    },
+    {
+     "type": "ORG",
+     "start": 10,
+     "end": 19,
+     "text": "Tokopedia",
+     "score": 0.942663
+    },
+    {
+     "type": "ORG",
+     "start": 46,
+     "end": 50,
+     "text": "GoTo",
+     "score": 0.889644
+    },
+    {
+     "type": "DAT",
+     "start": 56,
+     "end": 64,
+     "text": "Mei 2021",
+     "score": 0.98621
+    }
+   ]
+  },
+  {
+   "text": "Undang-Undang Cipta Kerja kembali digugat buruh ke Mahkamah Konstitusi.",
+   "input_ids": [
+    3,
+    3163,
+    16,
+    3163,
+    7275,
+    3287,
+    2092,
+    2673,
+    16284,
+    5639,
+    1519,
+    7391,
+    5117,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "LAW",
+     "start": 7,
+     "end": 25,
+     "text": "Undang Cipta Kerja",
+     "score": 0.630259
+    }
+   ]
+  },
+  {
+   "text": "Prabowo Subianto bertemu Perdana Menteri Malaysia Anwar Ibrahim di Kuala Lumpur.",
+   "input_ids": [
+    3,
+    17948,
+    30298,
+    3854,
+    3485,
+    2788,
+    3678,
+    11996,
+    8437,
+    1495,
+    8147,
+    8320,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "PER",
+     "start": 0,
+     "end": 16,
+     "text": "Prabowo Subianto",
+     "score": 0.950235
+    },
+    {
+     "type": "NOR",
+     "start": 25,
+     "end": 49,
+     "text": "Perdana Menteri Malaysia",
+     "score": 0.983808
+    },
+    {
+     "type": "PER",
+     "start": 50,
+     "end": 63,
+     "text": "Anwar Ibrahim",
+     "score": 0.989685
+    },
+    {
+     "type": "GPE",
+     "start": 67,
+     "end": 79,
+     "text": "Kuala Lumpur",
+     "score": 0.980279
+    }
+   ]
+  },
+  {
+   "text": "Harga cabai rawit di Pasar Induk Kramat Jati naik menjadi Rp80.000 per kilogram.",
+   "input_ids": [
+    3,
+    4843,
+    14189,
+    10525,
+    1531,
+    1495,
+    3374,
+    5663,
+    21243,
+    7245,
+    4626,
+    1637,
+    5076,
+    6942,
+    17,
+    2389,
+    1527,
+    16706,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "PRD",
+     "start": 6,
+     "end": 17,
+     "text": "cabai rawit",
+     "score": 0.835692
+    },
+    {
+     "type": "LOC",
+     "start": 21,
+     "end": 44,
+     "text": "Pasar Induk Kramat Jati",
+     "score": 0.967856
+    },
+    {
+     "type": "MON",
+     "start": 58,
+     "end": 66,
+     "text": "Rp80.000",
+     "score": 0.996859
+    }
+   ]
+  },
+  {
+   "text": "Universitas Gadjah Mada membuka pendaftaran beasiswa untuk mahasiswa asal Nusa Tenggara Timur.",
+   "input_ids": [
+    3,
+    2485,
+    17332,
+    8391,
+    4478,
+    11208,
+    11015,
+    1572,
+    4124,
+    2689,
+    6497,
+    3808,
+    2102,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "ORG",
+     "start": 0,
+     "end": 23,
+     "text": "Universitas Gadjah Mada",
+     "score": 0.992671
+    },
+    {
+     "type": "GPE",
+     "start": 74,
+     "end": 93,
+     "text": "Nusa Tenggara Timur",
+     "score": 0.990832
+    }
+   ]
+  },
+  {
+   "text": "Gunung Merapi kembali mengeluarkan awan panas guguran ke arah Kali Bebeng.",
+   "input_ids": [
+    3,
+    2968,
+    18160,
+    2092,
+    4836,
+    8811,
+    3682,
+    6817,
+    1487,
+    1519,
+    3640,
+    1859,
+    1756,
+    1523,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "LOC",
+     "start": 0,
+     "end": 13,
+     "text": "Gunung Merapi",
+     "score": 0.988237
+    },
+    {
+     "type": "LOC",
+     "start": 62,
+     "end": 73,
+     "text": "Kali Bebeng",
+     "score": 0.975495
+    }
+   ]
+  },
+  {
+   "text": "Ridwan Kamil meninjau pembangunan Masjid Al Jabbar bersama pejabat Pemprov Jawa Barat.",
+   "input_ids": [
+    3,
+    22869,
+    24355,
+    20890,
+    3128,
+    3433,
+    1630,
+    9102,
+    3642,
+    2066,
+    4625,
+    1596,
+    28122,
+    2326,
+    2070,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "PER",
+     "start": 0,
+     "end": 12,
+     "text": "Ridwan Kamil",
+     "score": 0.99608
+    },
+    {
+     "type": "LOC",
+     "start": 34,
+     "end": 50,
+     "text": "Masjid Al Jabbar",
+     "score": 0.769047
+    },
+    {
+     "type": "NOR",
+     "start": 59,
+     "end": 66,
+     "text": "pejabat",
+     "score": 0.633233
+    },
+    {
+     "type": "NOR",
+     "start": 67,
+     "end": 85,
+     "text": "Pemprov Jawa Barat",
+     "score": 0.906435
+    }
+   ]
+  },
+  {
+   "text": "PT Pertamina menaikkan harga Pertamax di seluruh SPBU mulai hari ini.",
+   "input_ids": [
+    3,
+    3521,
+    17668,
+    15053,
+    4843,
+    1737,
+    1020,
+    1495,
+    2356,
+    1611,
+    1526,
+    2148,
+    1994,
+    1542,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "ORG",
+     "start": 0,
+     "end": 12,
+     "text": "PT Pertamina",
+     "score": 0.985793
+    },
+    {
+     "type": "PRD",
+     "start": 29,
+     "end": 37,
+     "text": "Pertamax",
+     "score": 0.738675
+    }
+   ]
+  },
+  {
+   "text": "Ribuan umat Muslim melaksanakan salat Idul Fitri di Masjid Istiqlal, Jakarta Pusat.",
+   "input_ids": [
+    3,
+    7721,
+    4216,
+    3924,
+    5495,
+    9959,
+    18904,
+    13712,
+    1495,
+    3433,
+    31994,
+    15,
+    2647,
+    2480,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "REG",
+     "start": 7,
+     "end": 18,
+     "text": "umat Muslim",
+     "score": 0.624453
+    },
+    {
+     "type": "REG",
+     "start": 32,
+     "end": 37,
+     "text": "salat",
+     "score": 0.568966
+    },
+    {
+     "type": "EVT",
+     "start": 38,
+     "end": 42,
+     "text": "Idul",
+     "score": 0.618677
+    },
+    {
+     "type": "REG",
+     "start": 43,
+     "end": 48,
+     "text": "Fitri",
+     "score": 0.608632
+    },
+    {
+     "type": "LOC",
+     "start": 52,
+     "end": 67,
+     "text": "Masjid Istiqlal",
+     "score": 0.842741
+    },
+    {
+     "type": "GPE",
+     "start": 69,
+     "end": 82,
+     "text": "Jakarta Pusat",
+     "score": 0.992736
+    }
+   ]
+  },
+  {
+   "text": "Kapolri Jenderal Listyo Sigit Prabowo memimpin apel pengamanan Natal di Monas.",
+   "input_ids": [
+    3,
+    23125,
+    3458,
+    15412,
+    3348,
+    31816,
+    17948,
+    4258,
+    15142,
+    17878,
+    8382,
+    1495,
+    18719,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "NOR",
+     "start": 0,
+     "end": 7,
+     "text": "Kapolri",
+     "score": 0.925638
+    },
+    {
+     "type": "PER",
+     "start": 8,
+     "end": 37,
+     "text": "Jenderal Listyo Sigit Prabowo",
+     "score": 0.963007
+    },
+    {
+     "type": "EVT",
+     "start": 47,
+     "end": 68,
+     "text": "apel pengamanan Natal",
+     "score": 0.603162
+    },
+    {
+     "type": "LOC",
+     "start": 72,
+     "end": 77,
+     "text": "Monas",
+     "score": 0.95755
+    }
+   ]
+  },
+  {
+   "text": "Kementerian Kesehatan mencatat lonjakan kasus demam berdarah di Bali dan Lombok.",
+   "input_ids": [
+    3,
+    4990,
+    3766,
+    6080,
+    19864,
+    1543,
+    3711,
+    11835,
+    8536,
+    1495,
+    4019,
+    1509,
+    9923,
+    17,
+    1
+   ],
+   "entities": [
+    {
+     "type": "NOR",
+     "start": 0,
+     "end": 21,
+     "text": "Kementerian Kesehatan",
+     "score": 0.987665
+    },
+    {
+     "type": "GPE",
+     "start": 64,
+     "end": 68,
+     "text": "Bali",
+     "score": 0.995759
+    },
+    {
+     "type": "GPE",
+     "start": 73,
+     "end": 79,
+     "text": "Lombok",
+     "score": 0.991905
+    }
+   ]
+  }
+ ]
+}

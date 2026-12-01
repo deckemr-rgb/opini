@@ -25,7 +25,7 @@ func computeStatsLama(ctx context.Context, db *pgxpool.Pool, sid string) (Stats,
 	s := Stats{
 		ByChannel: map[string]int{}, SentimentByChannel: map[string]Sentiment{}, Timeline: []Pair{},
 		TimelineByChannel: map[string][]Pair{}, TopTerms: []Pair{}, TopHashtags: []Pair{}, TopEntities: []Pair{},
-		TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
+		TopEntitiesTyped: []TopEntity{}, TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
 	}
 	wrap := func(what string, err error) error { return fmt.Errorf("stats %s sesi %s: %w", what, sid, err) }
 

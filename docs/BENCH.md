@@ -978,3 +978,15 @@ Image `opini-gpu:m3-embed-lang` (build `deploy/Dockerfile.gpu`, `go vet -tags gp
 | `worker --queues gpu` (CUDA, `OPINI_GPU_WARM=0`) | sesi ORT e5 dibuat 21,9 s (dingin), job 512 post 23,6 s total termasuk muat model, job 88 post 0,24 s; lalu ORTSlot menutup e5 dan membuat sesi sentimen 8,5 s, 10 post berlabel. 600 baris `embeddings`, dimensi 384, rata-rata norma L2 1,000 |
 
 Throughput penuh dan dampak pergantian sesi sentimen↔embed terhadap sentimen live (≤ 15 s) diukur agen uji terima.
+
+## M3-NER: smoke `opini bench ner` (2026-12-02, image `opini-gpu:m3-ner`, smoke singkat — bench penuh oleh agen uji terima)
+
+`docker run --rm --gpus all -v E:\opini-data\models:/models:ro opini-gpu:m3-ner bench ner --device cuda --n 200 --batch 32`
+```
+BENCH ner device=cuda n=200 batch=32 detik=0.23 post/detik=886.9 p50_batch=32.8ms p95_batch=45.3ms entitas/post=0.48
+CEK ner kalimat=20 id_token_sama=20 entitas_py=67 entitas_go=67 cocok=67 max_selisih_skor=3.71e-04 tol=1e-03 lulus=true
+```
+Cek silang Go (hugot/ORT CUDA + `nlp.AggregateFirst`) vs Python (transformers 5.24.1, `aggregation_strategy="first"`):
+id token 20/20 sama, 67/67 entitas sama persis (tipe + rentang karakter), selisih skor maks 3,7e-4.
+Smoke worker (`opini worker --queues gpu`, DB uji): job `ner` + job `sentiment` berjalan di satu sesi ORT bersama;
+pemuatan pipeline NER ±38 s di CUDA (dingin), post contoh menghasilkan 5 entitas + `entity_runs` untuk post tanpa entitas.

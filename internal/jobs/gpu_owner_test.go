@@ -348,21 +348,47 @@ func TestNewGPUOwnerBanyakEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	fc, fe := &fakeClassifier{}, &fakeEmbedder{}
+	fc, fe, ft := &fakeClassifier{}, &fakeEmbedder{}, &fakeTagger{}
 	p := &SentimentProcessor{cls: fc}
 	ep := &EmbedProcessor{emb: fe}
+	np := &NERProcessor{tg: ft}
 	own, err := NewGPUOwner(ctx, GPUOwnerOptions{Pool: pool, Log: slog.New(slog.DiscardHandler), Sentiment: p,
-		Encoders: []GPUEncoder{ep}})
+		Encoders: []GPUEncoder{ep, np}})
 	if err != nil || own == nil {
 		t.Fatalf("NewGPUOwner: %v %v", own, err)
 	}
-	if p.GPU == nil || ep.GPU == nil {
+	if p.GPU == nil || ep.GPU == nil || np.GPU == nil {
 		t.Fatal("koordinator mestinya terpasang ke semua encoder")
 	}
 	if err := own.Release[gpuown.KindEncoder](ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !fc.closed || !fe.closed || p.cls != nil || ep.emb != nil {
-		t.Fatalf("semua sesi mestinya ditutup: sentimen=%v embed=%v", fc.closed, fe.closed)
+	if !fc.closed || !fe.closed || !ft.closed || p.cls != nil || ep.emb != nil || np.tg != nil {
+		t.Fatalf("semua sesi mestinya ditutup: sentimen=%v embed=%v ner=%v", fc.closed, fe.closed, ft.closed)
+	}
+}
+
+// Sentimen, embedding, dan NER bergantian di satu ORTSlot: processor yang mengambil slot menutup
+// pipeline pemilik lama (VRAM satu model saja pada satu waktu).
+func TestORTSlotNERBergantian(t *testing.T) {
+	slot := &ORTSlot{}
+	fc, ft := &fakeClassifier{}, &fakeTagger{}
+	p := &SentimentProcessor{Slot: slot, NewClassifier: func(context.Context) (nlp.Classifier, error) { return fc, nil }}
+	np := &NERProcessor{Slot: slot, NewTagger: func(context.Context) (nlp.TokenTagger, error) { return ft, nil }}
+	ctx := context.Background()
+	if err := p.Warm(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := np.Warm(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !fc.closed || p.cls != nil || slot.Owner() != NERTask {
+		t.Fatalf("sesi sentimen mestinya ditutup saat NER mengambil slot (closed=%v owner=%q)", fc.closed, slot.Owner())
+	}
+	if err := p.Warm(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !ft.closed || np.tg != nil || slot.Owner() != SentimentTask {
+		t.Fatalf("pipeline NER mestinya ditutup saat sentimen mengambil slot (closed=%v owner=%q)", ft.closed, slot.Owner())
 	}
 }

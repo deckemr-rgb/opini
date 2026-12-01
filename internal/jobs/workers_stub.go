@@ -55,7 +55,7 @@ func addStub[T river.JobArgs](ws *river.Workers, timeout time.Duration, owner st
 // allJobKinds daftar semua kind job di repo (uji memastikan kedua set worker mencakup semuanya).
 var allJobKinds = []string{
 	CollectArgs{}.Kind(), ThumbsArgs{}.Kind(), EnrichArticleArgs{}.Kind(), LinkResolveArgs{}.Kind(),
-	SentimentArgs{}.Kind(), EmbedArgs{}.Kind(),
+	SentimentArgs{}.Kind(), EmbedArgs{}.Kind(), NERArgs{}.Kind(),
 }
 
 // Timeout worker asli per kind (dipakai juga oleh stub di proses lain).
@@ -75,14 +75,21 @@ func mainWorkers(d *Deps) *river.Workers {
 	river.AddWorker(ws, &linkResolveWorker{d: d})
 	addStub[SentimentArgs](ws, sentimentTimeout, "opini-gpu", d.Log)
 	addStub[EmbedArgs](ws, embedTimeout, "opini-gpu", d.Log)
+	addStub[NERArgs](ws, nerTimeout, "opini-gpu", d.Log)
 	return ws
 }
 
-// gpuWorkers set worker opini-gpu: worker sentiment & embed asli + stub untuk semua kind milik opini.exe.
-func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedArgs], log *slog.Logger) *river.Workers {
+// gpuWorkers set worker opini-gpu: worker sentiment, embed (+ ner bila tidak nil) asli + stub untuk semua
+// kind milik opini.exe. ner nil (mis. model NER belum diekspor) → nerUnavailableWorker: job ditunda, tidak
+// dibuang, dan job yang melewati NERJobTTL diselesaikan agar antrean tidak menumpuk tanpa batas.
+func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedArgs], ner river.Worker[NERArgs], log *slog.Logger) *river.Workers {
 	ws := river.NewWorkers()
 	river.AddWorker(ws, sentiment)
 	river.AddWorker(ws, embed)
+	if ner == nil {
+		ner = &nerUnavailableWorker{log: log}
+	}
+	river.AddWorker(ws, ner)
 	addStub[CollectArgs](ws, collectTimeout, "opini.exe", log)
 	addStub[ThumbsArgs](ws, thumbsTimeout, "opini.exe", log)
 	addStub[EnrichArticleArgs](ws, enrichTimeout, "opini.exe", log)

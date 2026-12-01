@@ -31,10 +31,16 @@ func TestHasilPageKontrakR1(t *testing.T) {
 		`data-channel-error="telegram" title="Telegram butuh sesi akun — opini account add --platform telegram">gagal</span>`,
 		// R9: plugin word cloud dimuat setelah ECharts
 		`echarts-wordcloud-2.1.0`,
+		// M3: chart entitas aktif (kotak chart + tombol tabel), bukan state kosong
+		`data-chart="entitas"`,
+		`data-chart-table="entitas"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("halaman hasil tidak memuat %q", want)
 		}
+	}
+	if strings.Contains(s, `data-chart-empty="entitas"`) {
+		t.Error("chart entitas masih state kosong")
 	}
 	if strings.Contains(s, "flex-wrap items-center gap-x-4") {
 		t.Error("strip progres masih flex-wrap (sumber CLS 26 px)")
