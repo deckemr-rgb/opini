@@ -295,3 +295,40 @@ func TestGNewsArticleID(t *testing.T) {
 		}
 	}
 }
+
+// Tautan dengan path /articles/ di host selain news.google.com bukan tautan Google News: jangan kirim ID-nya ke
+// Google (dan jangan "me-resolve" ke artikel lain). Permanen, tanpa request.
+func TestGNewsResolverRejectsNonGoogleHost(t *testing.T) {
+	f, srv := newGNewsFake(t)
+	r := &GNewsResolver{Client: srv.Client(), Base: srv.URL}
+	for _, link := range []string{
+		"https://example.com/articles/" + fixtureKumparanID,
+		"https://news.google.com.evil.id/rss/articles/" + fixtureKumparanID,
+	} {
+		u, err := r.Resolve(context.Background(), link)
+		if !errors.Is(err, ErrNotResolved) || u != "" {
+			t.Fatalf("%s: harus ErrNotResolved: %q %v", link, u, err)
+		}
+	}
+	if f.pageN.Load() != 0 || f.rpcN.Load() != 0 {
+		t.Fatalf("tidak boleh ada request: page=%d rpc=%d", f.pageN.Load(), f.rpcN.Load())
+	}
+}
+
+// Format lama: halaman perantara me-redirect ke penerbit. Status penerbit (mis. 403 anti-bot) tidak relevan —
+// URL akhir adalah artikelnya (perilaku kode lama).
+func TestGNewsResolverRedirectToPublisherNon200(t *testing.T) {
+	pub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer pub.Close()
+	gn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, pub.URL+"/berita/2", http.StatusFound)
+	}))
+	defer gn.Close()
+	r := &GNewsResolver{Client: gn.Client(), Base: gn.URL}
+	u, err := r.Resolve(context.Background(), "https://news.google.com/rss/articles/xyz")
+	if err != nil || u != pub.URL+"/berita/2" {
+		t.Fatalf("redirect penerbit 403: %q %v", u, err)
+	}
+}

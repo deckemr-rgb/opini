@@ -757,7 +757,10 @@ jadi dicatat sebagai temuan untuk ditangani terpisah.
 
 **Tindak lanjut (branch `wt/gnews`, ADR-015):** penyebabnya format Google News sekarang (URL artikel hanya didapat lewat
 signature halaman perantara + RPC `batchexecute`). Uji live 20 URL RSS nyata `q=banjir` (2026-12-01): kode lama **0/20**,
-kode baru **20/20** (domain = `<source>` RSS). Uji M0b(7) belum diulang dengan perbaikan ini.
+kode baru **20/20** pada konfigurasi final (jarak limiter 1,5 s, **satu** run; domain = `<source>` RSS). Seluruh 7 run
+selama pengembangan (6 di antaranya dengan jarak 1 s): 133/140 (95%), tiap run ≥ 17/20; kegagalan: HTTP 429 lalu timeout
+menunggu limiter, dan satu HTTP 502 dari `batchexecute`. Log run live ini tidak disimpan di repo (dilaporkan agen).
+Uji M0b(7) belum diulang dengan perbaikan ini, jadi belum ada angka linkresolve selesai/batal di bawah beban.
 
 ### RAM, CPU, GPU per menit (MiB; titik = rata-rata sampel ±30 s; `opini bench ram-ringkas --marks 0,5,10,20,30`)
 

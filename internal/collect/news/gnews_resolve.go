@@ -191,13 +191,14 @@ func (r *GNewsResolver) fetchArticlePage(ctx context.Context, id string) (gnewsA
 		return gnewsArticle{}, fmt.Errorf("gnews resolve: halaman perantara: %w", err)
 	}
 	defer resp.Body.Close()
-	if err := r.checkStatus(resp, "halaman perantara"); err != nil {
-		return gnewsArticle{}, err
-	}
+	// Redirect ke penerbit (format lama): URL akhir adalah artikelnya, apa pun status penerbit (mis. 403 anti-bot).
 	if final := resp.Request.URL; final != nil && !isGoogleHost(final.Hostname()) && final.Host != req.URL.Host {
 		if u := candidateURL(final.String()); u != "" {
 			return gnewsArticle{direct: u}, nil
 		}
+	}
+	if err := r.checkStatus(resp, "halaman perantara"); err != nil {
+		return gnewsArticle{}, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, gnewsPageMaxBody))
 	if err != nil {
@@ -332,10 +333,11 @@ func ParseGNewsBatchExecute(body []byte) (string, error) {
 	return "", fmt.Errorf("%w: respons batchexecute tanpa entri Fbv4je", ErrNotResolved)
 }
 
-// gnewsArticleID mengambil ID dari path ".../articles/<id>" (rss/articles, articles, read, __i/rss/rd/articles).
+// gnewsArticleID mengambil ID dari path ".../articles/<id>" (rss/articles, articles, read, __i/rss/rd/articles)
+// pada host news.google.com. Host lain → "" (ID-nya tidak boleh dikirim ke Google sebagai artikel Google News).
 func gnewsArticleID(link string) string {
 	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil {
+	if err != nil || !strings.EqualFold(u.Hostname(), "news.google.com") {
 		return ""
 	}
 	p := u.Path
