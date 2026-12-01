@@ -70,6 +70,8 @@ type Lease struct {
 	// Enc ciphertext secret_enc saat Acquire — dipakai sebagai versi untuk tulis optimistik (UpdateSecret,
 	// SetStatusIfSecret): bila `opini account add` mengganti sesi di tengah run, tulis dari run lama ditolak.
 	Enc []byte
+	// Token lease eksklusif (pool generik, Store.Lease); kosong untuk Acquire (Telegram).
+	Token string
 }
 
 // ErrSecretChanged secret_enc akun sudah diganti (mis. login ulang) sejak dibaca: tulis optimistik ditolak.

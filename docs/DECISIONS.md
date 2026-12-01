@@ -158,3 +158,28 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   satu prompt pemanasan. Bila kelak butuh mutu lebih tinggi, uji akurasi E2B vs 9B pada set beranotasi lalu tinjau
   ulang ADR ini. 9B hanya masuk anggaran 7 GB bila VRAM dasar desktop ≤ 2,0 GB.
 
+
+## ADR-016 — Runner worker eksternal & pool akun generik (M2 fondasi) (2026-12-01)
+- **Konteks:** PROMPT §M2 meminta runner proses eksternal (Job Object, cancel lewat stdin, exit 0/10/11/12/13) dan
+  pool akun generik dengan lease `FOR UPDATE SKIP LOCKED` + cooldown. KONSEP §5 tidak merinci cara worker Python
+  dijalankan, format rahasia akun non-Telegram, maupun makna "kanal dijeda" pada exit 12.
+- **Keputusan:**
+  - Worker Python dijalankan `python.exe -I -X utf8 -u <skrip>` (venv per kanal `E:\opini-data\venv\<kanal>`).
+    `-I` mengabaikan `PYTHON*`, maka `-X utf8 -u` ditambahkan; env `PYTHONUTF8/PYTHONIOENCODING/PYTHONUNBUFFERED`
+    tetap diset untuk proses anak. Worker menambahkan foldernya sendiri ke `sys.path` (docs/KONTRAK-WORKER.md §1).
+  - stdout/stderr worker memakai `os.Pipe` langsung (bukan goroutine salin os/exec) dan Job Object ditutup saat
+    worker keluar: proses cucu yang mewarisi pipe tidak bisa membuat runner menunggu EOF selamanya.
+  - Env `OPINI_*`, `POSTGRES_*`, `PG*` dibuang dari env worker (kredensial DB tidak sampai ke scraper).
+  - Rahasia akun generik = teks apa adanya dari pengguna (cookie JSON/cookies.txt/header Cookie/JSON sesi),
+    diteruskan utuh di `Request.account.secret` lewat stdin. Validasi CLI hanya peringatan nama cookie lazim.
+  - Lease eksklusif: kolom baru `accounts.leased_until` + `lease_token` (migrasi **00007_account_lease.sql**;
+    00006 dicadangkan agen FTS paralel). Release hanya oleh pemegang token; status hanya diubah bila `secret_enc`
+    belum diganti login ulang. Akun Telegram tetap memakai `Acquire` lama.
+  - Exit 11 → akun `checkpoint` dan run pindah akun (maks 2) melanjutkan dari checkpoint. Exit 12 → run gagal
+    `platform_berubah`, kanal dijeda 30 menit **di memori proses** (log ERROR "ALARM"), kanal lain tetap jalan.
+  - Spec worker bawaan di kode, dapat ditimpa `%OPINI_DATA%\config\workers.json`; collector hanya didaftarkan bila
+    program + skrip ada; kanal yang workernya belum terpasang langsung `belum_tersedia`.
+- **Konsekuensi:** Jeda kanal exit 12 hilang saat restart dan tidak dibagi antar-proses (cukup untuk satu laptop;
+  tabel status kanal + alarm UI menyusul di Operasional). Bila migrasi FTS ternyata tidak memakai 00006, celah nomor
+  tidak masalah bagi goose; bila FTS memakai 00006 dan DB sudah menerapkan 00007 lebih dulu, goose menolak
+  migrasi "hilang" — gabungkan FTS lebih dulu atau terapkan berurutan.

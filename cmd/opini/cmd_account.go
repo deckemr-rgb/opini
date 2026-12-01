@@ -24,15 +24,24 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Command{Name: "account add", Usage: "tambah/login ulang akun: --platform telegram --label NAMA (rahasia diketik tersembunyi)", Run: runAccountAdd})
+	cli.Register(&cli.Command{Name: "account add", Usage: "tambah/login ulang akun: --platform telegram|x|tiktok|instagram|facebook|threads --label NAMA [--file BERKAS] (rahasia tidak pernah lewat argumen)", Run: runAccountAdd})
 	cli.Register(&cli.Command{Name: "account list", Usage: "daftar akun platform (tanpa rahasia) [--platform P]", Run: runAccountList})
 	cli.Register(&cli.Command{Name: "account disable", Usage: "nonaktifkan akun: <id> | --platform P --label NAMA", Run: runAccountDisable})
 	cli.Register(&cli.Command{Name: "account enable", Usage: "aktifkan kembali akun: <id> | --platform P --label NAMA", Run: runAccountEnable})
 	cli.Register(&cli.Command{Name: "telegram channel", Usage: "kanal Telegram kurasi: add <username> | list | remove <username>", Run: runTelegramChannel})
 }
 
-// accountPlatforms platform yang didukung `account add`.
-var accountPlatforms = map[string]bool{collect.Telegram: true}
+// accountPlatforms platform yang didukung `account add`: telegram (login interaktif) + pool akun generik
+// (x, tiktok, instagram, facebook, threads: cookie/sesi dibaca dari stdin atau --file).
+var accountPlatforms = func() map[string]bool {
+	m := map[string]bool{collect.Telegram: true}
+	for _, p := range accounts.GenericPlatforms {
+		m[p] = true
+	}
+	return m
+}()
+
+const accountAddUsage = "pakai: opini account add --platform <telegram|x|tiktok|instagram|facebook|threads> --label <nama> [--file <berkas-cookie>]"
 
 // openAccounts membuka DB (+migrasi). withKeys=true juga memuat kunci instans dari secrets/opini.env.
 func openAccounts(ctx context.Context, withKeys bool) (*accounts.Store, func(), error) {
@@ -63,30 +72,43 @@ func openAccounts(ctx context.Context, withKeys bool) (*accounts.Store, func(), 
 
 var _ accounts.DB = (*pgxpool.Pool)(nil)
 
-// parseAccountAddArgs hanya menerima --platform dan --label. Rahasia (api_id, api_hash, nomor, OTP, 2FA)
-// SENGAJA tidak punya flag: flag tak dikenal → galat, agar rahasia tidak pernah masuk riwayat shell/argumen.
-func parseAccountAddArgs(args []string) (platform, label string, err error) {
+// accountAddArgs argumen `account add`.
+type accountAddArgs struct {
+	platform, label string
+	file            string // berkas cookie/sesi (platform generik); kosong = stdin
+}
+
+// parseAccountAddArgs hanya menerima --platform, --label, dan --file (PATH berkas, bukan isi). Rahasia
+// (api_id, api_hash, nomor, OTP, 2FA, cookie) SENGAJA tidak punya flag: flag tak dikenal → galat, agar rahasia
+// tidak pernah masuk riwayat shell/argumen.
+func parseAccountAddArgs(args []string) (accountAddArgs, error) {
+	var a accountAddArgs
 	fs := flag.NewFlagSet("account add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	p := fs.String("platform", "", "platform: telegram")
+	p := fs.String("platform", "", "platform")
 	l := fs.String("label", "", "nama akun (bebas, mis. riset1)")
+	f := fs.String("file", "", "berkas cookie/sesi (platform generik)")
 	if err := fs.Parse(args); err != nil {
-		return "", "", fmt.Errorf("argumen tidak valid (%v). Rahasia TIDAK diterima lewat flag/env/argumen — akan ditanyakan tersembunyi; pakai: opini account add --platform telegram --label <nama>", err)
+		return a, fmt.Errorf("argumen tidak valid (%v). Rahasia TIDAK diterima lewat flag/env/argumen — ditanyakan tersembunyi atau dibaca dari stdin/berkas; %s", err, accountAddUsage)
 	}
 	if fs.NArg() > 0 {
-		return "", "", errors.New("argumen posisi tidak diterima (rahasia tidak boleh lewat argumen); pakai: opini account add --platform telegram --label <nama>")
+		return a, errors.New("argumen posisi tidak diterima (rahasia tidak boleh lewat argumen); " + accountAddUsage)
 	}
-	platform, label = strings.ToLower(strings.TrimSpace(*p)), strings.TrimSpace(*l)
-	if platform == "" || label == "" {
-		return "", "", errors.New("--platform dan --label wajib diisi")
+	a.platform, a.label, a.file = strings.ToLower(strings.TrimSpace(*p)), strings.TrimSpace(*l), strings.TrimSpace(*f)
+	if a.platform == "" || a.label == "" {
+		return a, errors.New("--platform dan --label wajib diisi; " + accountAddUsage)
 	}
-	if !accountPlatforms[platform] {
-		return "", "", fmt.Errorf("platform %q belum didukung `account add` (tersedia: telegram)", platform)
+	if !accountPlatforms[a.platform] {
+		return a, fmt.Errorf("platform %q belum didukung `account add` (tersedia: telegram, %s)", a.platform,
+			strings.Join(accounts.GenericPlatforms, ", "))
 	}
-	if len(label) > 64 || strings.ContainsAny(label, " \t\r\n") {
-		return "", "", errors.New("label maksimal 64 karakter tanpa spasi")
+	if a.file != "" && a.platform == collect.Telegram {
+		return a, errors.New("--file hanya untuk platform cookie/sesi (telegram memakai login interaktif)")
 	}
-	return platform, label, nil
+	if len(a.label) > 64 || strings.ContainsAny(a.label, " \t\r\n") {
+		return a, errors.New("label maksimal 64 karakter tanpa spasi")
+	}
+	return a, nil
 }
 
 // askHidden membaca input tersembunyi (tidak di-echo, tidak di-log) memakai readPassword (cmd_user.go).
@@ -101,10 +123,14 @@ func askHidden(prompt string) (string, error) {
 }
 
 func runAccountAdd(ctx context.Context, args []string) error {
-	platform, label, err := parseAccountAddArgs(args)
+	aa, err := parseAccountAddArgs(args)
 	if err != nil {
 		return err
 	}
+	if accounts.IsGeneric(aa.platform) {
+		return runAccountAddGeneric(ctx, aa)
+	}
+	platform, label := aa.platform, aa.label
 	st, closeFn, err := openAccounts(ctx, true)
 	if err != nil {
 		return err

@@ -11,6 +11,7 @@ import (
 
 	"github.com/opini-riset/opini/internal/accounts"
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/external"
 	"github.com/opini-riset/opini/internal/collect/telegram"
 	"github.com/opini-riset/opini/internal/ingest"
 )
@@ -523,6 +524,14 @@ func (d *Deps) enqueueFollowups(ctx context.Context, ps []postAfter) {
 // untuk sesi akun terenkripsi) bila tidak di-Override fixture.
 func (d *Deps) collectorFor(name string) (collect.Collector, bool) {
 	if c, ok := collect.Get(name); ok {
+		// worker eksternal: pasang logger worker dan (bila butuh akun) pool akun generik per eksekusi.
+		if ec, ok := c.(*external.Collector); ok {
+			var pool external.AccountPool
+			if ec.NeedsPool() && d.DB != nil && d.Keys != nil {
+				pool = accounts.New(d.DB, d.Keys)
+			}
+			return ec.WithPool(pool, d.Log), true
+		}
 		return c, true
 	}
 	if name == telegram.Name && d.DB != nil && d.Keys != nil {

@@ -66,7 +66,19 @@ var ChannelCollectors = map[string][]string{
 	collect.News:     {"portal", "gdelt", "gnews"},
 	collect.YouTube:  {"ytdlp"},
 	collect.Telegram: {"telegram"},
+	// worker eksternal M2 (internal/collect/external): terdaftar hanya bila terpasang di disk.
+	collect.X:         {"twscrape"},
+	collect.TikTok:    {"tiktokapi"},
+	collect.Instagram: {"instagrapi"},
+	collect.Facebook:  {"fbgql"},
+	collect.Threads:   {"threads"},
+	collect.PlayStore: {"gplay"},
 }
+
+// externalCollectors collector worker eksternal: bila belum terdaftar (worker belum terpasang), run langsung
+// ditandai gagal 'belum_tersedia' dengan langkah pemasangan (tanpa job yang pasti gagal).
+var externalCollectors = map[string]bool{"twscrape": true, "tiktokapi": true, "instagrapi": true, "fbgql": true,
+	"threads": true, "gplay": true}
 
 // optionalCollectors collector yang dilewati (bukan gagal) bila tidak terdaftar.
 var optionalCollectors = map[string]bool{"portal": true}
@@ -287,6 +299,14 @@ func planRuns(req CreateReq) []runSpec {
 			for _, col := range cols {
 				if optionalCollectors[col] {
 					if _, ok := collect.Get(col); !ok {
+						continue
+					}
+				}
+				if externalCollectors[col] {
+					if _, ok := collect.Get(col); !ok {
+						out = append(out, runSpec{platform: ch, collector: col, variant: v, since: req.Since, until: req.Until,
+							failCode: "belum_tersedia", failMsg: "Kanal " + ch + " belum terpasang: worker " + col +
+								" tidak ditemukan (lihat docs/KONTRAK-WORKER.md dan workers.json)"})
 						continue
 					}
 				}
