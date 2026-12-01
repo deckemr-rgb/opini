@@ -152,3 +152,38 @@ func TestEnrichAndThumbs(t *testing.T) {
 		t.Fatalf("img_cache status %q (%v)", st, err)
 	}
 }
+
+// Regresi: dua post dengan gambar sama dalam satu batch tidak boleh membuat InsertMany gagal total
+// (SQLSTATE 21000) sehingga job enrich/linkresolve batch itu ikut hilang.
+func TestEnqueueFollowupsGambarGanda(t *testing.T) {
+	u := testpg.Start(t)
+	ctx := context.Background()
+	pool, err := store.Open(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := MigrateRiver(ctx, pool, nil); err != nil {
+		t.Fatal(err)
+	}
+	hc := netsafe.NewClient(netsafe.Options{AllowLoopbackForTest: true})
+	img := &imgproxy.Service{DB: pool, Dir: t.TempDir(), Client: hc}
+	d := &Deps{DB: pool, Images: img, HTTP: hc, Log: slog.New(slog.DiscardHandler)}
+	if _, err := NewClientWith(d, map[string]int{QueueThumbs: 1}); err != nil {
+		t.Fatal(err)
+	}
+	const gambar = "https://contoh.example/sama.jpg"
+	d.enqueueFollowups(ctx, []postAfter{
+		{pk: 101, platform: "news", imgURL: gambar, isNew: true, resolved: true},
+		{pk: 102, platform: "news", imgURL: gambar, isNew: true, resolved: false},
+	})
+	var nThumbs, nEnrich, nResolve int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE kind='thumbs'),
+		count(*) FILTER (WHERE kind='enrich_article'), count(*) FILTER (WHERE kind='linkresolve') FROM river_job`).
+		Scan(&nThumbs, &nEnrich, &nResolve); err != nil {
+		t.Fatal(err)
+	}
+	if nThumbs != 1 || nEnrich != 1 || nResolve != 1 {
+		t.Fatalf("thumbs=%d enrich=%d linkresolve=%d, mau 1/1/1", nThumbs, nEnrich, nResolve)
+	}
+}

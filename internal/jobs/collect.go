@@ -439,13 +439,20 @@ func (d *Deps) enqueueFollowups(ctx context.Context, ps []postAfter) {
 		return
 	}
 	var params []river.InsertManyParams
+	// ThumbsArgs unik ByArgs: hash yang sama dua kali dalam satu InsertMany membuat Postgres menolak seluruh batch
+	// ("ON CONFLICT DO UPDATE command cannot affect row a second time"), sehingga thumbs/enrich/linkresolve batch
+	// itu hilang. Dedup per hash di sini.
+	seenThumb := make(map[string]bool)
 	for _, p := range ps {
 		if p.imgURL != "" && d.Images != nil {
-			if key, err := d.Images.Enqueue(ctx, p.imgURL, p.platform); err == nil {
+			key, err := d.Images.Enqueue(ctx, p.imgURL, p.platform)
+			switch {
+			case err != nil:
+				d.Log.Debug("enqueue gambar", "post", p.pk, "err", err)
+			case !seenThumb[key]:
+				seenThumb[key] = true
 				params = append(params, river.InsertManyParams{Args: ThumbsArgs{Hash: key},
 					InsertOpts: &river.InsertOpts{Priority: 1}})
-			} else {
-				d.Log.Debug("enqueue gambar", "post", p.pk, "err", err)
 			}
 		}
 		if p.platform == collect.News && p.isNew {
