@@ -424,3 +424,59 @@ func wantN(max int) int {
 	}
 	return min(max, 120)
 }
+
+// Run survei: penugasan centroid hanya untuk post survei yang tidak 'dikecualikan' (sama dengan sampel
+// fit), dan isu run survei/arsip tidak bisa dibuka lewat filter isu halaman Pencarian (IssueTitle).
+func TestCakupanSurveiDanJudulRunGlobal(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	var sv int64
+	if err := f.pool.QueryRow(ctx, `INSERT INTO surveys (title) VALUES ('PPN') RETURNING id`).Scan(&sv); err != nil {
+		t.Fatal(err)
+	}
+	for i, pk := range f.pks[0] {
+		st := "masuk"
+		if i >= 20 {
+			st = "dikecualikan"
+		}
+		if _, err := f.pool.Exec(ctx, `INSERT INTO survey_posts (survey_id, post_pk, inclusion_status) VALUES ($1,$2,$3)`, sv, pk, st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svRun, err := ImportFit(ctx, f.pool, f.fitPalsu(), ImportOpts{SurveyID: &sv, ModelID: testModel, Activate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// sampel sudah memuat pks[0][:10]; sisa yang sah hanya pks[0][10:20]
+	if n, err := AssignAll(ctx, f.pool, svRun, 0); err != nil || n != 10 {
+		t.Fatalf("assign run survei = %d %v, mau 10 (post dikecualikan dilewati)", n, err)
+	}
+	var ex int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM post_topics WHERE topic_run_id=$1 AND post_pk = ANY($2)`,
+		svRun, f.pks[0][20:]).Scan(&ex); err != nil || ex != 0 {
+		t.Fatalf("post dikecualikan ditugaskan: %d %v", ex, err)
+	}
+	issueOf := func(run int64) int64 {
+		var id int64
+		if err := f.pool.QueryRow(ctx, `SELECT issue_id FROM issue_topics WHERE topic_run_id=$1 AND topic_id=0`, run).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	if _, err := IssueTitle(ctx, f.pool, issueOf(svRun)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("isu run survei lewat filter Pencarian: %v, mau ErrNotFound", err)
+	}
+	g1, err := ImportFit(ctx, f.pool, f.fitPalsu(), ImportOpts{ModelID: testModel, Activate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, err := IssueTitle(ctx, f.pool, issueOf(g1)); err != nil || j == "" {
+		t.Fatalf("isu run global aktif: %q %v", j, err)
+	}
+	if _, err := ImportFit(ctx, f.pool, f.fitPalsu(), ImportOpts{ModelID: testModel, Activate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := IssueTitle(ctx, f.pool, issueOf(g1)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("isu run global yang diarsipkan: %v, mau ErrNotFound", err)
+	}
+}

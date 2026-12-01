@@ -103,7 +103,9 @@ ON CONFLICT (post_pk, topic_run_id) DO NOTHING`, r.ID, pks, tids, sims); err != 
 }
 
 // scopeFilter syarat cakupan run (survei → survey_posts; global → semua post).
-const scopeFilter = `($3::bigint IS NULL OR EXISTS (SELECT 1 FROM survey_posts sp WHERE sp.survey_id = $3 AND sp.post_pk = e.post_pk))`
+// Post survei berstatus 'dikecualikan' dilewati, sama seperti sampel fit (ExportSample).
+const scopeFilter = `($3::bigint IS NULL OR EXISTS (SELECT 1 FROM survey_posts sp WHERE sp.survey_id = $3 AND sp.post_pk = e.post_pk
+  AND sp.inclusion_status <> 'dikecualikan'))`
 
 // AssignRange menugaskan post ber-embedding (model run) dengan post_pk di (after, until] yang belum
 // punya penugasan untuk run ini, maks limit. Mengembalikan jumlah & post_pk terbesar yang diproses.

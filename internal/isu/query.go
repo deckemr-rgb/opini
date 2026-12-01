@@ -69,10 +69,14 @@ ORDER BY ri.post_pk DESC LIMIT $3`, sid, issueID, limit)
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// IssueTitle judul isu yang masih terlihat (tidak tersembunyi/tergabung).
+// IssueTitle judul isu yang masih terlihat (tidak tersembunyi/tergabung) DAN milik run topik global
+// aktif — satu-satunya run yang dipakai halaman Pencarian. Isu run survei/arsip → ErrNotFound (judul
+// isu survei tidak bocor lewat /api/search/{id}/isu/{issue}).
 func IssueTitle(ctx context.Context, q rowsQ, id int64) (string, error) {
 	var j string
-	err := q.QueryRow(ctx, `SELECT judul FROM issues WHERE id = $1 AND NOT hidden AND merged_into IS NULL`, id).Scan(&j)
+	err := q.QueryRow(ctx, `SELECT i.judul FROM issues i
+JOIN topic_runs tr ON tr.id = i.topic_run_id AND tr.survey_id IS NULL AND tr.status = 'aktif'
+WHERE i.id = $1 AND NOT i.hidden AND i.merged_into IS NULL`, id).Scan(&j)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
