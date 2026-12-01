@@ -47,6 +47,7 @@ func registerDefaults() {
 		collect.Register(news.NewGNews(hc))
 		collect.Register(youtube.New())
 		collect.Register(newPortal(hc))
+		registerExternal(slog.Default())
 	})
 }
 

@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
+	"path"
 	"testing"
 	"time"
 
@@ -141,5 +143,13 @@ func versiTerbaru(t *testing.T) int64 {
 	if err != nil || len(m) == 0 {
 		t.Fatalf("daftar migrasi: %v", err)
 	}
-	return int64(len(m))
+	// versi = nomor berkas terbesar (nomor boleh berlubang, mis. 00006 dicadangkan cabang lain)
+	var maxV int64
+	for _, f := range m {
+		var v int64
+		if _, err := fmt.Sscanf(path.Base(f), "%05d_", &v); err == nil && v > maxV {
+			maxV = v
+		}
+	}
+	return maxV
 }

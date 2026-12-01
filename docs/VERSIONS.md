@@ -21,7 +21,7 @@ diverifikasi lewat `go.sum`).
 | golang.org/x/crypto | v0.59.0 | 2026-12-01 | https://go.googlesource.com/crypto | BSD-3-Clause | - (go.sum) |
 | golang.org/x/image | v0.48.0 | 2026-12-01 | https://go.googlesource.com/image | BSD-3-Clause | - (go.sum) |
 | golang.org/x/sync | v0.25.0 | 2026-12-01 | https://go.googlesource.com/sync | BSD-3-Clause | - (go.sum) |
-| golang.org/x/sys | v0.50.0 | 2026-12-01 | https://go.googlesource.com/sys | BSD-3-Clause | - (go.sum) |
+| golang.org/x/sys | v0.50.0 | 2026-12-01 | https://go.googlesource.com/sys | BSD-3-Clause | - (go.sum); dipakai juga Job Object runner eksternal M2 (tanpa pustaka baru) |
 | golang.org/x/term | v0.48.0 | 2026-12-01 | https://go.googlesource.com/term | BSD-3-Clause | - (go.sum) |
 
 ## Tool
