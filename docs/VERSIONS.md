@@ -289,3 +289,12 @@ optimum-onnx 0.1.0, transformers 4.57.6, torch 2.15.0, onnx 1.23.2, onnxruntime 
 (transformers 5.24.1 + torch 2.15.0+cpu, pipeline `token-classification` `aggregation_strategy="first"`,
 bobot PyTorch revisi yang sama). Tidak ada pustaka Go baru: pipeline `TokenClassification` hugot v0.9.0 +
 go-huggingface v0.4.41 yang sudah dipin.
+
+## Transkrip M3 (tanpa pustaka/model baru)
+
+Jalur transkrip (`internal/media`, ADR-M3-transkrip) memakai alat yang sudah tercatat di atas: yt-dlp 2026.11.23
+(`E:\uv\bin\yt-dlp.exe`, subtitle + audio), ffmpeg 8.1.1 (WAV 16 kHz mono), whisper.cpp v1.9.2 `whisper-server.exe`
++ `ggml-large-v3-turbo-q5_0.bin` (HF `ggerganov/whisper.cpp@5359861c739e955e79d9a303bcbc70fb988958b1`, sha256
+`394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`). `transcripts.model_version` untuk jalur whisper =
+`whisper.cpp v1.9.2; HF ggerganov/whisper.cpp@5359861c…` (env `OPINI_WHISPER_MODEL_VERSION` bila model diganti).
+Tidak ada dependensi Go baru (stdlib + pgx/river yang sudah di-pin).

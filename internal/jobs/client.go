@@ -22,6 +22,7 @@ import (
 	"github.com/opini-riset/opini/internal/collect/news"
 	"github.com/opini-riset/opini/internal/collect/youtube"
 	"github.com/opini-riset/opini/internal/config"
+	"github.com/opini-riset/opini/internal/gpuown"
 	"github.com/opini-riset/opini/internal/imgproxy"
 	"github.com/opini-riset/opini/internal/netsafe"
 	"github.com/opini-riset/opini/internal/pseudo"
@@ -57,7 +58,9 @@ type Deps struct {
 	Keys   *pseudo.Keys
 	Images *imgproxy.Service // nil = tanpa job thumbs
 	HTTP   *http.Client      // klien netsafe untuk enrich/linkresolve
-	Log    *slog.Logger
+	// Transcriber job transkrip (nil = job transcript dibatalkan).
+	Transcriber *Transcriber
+	Log         *slog.Logger
 	// Insert klien River untuk meng-enqueue job lanjutan dari dalam worker (diisi NewClientWith).
 	river *river.Client[pgx.Tx]
 }
@@ -124,7 +127,8 @@ func DepsFromConfig(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*
 	}
 	hc := netsafe.NewClient(netsafe.Options{})
 	img := &imgproxy.Service{DB: pool, Dir: cfg.ThumbsDir, Client: hc, QuotaBytes: cfg.ThumbQuotaBytes, Log: log}
-	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log}, nil
+	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log,
+		Transcriber: NewTranscriber(cfg, pool, log)}, nil
 }
 
 // riverLogger: River cukup bising di level info; teruskan hanya warn+.
@@ -241,6 +245,19 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	if err != nil {
 		return err
 	}
+	// pemilik tunggal GPU (ADR pemilik GPU): whisper-server di host berbagi lease dengan opini-gpu.
+	var own *gpuown.Coordinator
+	if _, ok := queues[QueueTranscript]; ok || queues == nil {
+		if own, err = NewHostGPUOwner(ctx, pool, deps.Transcriber, log); err != nil {
+			return err
+		}
+	}
+	ownDone := make(chan struct{})
+	if own != nil {
+		go func() { defer close(ownDone); own.Run(ctx) }()
+	} else {
+		close(ownDone)
+	}
 	if err := c.Start(ctx); err != nil {
 		return fmt.Errorf("start river: %w", err)
 	}
@@ -263,6 +280,13 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	if err := c.Stop(sctx); err != nil {
 		log.Warn("stop river tidak bersih", "err", err)
 	}
+	// lepas lease GPU (hook Release whisper → server dimatikan) agar opini-gpu tidak menunggu TTL.
+	<-ownDone
+	if own != nil {
+		own.Close(sctx)
+	}
+	// whisper-server (proses anak on-demand) tidak boleh tertinggal memegang VRAM.
+	deps.Transcriber.Close()
 	return ctx.Err()
 }
 

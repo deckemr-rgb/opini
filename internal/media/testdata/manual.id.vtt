@@ -1,0 +1,20 @@
+WEBVTT
+
+NOTE dibuat manual
+oleh redaksi
+
+STYLE
+::cue { color: yellow }
+
+1
+00:01.000 --> 00:04.000
+<v Penyiar>Selamat malam, pemirsa.
+
+2
+00:04.000 --> 00:07.500 line:90%
+<i>Banjir</i> melanda Kecamatan
+Batangtoru sejak pagi.
+
+3
+00:07.500 --> 00:09.000
+&gt; Kami butuh bantuan&nbsp;segera.

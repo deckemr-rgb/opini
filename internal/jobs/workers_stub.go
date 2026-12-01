@@ -55,7 +55,7 @@ func addStub[T river.JobArgs](ws *river.Workers, timeout time.Duration, owner st
 // allJobKinds daftar semua kind job di repo (uji memastikan kedua set worker mencakup semuanya).
 var allJobKinds = []string{
 	CollectArgs{}.Kind(), ThumbsArgs{}.Kind(), EnrichArticleArgs{}.Kind(), LinkResolveArgs{}.Kind(),
-	SentimentArgs{}.Kind(), EmbedArgs{}.Kind(), NERArgs{}.Kind(),
+	SentimentArgs{}.Kind(), EmbedArgs{}.Kind(), NERArgs{}.Kind(), TranscriptArgs{}.Kind(),
 }
 
 // Timeout worker asli per kind (dipakai juga oleh stub di proses lain).
@@ -66,13 +66,15 @@ const (
 	sentimentTimeout   = 2 * time.Minute
 )
 
-// mainWorkers set worker opini.exe: worker asli collect/thumbs/enrich/linkresolve + stub sentiment/embed.
+// mainWorkers set worker opini.exe: worker asli collect/thumbs/enrich/linkresolve/transcript + stub
+// sentiment/embed/ner.
 func mainWorkers(d *Deps) *river.Workers {
 	ws := river.NewWorkers()
 	river.AddWorker(ws, &collectWorker{d: d})
 	river.AddWorker(ws, &thumbsWorker{d: d})
 	river.AddWorker(ws, &enrichWorker{d: d})
 	river.AddWorker(ws, &linkResolveWorker{d: d})
+	river.AddWorker(ws, &transcriptWorker{d: d})
 	addStub[SentimentArgs](ws, sentimentTimeout, "opini-gpu", d.Log)
 	addStub[EmbedArgs](ws, embedTimeout, "opini-gpu", d.Log)
 	addStub[NERArgs](ws, nerTimeout, "opini-gpu", d.Log)
@@ -94,5 +96,6 @@ func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedA
 	addStub[ThumbsArgs](ws, thumbsTimeout, "opini.exe", log)
 	addStub[EnrichArticleArgs](ws, enrichTimeout, "opini.exe", log)
 	addStub[LinkResolveArgs](ws, linkResolveTimeout, "opini.exe", log)
+	addStub[TranscriptArgs](ws, transcriptTimeout, "opini.exe", log)
 	return ws
 }

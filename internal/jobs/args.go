@@ -29,6 +29,8 @@ var DefaultQueues = map[string]int{
 	QueueEnrich:       8,
 	QueueThumbs:       8,
 	QueueLinkResolve:  4,
+	// QueueTranscript 1: satu yt-dlp/whisper sekaligus (GPU dipakai bersama, transcript.go).
+	QueueTranscript: 1,
 }
 
 // CollectArgs menjalankan satu collection_runs.
