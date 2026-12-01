@@ -395,3 +395,39 @@ func TestRunMelepasSegera(t *testing.T) {
 		t.Fatal("lease mestinya kosong setelah Close")
 	}
 }
+
+// Lease milik proses ini kedaluwarsa (Tick sempat tidak memperpanjang) selagi sesi ORT masih termuat:
+// Acquire jenis lain di proses yang sama wajib menjalankan hook Release jenis lama dulu, bukan menimpa
+// c.held (dua pemakai VRAM sekaligus melanggar §2.3).
+func TestLeaseSendiriKedaluwarsaPindahJenis(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	g := newFakeGPU()
+	s := &sess{}
+	gpu := newCoord(pool, "opini-gpu@exp#1", g, s)
+	gpu.LeaseTTL = 200 * time.Millisecond
+	gpu.Release[KindEncoder] = g.hook("ort")
+	gpu.Release[KindLLM] = g.hook("ollama")
+
+	w, err := gpu.Acquire(ctx, Request{Kind: KindEncoder, Priority: 4, NeedMB: 1500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.load("ort", 1100)
+	w.End()
+	time.Sleep(350 * time.Millisecond) // Run tidak memperpanjang: lease kedaluwarsa
+	if _, _, ok := readHolder(t, pool); ok {
+		t.Fatal("lease mestinya sudah kedaluwarsa")
+	}
+	wl, err := gpu.Acquire(ctx, Request{Kind: KindLLM, Priority: 4, NeedMB: 2400})
+	if err != nil {
+		t.Fatalf("LLM: %v", err)
+	}
+	defer wl.End()
+	if _, ok := g.loaded["ort"]; ok {
+		t.Fatalf("sesi ORT mestinya ditutup sebelum LLM mengambil GPU (jurnal %v)", g.log())
+	}
+	if k, _ := gpu.Held(); k != KindLLM {
+		t.Fatalf("held %q", k)
+	}
+}

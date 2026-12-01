@@ -345,6 +345,18 @@ FROM gpu_lease WHERE id = 1 FOR UPDATE`).Scan(&holder, &inst, &hprio, &live)
 		}
 	}
 
+	// Lease kedaluwarsa (mis. Tick sempat gagal memperpanjang) tetapi proses ini masih memuat jenis lain:
+	// VRAM jenis lama wajib dilepas dulu (hook Release), jangan langsung ditimpa jenis baru.
+	if !live && c.held != "" && c.held != r.Kind {
+		if c.active > 0 {
+			c.signalLocked()
+			return nil, &WaitError{Holder: c.held, Instance: c.Instance, Preempting: true, Snooze: PreemptSnooze,
+				Reason: "pekerjaan jenis lama di proses ini belum selesai"}
+		}
+		c.log().Info("lease kedaluwarsa, VRAM jenis lama dilepas sebelum berpindah", "dari", c.held, "ke", r.Kind)
+		c.resetLocked(ctx)
+	}
+
 	// GPU bebas (atau lease kedaluwarsa): beri jalan bila ada penunggu yang lebih berhak
 	sess := false
 	if r.Kind == KindEncoder {
