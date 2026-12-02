@@ -60,3 +60,33 @@ func TestFrozenSnapshot(t *testing.T) {
 		t.Fatal("manifest rusak lolos")
 	}
 }
+func TestSnapshotAcrossPages(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, testpg.Start(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(ctx, `INSERT INTO surveys(id,title) VALUES(1,'Uji paginasi');
+ INSERT INTO posts(post_pk,platform,native_id,source_url,url_public,text,text_norm,collector)
+ SELECT i,'news',i::text,'https://example.org','https://example.org','Contoh','contoh','uji' FROM generate_series(1,513) i;
+ INSERT INTO survey_posts(survey_id,post_pk) SELECT 1,post_pk FROM posts`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Create(ctx, pool, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	err = Walk(ctx, pool, m.ID, func(r Row) error {
+		if r.PostID != last+1 {
+			t.Fatalf("post %d setelah %d", r.PostID, last)
+		}
+		last = r.PostID
+		return nil
+	})
+	if err != nil || last != 513 || m.Count != 513 {
+		t.Fatalf("manifest %+v last %d err %v", m, last, err)
+	}
+}
