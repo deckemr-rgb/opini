@@ -5,6 +5,7 @@ package e2e
 import (
 	"github.com/opini-riset/opini/internal/collect"
 	// Mendaftarkan server.WorkerStarter (jobs) dan rute pencarian live (search → server.Extras) lewat init().
+	_ "github.com/opini-riset/opini/internal/briefweb"
 	_ "github.com/opini-riset/opini/internal/isuweb"
 	"github.com/opini-riset/opini/internal/jobs"
 	_ "github.com/opini-riset/opini/internal/ops"

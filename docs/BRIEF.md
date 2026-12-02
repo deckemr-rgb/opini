@@ -1,0 +1,13 @@
+# Policy brief per snapshot
+
+Di halaman Survei, bekukan dataset yang akan dilaporkan. Halaman Brief menampilkan snapshot yang tersedia. Peneliti atau admin memilih snapshot, boleh menambahkan satu dokumen dari `policy_docs`, lalu mengisi dua hingga empat opsi kebijakan beserta trade-off masing-masing. Pembuatan draf menghasilkan versi baru. Pilih kembali brief dari daftar untuk melihat perkembangan pemeriksaan.
+
+Setiap chip membuka bukti per kalimat. Sitasi `[p:ID]` menunjuk kutipan dan teks post dalam snapshot. Sitasi `[s:metric@snapshot]` menunjuk hitungan Go per kanal. Sitasi `[d:ID]` menyimpan judul dan alamat dokumen saat draf dibuat. Sitasi `[r]` menandai rekomendasi tim. Contoh klaim memakai satu post berteks per kanal, maksimal delapan kanal dalam urutan post snapshot. Sebaran label model per kanal bersifat deskriptif.
+
+Worker River `brief_ground` pada antrean `gpu` memanggil Ollama lokal untuk menyusun klaim dan kutipan dari teks termasking. Aplikasi mencocokkan kutipan dengan teks snapshot dan menolak angka pada parafrasa. Pemeriksaan entailment menggunakan pasangan kutipan dan klaim, tokenizer model dan probabilitas softmax tiga kelas ONNX. Skor entailment minimal 0,70. Setiap upaya gagal mengirim alasannya ke giliran penyusunan berikut hingga maksimal tiga percobaan. Draf yang ditolak menampilkan alasan. Lampiran ekspor mencatat persentase percobaan ditolak.
+
+Untuk menjalankan NLI, letakkan file `config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json` dan `onnx/model.onnx` dari revisi `b5113eb38ab63efdd7f280f8c144ea8b13f978ce` di `E:\opini-data\models\onnx\mdeberta-xnli\`. File ONNX berada tepat di folder ini dengan nama `model.onnx`. SHA-256 model FP32 tercantum di [VERSIONS.md](VERSIONS.md). [Model NLI](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7/tree/b5113eb38ab63efdd7f280f8c144ea8b13f978ce)
+
+Sesudah semua bukti lolos, ajukan tinjauan. Akun peneliti memberikan persetujuan rekomendasi saat memfinalkan. Gerbang saat snapshot dibekukan dan gerbang saat persetujuan harus bernilai `terbit`. Perubahan anggota survei meminta snapshot baru. Bukti post yang ditarik disembunyikan juga ketika membaca atau mengekspor kembali brief final. Ekspor terdahulu merupakan salinan lokal.
+
+Unduh PDF atau DOCX dari brief final. Sitasi dalam dokumen menaut ke lampiran bukti. Quarto CLI 1.11.9 merender DOCX dengan Pandoc dan PDF dengan Typst bawaan. Windows dapat menemukan `quarto` di PATH atau `E:\opini-data\tools\quarto-1.11.9\bin\quarto.exe`. SHA-256 ZIP Windows `eda220a2f39c392f622049de013ddf7b4dfdf019ba877f251be14ce43e5734d1`. [Rilis Quarto](https://github.com/quarto-dev/quarto-cli/releases/tag/v1.11.9)

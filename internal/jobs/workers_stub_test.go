@@ -53,6 +53,7 @@ func registered[T river.JobArgs](ws *river.Workers) bool {
 func coversAll(t *testing.T, name string, mk func() *river.Workers) {
 	t.Helper()
 	checks := map[string]func(*river.Workers) bool{
+		BriefArgs{}.Kind():         registered[BriefArgs],
 		CollectArgs{}.Kind():       registered[CollectArgs],
 		ThumbsArgs{}.Kind():        registered[ThumbsArgs],
 		EnrichArticleArgs{}.Kind(): registered[EnrichArticleArgs],
