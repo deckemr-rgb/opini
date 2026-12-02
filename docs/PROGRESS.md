@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**3 Desember 2026 — M5 sedang diuji.** Snapshot membekukan post berstatus masuk, label sentimen, versi model, kodebuku dan gerbang akademik dalam satu transaksi. Dasbor survei dan CLI menyediakan pembuatan snapshot. Uji integritas memeriksa urutan, jumlah dan hash baris, termasuk ketika teks sumber berubah atau ditarik.
+
 **3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
 
 **3 Desember 2026 — M3 memenuhi ketiga kriteria terima.** Dari 11.649 post uji, 11.130 teranalisis penuh. P95 sentimen live selama batch 11,34 detik. Pada 10.000 teks, throughput encoder mencapai 110,1% dan e5 mencapai 102,3% dari M0b. Rincian komposisi data dan empat post yang melampaui 15 detik terdapat di `BENCH.md`.
@@ -40,6 +42,8 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+- M5 snapshot: `go test -count=1 ./internal/snapshot` lulus pada PostgreSQL uji (termasuk 513 post lintas halaman). Browser fixture 35/35 lulus termasuk pembuatan snapshot dari dasbor, laporan `E:/opini-data/tmp/m5-snapshot-e2e.md`.
+
 3 Desember 2026, main gabungan (tag `m3-done` dan `m4-done` pada revisi terverifikasi yang sama).
 - `go test -p 2 -count=1 ./...`: 40 paket dengan tes lulus, nol gagal. Log `E:/opini-data/logs/opini-integrasi-final-test.log`.
 - `go vet ./...`, `staticcheck ./...`, build native dengan `CGO_ENABLED=0`: exit 0.
