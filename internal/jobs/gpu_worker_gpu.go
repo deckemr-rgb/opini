@@ -321,7 +321,7 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 
 	// Semua kind terdaftar (collect/thumbs/enrich/linkresolve sebagai stub) agar rescuer leader tidak
 	// membuang job opini.exe yang macet (workers_stub.go, P/K-02).
-	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, ner, log)
+	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, ner, log, &briefWorker{pool: pool, owner: own, slot: slot, log: log, opts: nlp.Options{ModelPath: filepath.Join(modelsDir, "onnx", "mdeberta-xnli"), Device: dev, OrtLibPath: ortLib}, endpoint: cfg.OllamaURL, model: cfg.LLMModel})
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:     riverLogger(log),
 		Workers:    workers,

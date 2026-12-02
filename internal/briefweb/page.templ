@@ -1,0 +1,122 @@
+package briefweb
+
+import "fmt"
+import "github.com/opini-riset/opini/internal/web/views"
+import "github.com/opini-riset/opini/internal/brief"
+
+templ page(p views.PageVM, list, snaps, docs []option, d *brief.Document, edit bool) {
+	@views.Layout(p) {
+		<div class="flex flex-col gap-4">
+			if d==nil {
+				<section class="glass rounded-2xl p-4 flex flex-col gap-2">
+					<h2>Policy brief</h2>
+					if len(list)==0 {
+						<p>Belum ada brief.</p>
+					}
+					for _,v:=range list {
+						<p><a href={ templ.SafeURL(fmt.Sprintf("/brief/%d", v.ID)) }>{ v.Label }</a></p>
+					}
+				</section>
+			} else {
+				<p><a href="/brief">Semua brief</a></p>
+			}
+			if d==nil && edit && len(snaps)==0 {
+				<p><a href="/survei">Pilih survei untuk membuat snapshot.</a></p>
+			}
+			if d==nil && edit && len(snaps)>0 {
+				<section class="glass rounded-2xl p-4 flex flex-col gap-2">
+					<h2>Susun draf</h2>
+					<form method="post" action="/brief" class="flex flex-col gap-2">
+						<input type="hidden" name="csrf" value={ p.CSRF }/>
+						<label>
+							<span>Snapshot</span>
+							<select class="input" name="snapshot" required>
+								for _,v:=range snaps {
+									<option value={ fmt.Sprint(v.ID) }>{ v.Label }</option>
+								}
+							</select>
+						</label>
+						<label>
+							<span>Dokumen kebijakan</span>
+							<select class="input" name="doc">
+								<option value="0">Tanpa dokumen</option>
+								for _,v:=range docs {
+									<option value={ fmt.Sprint(v.ID) }>{ v.Label }</option>
+								}
+							</select>
+						</label>
+						<label>Opsi kebijakan dan trade-off <textarea class="input" name="options" required rows="4" placeholder="Tulis dua hingga empat opsi, satu per baris. Sertakan konsekuensi tiap opsi."></textarea></label>
+						<button class="btn btn-primary" type="submit">Buat draf dari snapshot</button>
+					</form>
+				</section>
+			}
+			if d!=nil {
+				<section class="glass rounded-2xl p-4 flex flex-col gap-2">
+					<h2>{ fmt.Sprintf("Brief %d · %s",d.ID,d.Status) }</h2>
+					<p>{ fmt.Sprintf("Snapshot %d",d.Snapshot) }</p>
+					for i,l:=range d.Lines {
+						if i==0 || l.Section!=d.Lines[i-1].Section {
+							<h3>{ l.Section }</h3>
+						}
+						<p>
+							if l.Tag=="r" {
+								<strong>Rekomendasi tim. </strong>
+							}
+							if l.Claim=="" {
+								<span>Menunggu analisis GPU.</span>
+							} else {
+								{ l.Claim }
+							}
+							<a href={ templ.SafeURL(fmt.Sprintf("/brief/%d/bukti/%d", d.ID, l.Seq)) }>{ l.Citation() }</a>
+							if l.Checked!=nil && !*l.Checked {
+								<strong role="status">Ditolak. { l.Reason }</strong>
+							}
+						</p>
+					}
+					<h3>Kelompok opini dan keterbatasan</h3>
+					<p>Contoh dipilih per kanal. Kutipan ini belum mengukur konsensus atau keterbelahan populasi. Kanal tanpa filter tanggal merupakan sampel algoritmik.</p>
+					if d.Method.Alpha!=nil && d.Method.F1!=nil {
+						<p>{ fmt.Sprintf("Gerbang %s · α %.3f · macro-F1 %.3f",d.Method.Gate,*d.Method.Alpha,*d.Method.F1) }</p>
+					}
+					if edit && (d.Status=="draf" || d.Status=="tinjau" && p.User.Role=="peneliti") {
+						<form method="post" action={ templ.SafeURL(fmt.Sprintf("/brief/%d/review", d.ID)) }>
+							<input type="hidden" name="csrf" value={ p.CSRF }/>
+							if d.Status=="draf" {
+								<button class="btn btn-primary" type="submit">Ajukan tinjauan</button>
+							} else {
+								<input type="hidden" name="final" value="1"/><button class="btn btn-primary" type="submit">Setujui rekomendasi dan finalkan</button>
+							}
+						</form>
+					}
+					if d.Status=="final" {
+						<p><a href={ templ.SafeURL(fmt.Sprintf("/brief/%d/export/pdf", d.ID)) }>Unduh PDF</a> · <a href={ templ.SafeURL(fmt.Sprintf("/brief/%d/export/docx", d.ID)) }>Unduh DOCX</a></p>
+					}
+				</section>
+			}
+		</div>
+	}
+}
+
+templ evidence(p views.PageVM, d brief.Document, l brief.Line, text, url string) {
+	@views.Layout(p) {
+		<article class="glass rounded-2xl p-4">
+			<h2>{ l.Citation() }</h2>
+			<p>{ l.Claim }</p>
+			if l.Quote!="" {
+				<blockquote>{ l.Quote }</blockquote>
+			}
+			if text!="" {
+				<p>{ text }</p>
+			}
+			if l.Detail!="" {
+				<p>{ l.Detail }</p>
+			}
+			if url!="" {
+				<a href={ templ.URL(url) }>Buka sumber</a>
+			}
+			<p>{ l.Reason }</p>
+			<p>{ fmt.Sprintf("Manifest %s",d.SHA) }</p>
+			<a href={ templ.SafeURL(fmt.Sprintf("/brief/%d", d.ID)) }>Kembali ke brief</a>
+		</article>
+	}
+}
