@@ -205,7 +205,12 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	// live p95 24,6 s); pipeline lain baru ditutup bila VRAM kurang. OPINI_GPU_ORT_SWAP=1 = perilaku lama
 	// (pipeline pemilik lama selalu ditutup). Mode swap hanya memanaskan sentimen saat start.
 	slot := &ORTSlot{Log: log, Coexist: os.Getenv("OPINI_GPU_ORT_SWAP") != "1",
-		EvictOrder: []string{EmbedTask, NERTask, SentimentTask}}
+		EvictOrder: []string{EmbedTask, NERTask, SentimentTask},
+		SessionActive: func(ctx context.Context) (bool, error) {
+			var active bool
+			err := pool.QueryRow(ctx, gpuown.SessionActiveSQL).Scan(&active)
+			return active, err
+		}}
 	p := &SentimentProcessor{
 		Slot: slot,
 		DB:   pool,

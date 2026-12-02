@@ -259,7 +259,7 @@ func (p *EmbedProcessor) Close() error {
 // embedder mengembalikan sesi (membuatnya bila perlu). Dipanggil dengan GPU terkunci.
 func (p *EmbedProcessor) embedder(ctx context.Context) (nlp.Embedder, error) {
 	if p.emb != nil {
-		return p.emb, sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedBatchMB, p.log())
+		return p.emb, sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedBatchMB, p.log(), false)
 	}
 	if p.NewEmbedder == nil {
 		return nil, errors.New("NewEmbedder nil")
@@ -268,7 +268,7 @@ func (p *EmbedProcessor) embedder(ctx context.Context) (nlp.Embedder, error) {
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedSessionMB, p.log(), true); err != nil {
 		return nil, err
 	}
 	start := time.Now()

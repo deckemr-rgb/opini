@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**3 Desember 2026 ? Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
+**3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
 
 **3 Desember 2026 — Uji terima M3.** Bukti pengukuran 2 Desember telah direkonsiliasi di `docs/BENCH.md`. Survei melewati 10.000 post teranalisis penuh. Review lanjutan memeriksa hash penulis per survei, anggaran VRAM dan keserempakan batch dalam pengukur latensi.
 **M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014).
@@ -20,7 +20,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 `/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
 
 ## 2. Langkah berikutnya
-1. Verifikasi perbaikan uji terima M3, lalu integrasikan cabang M4 isu, sampling dan statistik.
+1. Ukur ulang throughput, cakupan survei dan latensi pada worker dengan perbaikan prioritas GPU. Tiga cabang M4 sudah tergabung ke main pada 087322f.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
@@ -40,7 +40,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
-2026-12-03 ? M4 di worktree integrasi: `opini e2e` fixture 34 lulus, 0 gagal, termasuk gerbang dasbor survei dan axe terang/gelap. `node --test tests/js/isu.test.mjs` 4 lulus; pytest BERTopic 7 lulus. Fit riil pada 900 vektor sintetis dengan seed 42 menghasilkan 3 topik, 900 penugasan dan 0 outlier. Log lokal ada di `E:/opini-data/logs/m4-integrasi-*`.
+2026-12-03 — M4 di worktree integrasi: `opini e2e` fixture 34 lulus, 0 gagal, termasuk gerbang dasbor survei dan axe terang/gelap. `node --test tests/js/isu.test.mjs` 4 lulus; pytest BERTopic 7 lulus. Fit riil pada 900 vektor sintetis dengan seed 42 menghasilkan 3 topik, 900 penugasan dan 0 outlier. Log lokal ada di `E:/opini-data/logs/m4-integrasi-*`.
 
 3 Desember 2026, pemeriksaan M3 pada DB uji dan build native:
 - E2E fixture pada build M3 lulus 33/33 dalam 2 menit 2 detik. Uji seluruh paket menemukan pemeriksaan antrean Whisper yang peka terhadap perbedaan jam host dan DB. Setelah perbaikan, dua putaran TestTranskripDB lulus (19,913 s).

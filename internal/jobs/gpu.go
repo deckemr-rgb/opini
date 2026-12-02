@@ -341,15 +341,47 @@ func checkVRAM(ctx context.Context, free func(context.Context) (int, error), nee
 	return nil
 }
 
+// deferForLive memberi sentimen kesempatan memakai slot sebelum operasi lambat.
+func (s *ORTSlot) deferForLive(ctx context.Context, owner string) error {
+	if s == nil || !s.Coexist || owner == SentimentTask || s.SessionActive == nil {
+		return nil
+	}
+	active, err := s.SessionActive(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: cek sesi live: %w", gpuown.ErrSesiAktif, err)
+	}
+	if !active {
+		delete(s.deferredSince, owner)
+		return nil
+	}
+	// Saat pencarian beruntun, setiap model mendapat kesempatan paling sedikit
+	// sekali per lima menit untuk memuat sesi atau membebaskan VRAM.
+	if s.deferredSince == nil {
+		s.deferredSince = make(map[string]time.Time)
+	}
+	if since, ok := s.deferredSince[owner]; !ok {
+		s.deferredSince[owner] = time.Now()
+	} else if time.Since(since) >= 5*time.Minute {
+		delete(s.deferredSince, owner)
+		return nil
+	}
+	return gpuown.ErrSesiAktif
+}
+
 // sessionVRAM = checkVRAM; bila VRAM kurang dan slot berbagi sesi (Coexist), pipeline pemilik lain
 // ditutup SATU per satu (urutan EvictOrder, sentimen terakhir) sampai VRAM cukup. Dipanggil pemegang
 // slot owner.
-func sessionVRAM(ctx context.Context, slot *ORTSlot, owner string, free func(context.Context) (int, error), need int, log *slog.Logger) error {
+func sessionVRAM(ctx context.Context, slot *ORTSlot, owner string, free func(context.Context) (int, error), need int, log *slog.Logger, cold bool) error {
 	err := checkVRAM(ctx, free, need, log, owner)
 	if slot == nil || !slot.Coexist {
 		return err
 	}
-	for err != nil && errors.Is(err, ErrVRAMKurang) {
+	if (cold && err == nil) || errors.Is(err, ErrVRAMKurang) {
+		if wait := slot.deferForLive(ctx, owner); wait != nil {
+			return wait
+		}
+	}
+	for errors.Is(err, ErrVRAMKurang) {
 		victim := slot.EvictOne(owner)
 		if victim == "" {
 			break
@@ -363,7 +395,7 @@ func sessionVRAM(ctx context.Context, slot *ORTSlot, owner string, free func(con
 // classifier mengembalikan sesi bersama, membuatnya bila belum ada (dengan cek VRAM + unload Ollama).
 func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, error) {
 	if p.cls != nil {
-		return p.cls, sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedBatchMB, p.log())
+		return p.cls, sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedBatchMB, p.log(), false)
 	}
 	if p.NewClassifier == nil {
 		return nil, errors.New("NewClassifier nil")
@@ -373,7 +405,7 @@ func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, er
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedSessionMB, p.log(), true); err != nil {
 		return nil, err
 	}
 	start := time.Now()

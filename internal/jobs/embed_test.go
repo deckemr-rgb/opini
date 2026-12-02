@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/opini-riset/opini/internal/gpuown"
 
 	"github.com/opini-riset/opini/internal/lang"
 	"github.com/opini-riset/opini/internal/nlp"
@@ -131,17 +134,17 @@ func TestORTSlotCoexist(t *testing.T) {
 		return free + 800*n, nil
 	}
 	unlock := s.Acquire("ner", rel("ner"))
-	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); err != nil || len(closed) != 0 {
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log, false); err != nil || len(closed) != 0 {
 		t.Fatalf("VRAM cukup: %v %v", err, closed)
 	}
 	// kurang 1 pipeline: hanya embed (urutan pertama) yang ditutup, sentimen tetap
 	free = 1000
-	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); err != nil || closed["embed"] != 1 || closed["sentiment"] != 0 {
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log, false); err != nil || closed["embed"] != 1 || closed["sentiment"] != 0 {
 		t.Fatalf("evict embed saja: %v %v", err, closed)
 	}
 	// sangat kurang: sentimen ikut ditutup, lalu tidak ada lagi → galat
 	free = -5000
-	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); !errors.Is(err, ErrVRAMKurang) || closed["sentiment"] != 1 || closed["ner"] != 0 {
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log, false); !errors.Is(err, ErrVRAMKurang) || closed["sentiment"] != 1 || closed["ner"] != 0 {
 		t.Fatalf("evict sentimen lalu galat: %v %v", err, closed)
 	}
 	if v := s.EvictOne("ner"); v != "" {
@@ -158,7 +161,7 @@ func TestORTSlotCoexist(t *testing.T) {
 	unlock()
 	// tanpa slot / mode lama: sessionVRAM = checkVRAM
 	free = 0
-	if err := sessionVRAM(ctx, nil, "ner", freeFn, 1300, log); !errors.Is(err, ErrVRAMKurang) {
+	if err := sessionVRAM(ctx, nil, "ner", freeFn, 1300, log, false); !errors.Is(err, ErrVRAMKurang) {
 		t.Fatalf("slot nil: %v", err)
 	}
 }
@@ -369,4 +372,40 @@ func TestEmbedDanBahasaDB(t *testing.T) {
 		_ = ep.Close()
 		_ = sp.Close()
 	})
+}
+
+func TestORTSlotLiveSentimentPriority(t *testing.T) {
+	active := true
+	slot := &ORTSlot{Coexist: true, SessionActive: func(context.Context) (bool, error) { return active, nil }}
+	free := func(context.Context) (int, error) { return 4096, nil }
+	ctx := context.Background()
+	log := slog.Default()
+	for _, owner := range []string{EmbedTask, NERTask} {
+		if err := sessionVRAM(ctx, slot, owner, free, 1200, log, true); !errors.Is(err, gpuown.ErrSesiAktif) {
+			t.Fatalf("muat dingin %s saat sesi: %v", owner, err)
+		}
+		if err := sessionVRAM(ctx, slot, owner, free, 600, log, false); err != nil {
+			t.Fatalf("batch hangat %s: %v", owner, err)
+		}
+		slot.deferredSince[owner] = time.Now().Add(-6 * time.Minute)
+		if err := sessionVRAM(ctx, slot, owner, free, 1200, log, true); err != nil {
+			t.Fatalf("pencarian terus berjalan, %s harus mendapat giliran: %v", owner, err)
+		}
+	}
+	closed := false
+	slot.Acquire(SentimentTask, func() error { closed = true; return nil })()
+	unlock := slot.Acquire(EmbedTask, nil)
+	low := func(context.Context) (int, error) { return 700, nil }
+	err := sessionVRAM(ctx, slot, EmbedTask, low, 600, log, false)
+	unlock()
+	if !errors.Is(err, gpuown.ErrSesiAktif) || closed {
+		t.Fatalf("batch hangat dengan VRAM rendah harus mempertahankan sentimen: %v, ditutup=%t", err, closed)
+	}
+	if err := sessionVRAM(ctx, slot, SentimentTask, free, 1500, log, true); err != nil {
+		t.Fatal(err)
+	}
+	active = false
+	if err := sessionVRAM(ctx, slot, EmbedTask, free, 1200, log, true); err != nil {
+		t.Fatal(err)
+	}
 }

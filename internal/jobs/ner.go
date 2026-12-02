@@ -248,7 +248,7 @@ func (p *NERProcessor) log() *slog.Logger {
 
 func (p *NERProcessor) tagger(ctx context.Context) (nlp.TokenTagger, error) {
 	if p.tg != nil {
-		return p.tg, sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedBatchMB, p.log())
+		return p.tg, sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedBatchMB, p.log(), false)
 	}
 	if p.NewTagger == nil {
 		return nil, errors.New("NewTagger nil")
@@ -257,7 +257,7 @@ func (p *NERProcessor) tagger(ctx context.Context) (nlp.TokenTagger, error) {
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedSessionMB, p.log(), true); err != nil {
 		return nil, err
 	}
 	start := time.Now()

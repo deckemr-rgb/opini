@@ -1,8 +1,10 @@
 package jobs
 
 import (
+	"context"
 	"log/slog"
 	"sync"
+	"time"
 )
 
 // ORTSlot menegakkan "satu sesi ORT per proses" (batasan hugot v0.9.0: NewORTSession menolak sesi kedua)
@@ -24,6 +26,9 @@ type ORTSlot struct {
 	release func() error
 	// Coexist: jangan tutup pipeline pemilik lama saat pemilik berganti (lihat di atas).
 	Coexist bool
+	// SessionActive memeriksa sesi live sebelum pemuatan dingin atau penggusuran pipeline.
+	SessionActive func(context.Context) (bool, error)
+	deferredSince map[string]time.Time
 	// EvictOrder urutan pemilik yang ditutup bila VRAM kurang (yang tidak tercantum lebih dulu).
 	EvictOrder []string
 	// releases fungsi tutup per pemilik yang pipelinenya (mungkin) masih hidup (mode Coexist).

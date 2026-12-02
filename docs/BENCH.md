@@ -1010,3 +1010,10 @@ Sebanyak 5.846 dari 11.543 anggota muncul dalam run kolektor sintetis `bench` (5
 Bukti di `E:/opini-data/logs/` meliputi `m3acc2-bench-20261202-064002.log`, `m3acc2-whisper-bench.log`, `m3acc5-survei-status.json`, `m3acc5-uji6.log` dan `m3acc5-uji6-sentimen-live.json`. Untuk memeriksa cakupan gunakan `opini survei status --survey 1 --json` dengan konfigurasi DB uji. Untuk mengukur latensi gunakan `opini bench sentimen-live --db <URL-DB-uji> --since 2026-12-02T10:50:14+07:00 --json`. Jalankan `bench encoder` dan `bench embed` dengan `--device cuda --n 10000 --batch 64`, serta `bench ner --device cuda --n 2000 --batch 32` dalam image GPU dengan model di /models.
 
 Pemeriksaan ulang 3 Desember pada DB tersimpan menggunakan irisan waktu post dengan job GPU batch tanpa ID sesi yang pernah dicoba. Hasilnya 349/349 berlabel, p95 selama batch 7,765908 detik, maksimum 155,119362 detik dan 342/349 paling lama 15 detik. Perhitungan memakai status kelayakan bahasa saat kueri dijalankan. Log awal merekam 345 post layak. Pengukur sekarang menolak hasil tanpa post yang beririsan dengan batch.
+
+
+### Pengulangan pada salinan DB, 3 Desember 2026
+
+Worker dengan batas VRAM yang diperketat (`opini-gpu:m3-resume`) mencatat p95 **41,30 detik** pada 585 post layak. Pemuatan kembali model sentimen setelah e5 mengambil ruang memori memperlambat pencarian. Worker `opini-gpu:m3-live-priority` menunda pemuatan dingin model berprioritas rendah selama pencarian, dengan kesempatan jalan setelah menunggu lima menit.
+
+Pada tujuh pencarian berikutnya image tersebut mencatat 711 post baru. Seluruh 580 post layak yang datang selama batch memperoleh label, 576 di antaranya dalam 15 detik. Median 1,25 detik, **p95 11,34 detik**, maksimum **182,03 detik**. Pada saat pengukuran, 107 dari 263 job batch telah selesai. Bukti terpisah tersedia dalam `m3-resume-replay-latency.json` dan `m3-final-replay-latency.json` di folder log.
