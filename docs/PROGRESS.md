@@ -11,6 +11,11 @@ Mode Riset (antrean `collect_riset`, bukti 7 hari 1.178 item unik, 0 duplikat), 
 geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explorer dasar, proksi gambar anti-SSRF.
 Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
+**M4 Isu (branch `wt/m4-isu`, 2026-12-02, ADR-M4-isu):** `ml/bertopic_fit.py` (BERTopic 0.17.4, embedding e5 M3
+dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 topik, 0 outlier, 3,5 menit CPU),
+`opini isu fit|assign|list|aktifkan`, penugasan centroid cosine di Go (loop worker, advisory lock), halaman kurasi
+`/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
+
 ## 2. Langkah berikutnya
 1. M3: emosi, NER, transkrip whisper, dashboard + peta (tidak menunggu akun M2).
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
@@ -19,6 +24,8 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 
 ## 3. Menunggu pengguna
 - [MANUAL, M2] Akun media sosial cadangan (X, TikTok, Instagram, Facebook) → `opini account add --platform … --label …` atau form di Operasional; lalu `uv sync --frozen` per `workers/<kanal>` dan `npm ci` di `workers/playstore`. Tanpa ini kanal tsb. `belum_tersedia`/gagal login.
+- [MANUAL, M4] Setelah embedding e5 (M3) terisi di DB utama: `.\bin\opini.exe isu fit` (run global, ±6–10 GB RAM untuk
+  200 rb post, CPU), lalu kurasi di `/isu`. Sebelum itu kartu "Klaster isu" menampilkan petunjuk.
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)

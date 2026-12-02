@@ -351,3 +351,20 @@ Crisdayanti 2019); EmoT (Saputri dkk. 2018).
 | nbformat | 5.11.1 | 2026-12-02 | https://pypi.org/project/nbformat/ | BSD-3-Clause | validasi statis notebook |
 | pandas | 3.1.2 | 2026-12-02 | https://pypi.org/project/pandas/ | BSD-3-Clause | baca TSV/CSV IndoNLU (lokal); di Kaggle memakai bawaan image |
 | torch, scikit-learn, numpy | bawaan image Kaggle | — | — | BSD/Apache | tidak dipin (torch harus cocok dengan CUDA image Kaggle); versi aktual ditulis ke `heads.json` → `training.versions` |
+## Tambahan agen ISU (M4, `ml/bertopic_fit.py`)
+
+Dependensi skrip PEP 723 (`uv run --script ml/bertopic_fit.py`), terkunci penuh di `ml/bertopic_fit.py.lock`
+(sha256 lock: `4070a1b2d56b693e1014e6ad17e4ef26134620b932bb26012c9f5a3330b4e8f0`). Cache uv di `E:\uv\cache`,
+interpreter di `E:\uv\python`. sha256 = wheel win_amd64/cp312 (atau py3-none-any) di lock. Skrip TIDAK memakai
+model embedding (`embedding_model=None`): vektor e5 dari M3 dipakai ulang, jadi tidak ada unduhan model.
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha256 wheel |
+|---|---|---|---|---|---|
+| bertopic | 0.17.4 | 2026-12-02 | https://github.com/MaartenGr/BERTopic | MIT | `0dbe7ee22c18fb76efe7f4fbf3a14b51c1e67d9fccc569e3f81e75b8f32646d1` |
+| umap-learn | 0.6.0 | 2026-12-02 | https://github.com/lmcinnes/umap | BSD-3-Clause | `31f0f6ab31e95463a33404b5228921d24f4314f1607c9db405446ab0fad23663` |
+| hdbscan | 0.8.44 | 2026-12-02 | https://github.com/scikit-learn-contrib/hdbscan | BSD-3-Clause | `29bffe0ef8a8191e6cd5af3dc7fdf5e7f6334eea8fa39ee8488f2f16911c1cdf` |
+| scikit-learn | 1.9.1 | 2026-12-02 | https://github.com/scikit-learn/scikit-learn | BSD-3-Clause | `4b59abb30618121cc46b45972d6bf53a7128b4df4cd346c6ca6f4d5f9031e49c` |
+| numpy | 2.5.5 | 2026-12-02 | https://github.com/numpy/numpy | BSD-3-Clause | `919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30` |
+| sentence-transformers (transitif bertopic) | 6.3.0 | 2026-12-02 | https://github.com/UKPLab/sentence-transformers | Apache-2.0 | `fb89d876edb6cb3a82b7a90f74bd7eb1118412ffabe56b249bd1884d35e705db` |
+| torch (transitif, CPU win_amd64; tidak dipakai untuk inferensi) | 2.15.0 | 2026-12-02 | https://github.com/pytorch/pytorch | BSD-3-Clause | `f2bd0a3709a7493a6ef2ac5a654111242a854439f7558f910b6b653b56f7504d` |
+| pytest (hanya test `tests/python`) | 9.2.0 | 2026-12-02 | https://github.com/pytest-dev/pytest | MIT | via `uv run --with pytest==9.2.0` |

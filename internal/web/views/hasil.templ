@@ -23,6 +23,10 @@ type HasilVM struct {
 	Notifs      []NotifVM
 	Peta        PetaVM    // kartu peta provinsi (M3)
 	Entitas     EntitasVM // kartu entitas teratas (M3)
+	// M4: klaster isu (run topik global aktif) untuk ChartCard "klaster" + filter kartu.
+	IssuesActive  bool
+	Issues        []IsuChipVM
+	IssuesPending int
 }
 
 // HasilChannelVM satu kanal: strip progres + carousel galeri.
@@ -211,6 +215,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 			<div class="layout-grid mt-3">
 				<div class="col-main">
 					@hasilTabs(vm)
+					@HasilIsuFilter()
 					<div class="chart-grid">
 						@ChartCard("volume", "Volume per waktu", "Area bertumpuk per kanal (WIB)", true)
 						@ChartCard("sentimen", "Sentimen", "Donut + bar per kanal", true)
@@ -222,7 +227,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 						@ChartCard("jam", "Jam aktif", "Hari × jam (WIB)", true)
 						@EntitasCard(vm.Entitas)
 						@PetaCard(vm.Peta)
-						@ChartCard("klaster", "Klaster isu awal", "Pratinjau, aktif setelah M4", false)
+						@HasilIsuCard(vm.ID, vm.IssuesActive, vm.Issues, vm.IssuesPending)
 					</div>
 				</div>
 				@hasilRail(vm)
