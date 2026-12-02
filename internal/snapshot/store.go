@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/opini-riset/opini/internal/analysis/validasi"
 	"github.com/opini-riset/opini/internal/pseudo"
 )
 
@@ -29,6 +30,11 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 	if err != nil {
 		return m, fmt.Errorf("buat snapshot survei %d: %w", surveyID, err)
 	}
+	result, err := validasi.Hitung(ctx, tx, validasi.Scope{SurveyID: surveyID}, validasi.Opsi{})
+	if err != nil {
+		return m, fmt.Errorf("bekukan validasi: %w", err)
+	}
+	m.Gate = string(result.Gate.Status)
 	h := manifestHash(m, topic)
 	var cursor int64
 	for {
@@ -86,7 +92,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 		m.Count += len(records)
 	}
 	m.SHA256 = hex.EncodeToString(h.Sum(nil))
-	_, err = tx.Exec(ctx, `UPDATE snapshots SET post_count=$2,manifest_sha256=$3,label_versions=(SELECT coalesce(jsonb_agg(DISTINCT payload->>'model_version' ORDER BY payload->>'model_version'),'[]'::jsonb) FROM snapshot_records WHERE snapshot_id=$1 AND payload->>'model_version'<>'') WHERE id=$1`, m.ID, m.Count, m.SHA256)
+	_, err = tx.Exec(ctx, `UPDATE snapshots SET post_count=$2,manifest_sha256=$3,filter_spec=jsonb_set(filter_spec,'{gate}',to_jsonb($4::text)),label_versions=(SELECT coalesce(jsonb_agg(DISTINCT payload->>'model_version' ORDER BY payload->>'model_version'),'[]'::jsonb) FROM snapshot_records WHERE snapshot_id=$1 AND payload->>'model_version'<>'') WHERE id=$1`, m.ID, m.Count, m.SHA256, m.Gate)
 	if err != nil {
 		return m, err
 	}
@@ -95,14 +101,14 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 
 func manifestHash(m Manifest, topic int64) hash.Hash {
 	h := sha256.New()
-	meta, _ := json.Marshal([]any{header, m.SurveyID, m.Codebook, topic})
+	meta, _ := json.Marshal([]any{header, m.SurveyID, m.Codebook, topic, m.Gate})
 	fmt.Fprintln(h, string(meta))
 	return h
 }
 
 func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Manifest, error) {
 	var m Manifest
-	err := pool.QueryRow(ctx, `SELECT id,survey_id,post_count,manifest_sha256,codebook_versi FROM snapshots WHERE id=$1 AND filter_spec->>'format'=$2`, id, header).Scan(&m.ID, &m.SurveyID, &m.Count, &m.SHA256, &m.Codebook)
+	err := pool.QueryRow(ctx, `SELECT id,survey_id,post_count,manifest_sha256,codebook_versi,filter_spec->>'gate' FROM snapshots WHERE id=$1 AND filter_spec->>'format'=$2`, id, header).Scan(&m.ID, &m.SurveyID, &m.Count, &m.SHA256, &m.Codebook, &m.Gate)
 	return m, err
 }
 

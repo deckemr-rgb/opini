@@ -17,6 +17,7 @@ type Row struct {
 }
 
 type Manifest struct {
+	Gate     string `json:"gerbang"`
 	ID       int64  `json:"id"`
 	SurveyID int64  `json:"survey_id"`
 	Count    int    `json:"post_count"`
