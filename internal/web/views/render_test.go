@@ -49,12 +49,13 @@ func contohForm() SearchFormVM {
 
 func halamanUji() map[string]templ.Component {
 	return map[string]templ.Component{
-		"komponen":    DevKomponen(contohPage("Komponen", "Etalase komponen UI (mode dev)", "")),
-		"beranda":     Beranda(contohPage("Beranda", "Ringkasan riset opini publik", "beranda")),
-		"pencarian":   PencarianForm(contohPage("Pencarian", "Cari isu lintas kanal secara langsung", "pencarian"), contohForm()),
-		"login":       LoginPage(LoginVM{Error: "Nama pengguna atau kata sandi salah.", CSRF: "tok", Next: "/", Version: "v0.1.0-m0a"}),
-		"placeholder": Placeholder(contohPage("Survei", "Pemantauan berkala", "survei")),
-		"error":       ErrorPage(contohPage("Tidak ditemukan", "", ""), 404, "Halaman tidak ditemukan"),
+		"komponen":       DevKomponen(contohPage("Komponen", "Etalase komponen UI (mode dev)", "")),
+		"beranda":        Beranda(contohPage("Beranda", "Ringkasan riset opini publik", "beranda")),
+		"pencarian":      PencarianForm(contohPage("Pencarian", "Cari isu lintas kanal secara langsung", "pencarian"), contohForm()),
+		"login":          LoginPage(LoginVM{Error: "Nama pengguna atau kata sandi salah.", CSRF: "tok", Next: "/", Version: "v0.1.0-m0a"}),
+		"placeholder":    Placeholder(contohPage("Survei", "Pemantauan berkala", "survei")),
+		"error":          ErrorPage(contohPage("Tidak ditemukan", "", ""), 404, "Halaman tidak ditemukan"),
+		"hasil-validasi": HasilPage(contohPage("Hasil pencarian", "“kenaikan PPN 12%” · mode cepat", "pencarian"), contohHasilValidasi()),
 	}
 }
 
@@ -147,6 +148,20 @@ func TestScreenshotUI(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/static/", static.Handler())
+	// API palsu: SSE dibiarkan terbuka tanpa event; endpoint htmx lain → 200 kosong (tanpa galat konsol).
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/stream") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+	})
 	mux.HandleFunc("/p/", func(w http.ResponseWriter, r *http.Request) {
 		b, ok := pages[strings.TrimPrefix(r.URL.Path, "/p/")]
 		if !ok {
@@ -175,7 +190,7 @@ func TestScreenshotUI(t *testing.T) {
 		t.Fatalf("mulai chrome: %v", err)
 	}
 
-	names := []string{"komponen", "beranda", "pencarian", "login", "placeholder"}
+	names := []string{"komponen", "beranda", "pencarian", "login", "placeholder", "hasil-validasi"}
 	for _, tema := range []string{"light", "dark"} {
 		for _, name := range names {
 			shoot(t, bctx, srv.URL, name, tema, outPNG)
@@ -225,7 +240,7 @@ func shoot(t *testing.T, bctx context.Context, base, name, tema, outPNG string) 
 	if err != nil {
 		t.Fatalf("screenshot %s: %v", name, err)
 	}
-	if err := os.WriteFile(filepath.Join(outPNG, "m0a-ui-"+name+"-"+tema+".png"), png, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(outPNG, shotPrefix(name)+name+"-"+tema+".png"), png, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if name == "komponen" {
@@ -250,4 +265,12 @@ func shoot(t *testing.T, bctx context.Context, base, name, tema, outPNG string) 
 	for _, m := range msgs {
 		t.Errorf("%s/%s konsol: %s", name, tema, m)
 	}
+}
+
+// shotPrefix awalan nama berkas screenshot per milestone halaman.
+func shotPrefix(name string) string {
+	if name == "hasil-validasi" {
+		return "m4-ui-"
+	}
+	return "m0a-ui-"
 }

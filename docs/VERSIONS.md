@@ -62,7 +62,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts | 6.1.0 | 2026-12-01 | https://github.com/apache/echarts | Apache-2.0 | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` (echarts-6.1.0.min.js) |
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `e852de4bbc3196c68e43a4daf3d695f817ea31b36077ad1957af952391550708` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah merge M3: ikon M2 + `building-2`, `user`, `map-pin`, `filter-x`) |
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `442d10cc85510afa112429d998207cecd5204660586750701f2edab07f5cad9e` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah merge M3: ikon M2 + `building-2`, `user`, `map-pin`, `filter-x`) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)
@@ -368,3 +368,12 @@ model embedding (`embedding_model=None`): vektor e5 dari M3 dipakai ulang, jadi 
 | sentence-transformers (transitif bertopic) | 6.3.0 | 2026-12-02 | https://github.com/UKPLab/sentence-transformers | Apache-2.0 | `fb89d876edb6cb3a82b7a90f74bd7eb1118412ffabe56b249bd1884d35e705db` |
 | torch (transitif, CPU win_amd64; tidak dipakai untuk inferensi) | 2.15.0 | 2026-12-02 | https://github.com/pytorch/pytorch | BSD-3-Clause | `f2bd0a3709a7493a6ef2ac5a654111242a854439f7558f910b6b653b56f7504d` |
 | pytest (hanya test `tests/python`) | 9.2.0 | 2026-12-02 | https://github.com/pytest-dev/pytest | MIT | via `uv run --with pytest==9.2.0` |
+## Tambahan agen M4 statistik (alat verifikasi referensi, tidak didistribusikan)
+
+| Nama | Versi | Tanggal cek | URL sumber | Lisensi | sha256 |
+|---|---|---|---|---|---|
+| krippendorff (PyPI, wheel `py3-none-any`) | 0.8.1 | 2026-12-02 | https://pypi.org/project/krippendorff/0.8.1/ | GPL-3.0-or-later | afd9ba1adf8866f567abb643312aedc92d39b5b8612f99b68998508e3591c437 |
+| numpy (PyPI, wheel `cp312-cp312-win_amd64`) | 2.2.6 | 2026-12-02 | https://pypi.org/project/numpy/2.2.6/ | BSD-3-Clause | c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2 |
+
+Dipakai hanya oleh `scripts/ref/krippendorff_ref.py` (uv, cache `E:\uv\cache`) untuk memverifikasi
+`testdata/krippendorff_ref.json`; tidak ada dependensi Go baru.

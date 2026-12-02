@@ -27,6 +27,7 @@ type HasilVM struct {
 	IssuesActive  bool
 	Issues        []IsuChipVM
 	IssuesPending int
+	Validasi    ValidasiVM // sentimen terkoreksi + CI + gerbang (M4)
 }
 
 // HasilChannelVM satu kanal: strip progres + carousel galeri.
@@ -371,6 +372,9 @@ templ hasilGaleriKanal(sid string, c HasilChannelVM) {
 
 templ hasilRail(vm HasilVM) {
 	<div class="col-rail">
+		@RailSection("Sentimen terkoreksi", "", "Koreksi kuantifikasi ACC dari anotasi manusia, CI 95% bootstrap per penulis.") {
+			@ValidasiPanel(vm.Validasi)
+		}
 		@RailSection("Baru masuk", "", "Lima hasil terbaru di semua kanal.") {
 			<ul class="baru-list flex flex-col gap-1.5" id="baru-masuk" sse-swap="baru" hx-swap="innerHTML">
 				@BaruList(vm.Baru)
