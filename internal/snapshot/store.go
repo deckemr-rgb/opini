@@ -125,6 +125,38 @@ func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Manifest, error) {
 	return m, err
 }
 
+// Lookup serves one citation after checking its frozen row and current visibility.
+func Lookup(ctx context.Context, pool *pgxpool.Pool, id, postID int64) (Row, error) {
+	r, _, err := readPublicRow(pool.QueryRow(ctx, `SELECT r.payload,r.row_sha256,p.availability IS DISTINCT FROM 'active'
+ FROM snapshot_records r LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 AND r.post_pk=$2`, id, postID))
+	return r, err
+}
+
+func readPublicRow(scanner pgx.Row) (Row, string, error) {
+	var r Row
+	var digest string
+	var hidden bool
+	if err := scanner.Scan(&r, &digest, &hidden); err != nil {
+		return Row{}, "", err
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return Row{}, "", err
+	}
+	sum := sha256.Sum256(raw)
+	if digest != hex.EncodeToString(sum[:]) {
+		return Row{}, "", fmt.Errorf("checksum post %d tidak cocok", r.PostID)
+	}
+	r.PublicURL = pseudo.ExportURL(r.PublicURL)
+	if hidden || r.Withdrawn {
+		r.Withdrawn = true
+		r.Text = ""
+		r.PublicURL = ""
+		r.AuthorHash = ""
+	}
+	return r, digest, nil
+}
+
 // Walk reads frozen records, checking their integrity before exposing the
 // current public projection. Withdrawn posts retain their aggregate fields.
 func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) error) error {
@@ -144,28 +176,11 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 	defer rows.Close()
 	n := 0
 	for rows.Next() {
-		var r Row
-		var digest string
-		var hidden bool
-		if err := rows.Scan(&r, &digest, &hidden); err != nil {
-			return err
-		}
-		raw, err := json.Marshal(r)
+		r, digest, err := readPublicRow(rows)
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(raw)
-		if digest != hex.EncodeToString(sum[:]) {
-			return fmt.Errorf("checksum post %d tidak cocok", r.PostID)
-		}
 		fmt.Fprintln(h, digest)
-		r.PublicURL = pseudo.ExportURL(r.PublicURL)
-		if hidden || r.Withdrawn {
-			r.Withdrawn = true
-			r.Text = ""
-			r.PublicURL = ""
-			r.AuthorHash = ""
-		}
 		if err := visit(r); err != nil {
 			return err
 		}
