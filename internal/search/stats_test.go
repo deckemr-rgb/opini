@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"github.com/opini-riset/opini/internal/pseudo"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func TestSentimentClass(t *testing.T) {
 }
 
 func TestCSVSafe(t *testing.T) {
-	if csvSafe("=HYPERLINK(1)") != "'=HYPERLINK(1)" || csvSafe("biasa") != "biasa" || csvSafe("") != "" {
+	if pseudo.CSVCell("=HYPERLINK(1)") != "'=HYPERLINK(1)" || pseudo.CSVCell("biasa") != "biasa" || pseudo.CSVCell("") != "" {
 		t.Fatal("csvSafe")
 	}
 }

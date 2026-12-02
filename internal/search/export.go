@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,14 +18,6 @@ import (
 var ExportColumns = []string{"post_pk", "kanal", "collector", "url_public", "outlet", "judul", "teks",
 	"dibuat_wib", "presisi_waktu", "bahasa", "author_hash", "like", "komentar", "tayang", "bagikan",
 	"jenis_cocok", "varian", "pertama_terlihat_wib"}
-
-// csvSafe mencegah injeksi formula spreadsheet (=, +, -, @, tab, CR di awal sel).
-func csvSafe(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
 
 func fmtWIB(t *time.Time) string {
 	if t == nil {
@@ -52,8 +43,10 @@ WITH s AS (
     (array_agg(ri.matched_variant ORDER BY ri.first_seen_at))[1] AS mv
   FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id
   WHERE cr.search_session_id = $1::uuid GROUP BY ri.post_pk)
-SELECT p.post_pk, p.platform, p.collector, p.url_public, COALESCE(p.outlet, ''), COALESCE(p.title, ''), p.text,
-  p.created_at, p.created_at_precision, COALESCE(p.lang, ''), sa.author_hash,
+SELECT p.post_pk, p.platform, p.collector, CASE WHEN p.availability='active' THEN p.url_public ELSE '' END,
+  COALESCE(p.outlet, ''), CASE WHEN p.availability='active' THEN COALESCE(p.title, '') ELSE '' END,
+  CASE WHEN p.availability='active' THEN p.text ELSE '' END,
+  p.created_at, p.created_at_precision, COALESCE(p.lang, ''), CASE WHEN p.availability='active' THEN sa.author_hash END,
   (p.metrics->>'like')::bigint, (p.metrics->>'comment')::bigint, (p.metrics->>'view')::bigint,
   (p.metrics->>'share')::bigint, s.mt, COALESCE(s.mv, ''), s.seen
 FROM s JOIN posts p USING (post_pk)
@@ -84,9 +77,12 @@ ORDER BY p.created_at DESC NULLS LAST, p.post_pk`, sid)
 			&like, &comment, &view, &share, &mt, &mv, &seen); err != nil {
 			return fmt.Errorf("scan ekspor: %w", err)
 		}
-		rec := []string{strconv.FormatInt(pk, 10), platform, collector, csvSafe(url), csvSafe(outlet),
-			csvSafe(pseudo.Mask(title)), csvSafe(pseudo.Mask(text)), fmtWIB(created), prec, lang, hex.EncodeToString(ahash),
-			i64s(like), i64s(comment), i64s(view), i64s(share), mt, csvSafe(pseudo.Mask(mv)), fmtWIB(&seen)}
+		rec := []string{strconv.FormatInt(pk, 10), platform, collector, pseudo.ExportURL(url), pseudo.Mask(outlet),
+			pseudo.Mask(title), pseudo.Mask(text), fmtWIB(created), prec, lang, hex.EncodeToString(ahash),
+			i64s(like), i64s(comment), i64s(view), i64s(share), mt, pseudo.Mask(mv), fmtWIB(&seen)}
+		for i, v := range rec {
+			rec[i] = pseudo.CSVCell(v)
+		}
 		if err := cw.Write(rec); err != nil {
 			return fmt.Errorf("tulis baris: %w", err)
 		}

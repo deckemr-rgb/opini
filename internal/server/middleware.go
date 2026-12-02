@@ -30,7 +30,9 @@ const ExportTimeout = 10 * time.Minute
 func isStream(p string) bool { return strings.HasSuffix(p, "/stream") }
 
 // isExport path unduhan besar (ekspor CSV): dialirkan langsung, tidak di-buffer TimeoutHandler.
-func isExport(p string) bool { return strings.HasSuffix(p, ".csv") }
+func isExport(p string) bool {
+	return strings.HasSuffix(p, ".csv") || (strings.HasPrefix(p, "/ekspor/") && strings.HasSuffix(p, "/paket.zip"))
+}
 
 // isStatic aset ter-embed: dilayani langsung (sudah pra-kompres sendiri), tanpa buffer/gzip ulang.
 func isStatic(p string) bool { return strings.HasPrefix(p, "/static/") }

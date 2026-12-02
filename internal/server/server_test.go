@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,6 +20,7 @@ import (
 
 	"github.com/opini-riset/opini/internal/auth"
 	"github.com/opini-riset/opini/internal/config"
+	"github.com/opini-riset/opini/internal/snapshot"
 	"github.com/opini-riset/opini/internal/store"
 	"github.com/opini-riset/opini/internal/testpg"
 )
@@ -184,7 +188,7 @@ func TestIntegrationLoginFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s := New(&config.Config{}, pool, quietLog())
+	s := New(&config.Config{TmpDir: t.TempDir()}, pool, quietLog())
 	if _, err := s.Auth.CreateUser(ctx, "peneliti1", "Peneliti Satu", "peneliti", "kata-sandi-uji-12"); err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +284,7 @@ func TestIntegrationLoginFlow(t *testing.T) {
 		t.Fatalf("audit: %d %v", n, err)
 	}
 
-	for _, p := range []string{"/", "/pencarian", "/survei", "/pengaturan"} {
+	for _, p := range []string{"/", "/pencarian", "/survei", "/ekspor", "/pengaturan"} {
 		resp, err = cl.Get(ts.URL + p)
 		if err != nil {
 			t.Fatal(err)
@@ -305,6 +309,40 @@ func TestIntegrationLoginFlow(t *testing.T) {
 	var csrf string
 	if err := pool.QueryRow(ctx, `SELECT csrf_token FROM web_sessions LIMIT 1`).Scan(&csrf); err != nil {
 		t.Fatal(err)
+	}
+	// Unduhan HTTP memakai sesi peneliti, CSRF, snapshot uji dan worker statistik lokal.
+	if _, lookupErr := exec.LookPath("uv"); lookupErr == nil {
+		workerDir, err := filepath.Abs("../../workers")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("OPINI_WORKERS_DIR", workerDir)
+		if _, err = pool.Exec(ctx, "INSERT INTO surveys (id,title) VALUES (303,'Survei ekspor UI')"); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := snapshot.Create(ctx, pool, 303)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := cl.Get(ts.URL + "/ekspor")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(page.Body)
+		page.Body.Close()
+		if err != nil || !strings.Contains(string(body), "Survei ekspor UI") {
+			t.Fatal("snapshot tidak tercantum", err)
+		}
+		target := fmt.Sprintf("%s/ekspor/%d/paket.zip", ts.URL, manifest.ID)
+		file, err := cl.PostForm(target, url.Values{"csrf": {csrf}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(file.Body)
+		file.Body.Close()
+		if err != nil || file.StatusCode != 200 || file.Header.Get("Content-Type") != "application/zip" || !bytes.HasPrefix(b, []byte("PK")) {
+			t.Fatalf("paket status=%d type=%s err=%v", file.StatusCode, file.Header.Get("Content-Type"), err)
+		}
 	}
 	// Logout tanpa token → 403.
 	resp, _ = cl.PostForm(ts.URL+"/logout", url.Values{})
