@@ -389,3 +389,9 @@ Dipakai hanya oleh `scripts/ref/krippendorff_ref.py` (uv, cache `E:\uv\cache`) u
 | pandas | 3.1.2 | https://pypi.org/project/pandas/3.1.2/ | BSD-3-Clause |
 
 Versi diperiksa 3 Desember 2026 melalui Go module proxy, metadata resmi PyPI dan lisensi distribusi. Lock Python berada di `workers/readstat/export.py.lock` (SHA-256 `4b285e5873ac5f1d3fc871c68b1b6eb6ab88f8fedb7238bb8aa1a0e035b05f0c`). Jalankan `uv sync --frozen --script workers/readstat/export.py` untuk menyiapkan worker konversi di cache E:.
+
+### Rendering dan inferensi M5
+
+Brief dirender dengan Quarto CLI 1.11.9, Pandoc dan Typst dari distribusi yang sama. Arsip Windows menggunakan SHA-256 `eda220a2f39c392f622049de013ddf7b4dfdf019ba877f251be14ce43e5734d1`. [Rilis Quarto](https://github.com/quarto-dev/quarto-cli/releases/tag/v1.11.9)
+
+Uji terima menjalankan SEA-LION E2B Q4_K_M melalui Ollama dan model ONNX FP32 mDeBERTa pada CPU lokal. Digest, revisi dan lisensi model terdapat pada tabel di atas. [Panduan inferensi dan rendering](BRIEF.md)

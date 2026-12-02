@@ -786,3 +786,9 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 Migrasi 00011 menambah kurasi isu. Migrasi 00012 menambah batch validasi dan anotasi Label Studio. Satu post dapat menjadi anggota beberapa survei, dan seorang coder dapat memberi label yang berbeda di setiap batch. Kunci unik anotasi mencakup batch, post, tugas, coder, dan peran adjudikasi. Pembacaan validasi memilih anotasi dari survei terkait dan satu suara terbaru per coder. Anotasi manual lama tanpa batch tetap berlaku pada post aslinya. Sesi pencarian dapat menggunakan anotasi batch dari survei hasil promosinya.
 
 Perhitungan ACC memakai pasangan prediksi dan label emas pada post yang masuk sampel acak prevalensi untuk survei dan tugas tersebut. Sampel berstrata tetap tersedia untuk pemeriksaan kesepakatan dan F1. Pengambilan ulang ekspor lengkap dari Label Studio memperbarui anotasi dalam transaksi per batch, termasuk mencabut anotasi yang telah dihapus atau dibatalkan.
+
+### M5 - Reproduksibilitas, penarikan sumber dan persetujuan
+
+Snapshot menyimpan anggota survei berstatus masuk dalam urutan ID, data publik termasking, versi kodebuku dan model, serta penilaian validasi. Perubahan pada isi beku atau metrik alfa dan macro-F1 mengubah checksum. Snapshot lama tetap dapat dibaca dengan algoritme hash aslinya. Saat menampilkan atau mengekspor, aplikasi memeriksa ketersediaan post agar konten yang telah ditarik disembunyikan. Salinan berkas yang sudah diunduh berada di tangan penerima.
+
+Statistik deskriptif pada brief dihitung oleh Go. Ollama menyusun klaim dari bukti termasking. Pemeriksaan kutipan verbatim dan model NLI lokal menilai dukungan teks untuk klaim. Peneliti menyetujui opsi kebijakan setelah gerbang akademik pada snapshot dan survei saat tinjauan sama-sama memenuhi syarat. Uji terima menggunakan data dan label sintetis, termasuk untuk membuka gerbang publikasi secara terkontrol.
