@@ -55,7 +55,7 @@ func addStub[T river.JobArgs](ws *river.Workers, timeout time.Duration, owner st
 
 // allJobKinds daftar semua kind job di repo (uji memastikan kedua set worker mencakup semuanya).
 var allJobKinds = []string{
-	BriefArgs{}.Kind(), CollectArgs{}.Kind(), ThumbsArgs{}.Kind(), EnrichArticleArgs{}.Kind(), LinkResolveArgs{}.Kind(),
+	OpinionArgs{}.Kind(), BriefArgs{}.Kind(), CollectArgs{}.Kind(), ThumbsArgs{}.Kind(), EnrichArticleArgs{}.Kind(), LinkResolveArgs{}.Kind(),
 	SentimentArgs{}.Kind(), EmbedArgs{}.Kind(), NERArgs{}.Kind(), TranscriptArgs{}.Kind(),
 }
 
