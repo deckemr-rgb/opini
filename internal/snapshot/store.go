@@ -60,6 +60,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 				r.CreatedAt = &utc
 			}
 			r.Text = pseudo.Mask(r.Text)
+			r.PublicURL = pseudo.ExportURL(r.PublicURL)
 			if r.Withdrawn {
 				r.Text = ""
 				r.PublicURL = ""
@@ -146,6 +147,7 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 			return fmt.Errorf("checksum post %d tidak cocok", r.PostID)
 		}
 		fmt.Fprintln(h, digest)
+		r.PublicURL = pseudo.ExportURL(r.PublicURL)
 		if hidden || r.Withdrawn {
 			r.Withdrawn = true
 			r.Text = ""

@@ -8,7 +8,7 @@ func TestPublicExportFields(t *testing.T) {
 			t.Fatalf("formula: %q", s)
 		}
 	}
-	for _, s := range []string{"https://example.org/uji%40contoh.id", "https://example.org/?kontak=081234567890"} {
+	for _, s := range []string{"https://user@example.org/berita", "/relatif", "file:///private", "https://example.org/uji%40contoh.id", "https://example.org/?kontak=081234567890"} {
 		if ExportURL(s) != "" {
 			t.Fatalf("URL pribadi diekspor: %q", s)
 		}

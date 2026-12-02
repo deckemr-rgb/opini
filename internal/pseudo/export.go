@@ -11,6 +11,10 @@ func ExportURL(public string) string {
 	if public == "" {
 		return ""
 	}
+	parsed, err := url.Parse(public)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return ""
+	}
 	decoded, err := url.PathUnescape(public)
 	if err != nil || Mask(decoded) != decoded {
 		return ""
