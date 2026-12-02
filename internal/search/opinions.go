@@ -19,7 +19,7 @@ import (
 func opinionRole(w http.ResponseWriter, r *http.Request) bool {
 	u, ok := auth.UserFrom(r.Context())
 	if !ok || (u.Role != "admin" && u.Role != "peneliti") {
-		http.Error(w, "Khusus peneliti atau admin.", 403)
+		http.Error(w, "Khusus peneliti atau admin.", http.StatusForbidden)
 		return false
 	}
 	return true
@@ -37,7 +37,7 @@ func (l *Live) handlePromote(w http.ResponseWriter, r *http.Request) {
 		var e error
 		h, e = strconv.ParseFloat(raw, 64)
 		if e != nil || jobs.ValidateOpinionHours(h) != nil {
-			http.Error(w, "Anggaran GPU tidak valid.", 400)
+			http.Error(w, "Anggaran GPU tidak valid.", http.StatusBadRequest)
 			return
 		}
 	}
@@ -45,7 +45,7 @@ func (l *Live) handlePromote(w http.ResponseWriter, r *http.Request) {
 	id, e := jobs.PromoteOpinionSurvey(r.Context(), l.DB, l.keys(), s.ID, u.ID, h)
 	if e != nil {
 		l.Log.Warn("promosi gagal", "sid", s.ID, "err", e)
-		http.Error(w, "Gagal menyimpan survei. Tunggu pengumpulan selesai dan periksa kunci instans.", 409)
+		http.Error(w, "Gagal menyimpan survei. Tunggu pengumpulan selesai dan periksa kunci instans.", http.StatusConflict)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -85,7 +85,7 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if e != nil {
-			http.Error(w, "Anggaran tidak terbaca.", 500)
+			http.Error(w, "Anggaran tidak terbaca.", http.StatusInternalServerError)
 			return
 		}
 		page.Hours = fmt.Sprintf("%.2f", hours)
@@ -97,7 +97,7 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, e := jobs.PlanOpinions(ctx, l.DB, sid, sv, model); e != nil {
 			l.Log.Warn("rencana analisis opini gagal", "scope", scope, "err", e)
-			http.Error(w, "Sampel belum siap. Periksa isi korpus, anggaran GPU, dan antrean.", 409)
+			http.Error(w, "Sampel belum siap. Periksa isi korpus, anggaran GPU, dan antrean.", http.StatusConflict)
 			return
 		}
 		if sv != 0 {
@@ -108,7 +108,7 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 	var rid int64
 	e := l.DB.QueryRow(ctx, "SELECT id,model,population FROM llm_opinion_runs WHERE scope=$1 AND prompt_version=$2", scope, llm.OpinionVersion).Scan(&rid, &page.Model, &page.Population)
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-		http.Error(w, "Hasil belum dapat dibaca.", 500)
+		http.Error(w, "Hasil belum dapat dibaca.", http.StatusInternalServerError)
 		return
 	}
 	if e == nil {
@@ -116,12 +116,12 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 		const eligible = " FROM llm_opinion_inputs WHERE run_id=$1 AND scope=$2"
 		const fresh = "completed_at IS NOT NULL AND input_hash IS NOT DISTINCT FROM content_hash"
 		if e = l.DB.QueryRow(ctx, "SELECT count(*),count(*) FILTER(WHERE "+fresh+")"+eligible, rid, scope).Scan(&page.Total, &page.Done); e != nil {
-			http.Error(w, "Status analisis gagal.", 500)
+			http.Error(w, "Status analisis gagal.", http.StatusInternalServerError)
 			return
 		}
 		if page.Done < page.Total {
 			if e = l.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM river_job WHERE kind='opinion_analysis' AND args->>'run'=$1 AND state NOT IN ('completed','cancelled','discarded'))`, strconv.FormatInt(rid, 10)).Scan(&page.Pending); e != nil {
-				http.Error(w, "Status antrean gagal.", 500)
+				http.Error(w, "Status antrean gagal.", http.StatusInternalServerError)
 				return
 			}
 			page.Stopped = !page.Pending
@@ -130,22 +130,22 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 		offset = max(0, min(offset, page.Total))
 		rows, e := l.DB.Query(ctx, "SELECT post_pk,stance,claim,demand,reason,sarcasm"+eligible+" AND "+fresh+" ORDER BY batch_no,post_pk LIMIT 50 OFFSET $3", rid, scope, offset)
 		if e != nil {
-			http.Error(w, "Hasil analisis gagal.", 500)
+			http.Error(w, "Hasil analisis gagal.", http.StatusInternalServerError)
 			return
 		}
 		page.Rows, e = pgx.CollectRows(rows, pgx.RowToStructByPos[views.OpinionRow])
 		if e != nil {
-			http.Error(w, "Hasil analisis gagal.", 500)
+			http.Error(w, "Hasil analisis gagal.", http.StatusInternalServerError)
 			return
 		}
 		groups, err := l.DB.Query(ctx, "SELECT stance,count(*)::integer,(array_agg(post_pk ORDER BY (claim<>'') DESC,post_pk))[1],(array_agg(claim ORDER BY (claim<>'') DESC,post_pk))[1]"+eligible+" AND "+fresh+" GROUP BY stance ORDER BY count(*) DESC,stance", rid, scope)
 		if err != nil {
-			http.Error(w, "Ringkasan gagal.", 500)
+			http.Error(w, "Ringkasan gagal.", http.StatusInternalServerError)
 			return
 		}
 		page.Groups, err = pgx.CollectRows(groups, pgx.RowToStructByPos[views.OpinionGroup])
 		if err != nil {
-			http.Error(w, "Ringkasan gagal.", 500)
+			http.Error(w, "Ringkasan gagal.", http.StatusInternalServerError)
 			return
 		}
 		if offset > 0 {
@@ -194,13 +194,13 @@ func (l *Live) opinionEstimate(w http.ResponseWriter, r *http.Request) {
 	}
 	hours, err := strconv.ParseFloat(r.URL.Query().Get("jam_gpu"), 64)
 	if err != nil || jobs.ValidateOpinionHours(hours) != nil {
-		http.Error(w, "Anggaran GPU tidak valid.", 400)
+		http.Error(w, "Anggaran GPU tidak valid.", http.StatusBadRequest)
 		return
 	}
 	var count int
 	err = l.DB.QueryRow(r.Context(), `SELECT count(DISTINCT ri.post_pk) FROM collection_runs cr JOIN run_items ri ON ri.run_id=cr.id JOIN posts p USING(post_pk) WHERE cr.search_session_id=$1 AND p.availability='active' AND concat_ws('',p.title,p.text)<>''`, s.ID).Scan(&count)
 	if err != nil {
-		http.Error(w, "Estimasi gagal.", 500)
+		http.Error(w, "Estimasi gagal.", http.StatusInternalServerError)
 		return
 	}
 	sample := min(count, int(hours*jobs.OpinionRate))

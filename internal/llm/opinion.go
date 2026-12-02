@@ -40,7 +40,7 @@ type Opinion struct {
 func (c *Client) Opinions(ctx context.Context, model string, texts []string) ([]Opinion, error) {
 	endpoint, err := url.Parse(c.BaseURL)
 	if err != nil || endpoint.Scheme != "http" || endpoint.User != nil {
-		return nil, errors.New("Ollama opini harus memakai HTTP lokal")
+		return nil, errors.New("inferensi opini memerlukan Ollama melalui HTTP lokal")
 	}
 	host := strings.ToLower(endpoint.Hostname())
 	if host != "localhost" && host != "host.docker.internal" && !net.ParseIP(host).IsLoopback() {
