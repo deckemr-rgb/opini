@@ -259,7 +259,7 @@ func (p *EmbedProcessor) Close() error {
 // embedder mengembalikan sesi (membuatnya bila perlu). Dipanggil dengan GPU terkunci.
 func (p *EmbedProcessor) embedder(ctx context.Context) (nlp.Embedder, error) {
 	if p.emb != nil {
-		return p.emb, checkVRAM(ctx, p.FreeVRAM, p.NeedBatchMB, p.log(), EmbedTask)
+		return p.emb, sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedBatchMB, p.log())
 	}
 	if p.NewEmbedder == nil {
 		return nil, errors.New("NewEmbedder nil")
@@ -268,7 +268,7 @@ func (p *EmbedProcessor) embedder(ctx context.Context) (nlp.Embedder, error) {
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := checkVRAM(ctx, p.FreeVRAM, p.NeedSessionMB, p.log(), EmbedTask); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, EmbedTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
 		return nil, err
 	}
 	start := time.Now()
@@ -279,6 +279,21 @@ func (p *EmbedProcessor) embedder(ctx context.Context) (nlp.Embedder, error) {
 	p.log().Info("sesi ORT embedding dibuat", "durasi", time.Since(start).Round(time.Millisecond))
 	p.emb = e
 	return e, nil
+}
+
+// Warm memuat model e5 lebih awal (saat worker start, mode ORTSlot Coexist): pembuatan sesi dingin
+// 6–16 s memegang slot GPU dan menahan sentimen live bila terjadi saat sesi berjalan.
+func (p *EmbedProcessor) Warm(ctx context.Context) error {
+	if p.GPU != nil {
+		w, err := p.GPU.Acquire(ctx, gpuown.Request{Kind: gpuown.KindEncoder, Priority: gpuown.PriorityBatch, NeedMB: p.NeedSessionMB})
+		if err != nil {
+			return err
+		}
+		defer w.End()
+	}
+	defer p.lockGPU()()
+	_, err := p.embedder(ctx)
+	return err
 }
 
 // Process membuat embedding untuk args.PostPKs dengan priority bawaan job embed. Lihat ProcessPriority.

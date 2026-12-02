@@ -147,3 +147,50 @@ func TestRunPGKecil(t *testing.T) {
 		t.Fatal("muat ke DB berisi seharusnya ditolak")
 	}
 }
+
+// TestRunPGTambah: --tambah menambahkan post sintetis (jalur ingest) ke DB uji yang sudah berisi.
+func TestRunPGTambah(t *testing.T) {
+	rowsSQL, countSQL, page := search.ExplorerSQL()
+	base := PGParams{N: 100, UpsertN: 100, Gen: GenParams{Seed: 1}, FTSRuns: 1, RowsSQL: rowsSQL, CountSQL: countSQL,
+		ExecMode: search.ExplorerExecMode, PageSize: page}
+	bad := base
+	bad.UpsertN, bad.AddToExisting = 50, true
+	if err := bad.Validate(); err == nil {
+		t.Fatal("--tambah dengan muat massal COPY harus ditolak")
+	}
+	if testing.Short() {
+		t.Skip("butuh Docker")
+	}
+	url := testpg.Start(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	keys, err := pseudo.NewKeys(base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	if _, err := RunPG(ctx, pool, keys, base, log); err != nil {
+		t.Fatal(err)
+	}
+	again := base
+	again.N, again.UpsertN, again.Gen.Seed = 50, 50, 2
+	if _, err := RunPG(ctx, pool, keys, again, log); err == nil {
+		t.Fatal("DB berisi tanpa --tambah harus ditolak")
+	}
+	again.AddToExisting = true
+	if _, err := RunPG(ctx, pool, keys, again, log); err != nil {
+		t.Fatal(err)
+	}
+	var n, sess int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM posts), (SELECT count(*) FROM search_sessions)`).Scan(&n, &sess); err != nil {
+		t.Fatal(err)
+	}
+	if n != 150 || sess < 2 {
+		t.Fatalf("posts %d sesi %d, harap 150 post dari ≥2 sesi", n, sess)
+	}
+}

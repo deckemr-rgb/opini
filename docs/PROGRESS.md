@@ -1,6 +1,7 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**3 Desember 2026 — Uji terima M3.** Bukti pengukuran 2 Desember telah direkonsiliasi di `docs/BENCH.md`. Survei melewati 10.000 post teranalisis penuh. Review lanjutan memeriksa hash penulis per survei, anggaran VRAM dan keserempakan batch dalam pengukur latensi.
 **M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014).
 
 **M2 bagian tanpa akun SELESAI (2026-12-02, digabung ke main)**: runner worker eksternal (Job Object, cancel stdin, exit 0/10–13, redaksi rahasia; ADR-017), pool akun generik dengan lease `FOR UPDATE SKIP LOCKED` (migrasi 00006), `opini account add`, worker Play Store (Node, google-play-scraper 10.1.4, fixture rekaman live publik), worker X (twscrape 0.21.1), TikTok (TikTokApi 7.3.6 + yt-dlp; ADR-018), Instagram (instagrapi 3.2.24; ADR-019), Facebook (facebook-gql-scraper 0.12.0; ADR-020), importer NDJSON 4CAT/Zeeschuimer `opini import` (ADR-021), halaman Operasional (status worker, kesehatan runner, pool akun + form akun; ADR-022). Kanal X/TikTok/IG/FB diuji dengan fixture anonim dari struktur respons pustaka + test kontrak; **uji live menunggu akun pengguna** dan tidak memblokir M3. Threads: instagrapi tidak mendukung → kanal tetap `belum_tersedia` (impor Zeeschuimer Threads tersedia).
@@ -12,7 +13,7 @@ geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explor
 Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
 ## 2. Langkah berikutnya
-1. M3: emosi, NER, transkrip whisper, dashboard + peta (tidak menunggu akun M2).
+1. Verifikasi perbaikan uji terima M3, lalu integrasikan cabang M4 isu, sampling dan statistik.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
@@ -28,6 +29,12 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+3 Desember 2026, pemeriksaan M3 pada DB uji dan build native:
+- `opini bench sentimen-live` pada DB uji tersimpan: 7 sesi dan 349 post layak selama batch, 349 berlabel, p95 7,77 detik, maksimum 155,12 detik.
+- `go test ./internal/bench -run ^TestLiveSentimentLatency$ -count=1` lulus (4,715 s), termasuk skenario tanpa batch.
+- `go build -p 1 ./cmd/opini`, `go vet ./...` dan `staticcheck ./...` berhasil sebelum E2E fixture. Docker build worker menjalankan vet dengan tag GPU/ORT.
+- Pengujian integrasi promosi pada PostgreSQL mencakup transaksi, scope survei, penolakan promosi silang dan pengecualian transkrip.
+
 2026-12-02 — main setelah gabung 6 branch M3 (gpuowner, embed-lang, ner, transkrip, ui, finetune; migrasi 00007–00010, ADR-023–030): `templ generate` + tailwind; `gofmt -l` kosong; `go build -p 1`, `go vet ./...`, `staticcheck ./...` bersih; `go vet -tags gpu` (jobs, nlp, bench, cmd/opini) bersih; `spritesubset -check` ok (sha VERSIONS diperbarui); `go test -p 1 -count=1 ./...` 34 paket ok; `opini e2e` fixture 33 lulus, 0 gagal.
 2026-12-02 — main setelah gabung 8 branch M2: `templ generate` + tailwind tanpa perubahan; `gofmt -l` kosong; `go build -p 1`, `go vet ./...`, `staticcheck ./...` bersih; `spritesubset -check` ok (sprite diregenerasi, sha VERSIONS diperbarui); `go test -p 1 -count=1 ./...` 30 paket ok (exit 0; search 232 s); `opini e2e` fixture 25 lulus, 0 gagal (time-to-first-card 1,7 s, frame p95 13,9 ms, CLS 0,0039, 44/44 tautan golden).
 2026-12-01 19.00 WIB — main setelah merge 4 branch r2 (`3354a6e`): `go build`, `go vet ./...`, `staticcheck ./...` bersih;

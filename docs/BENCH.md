@@ -990,3 +990,23 @@ Cek silang Go (hugot/ORT CUDA + `nlp.AggregateFirst`) vs Python (transformers 5.
 id token 20/20 sama, 67/67 entitas sama persis (tipe + rentang karakter), selisih skor maks 3,7e-4.
 Smoke worker (`opini worker --queues gpu`, DB uji): job `ner` + job `sentiment` berjalan di satu sesi ORT bersama;
 pemuatan pipeline NER ±38 s di CUDA (dingin), post contoh menghasilkan 5 entitas + `entity_runs` untuk post tanpa entitas.
+
+
+## M3 — uji terima
+
+Pengukuran 2 Desember 2026 pada RTX 4060 Laptop, Docker Desktop/WSL2, DB terisolasi `opini-test-m3`. Pemeriksaan kembali 3 Desember memakai DB dan log yang sama. Angka ini berlaku untuk versi worker pada saat pengukuran.
+
+| Uji | Hasil pengukuran | Acuan |
+|---|---|---|
+| Sentimen CUDA, 10.000 teks, batch 64 | 1.513,6 post/detik | 117,5% dari M0b (1.288,3) |
+| Embedding e5 CUDA, 10.000 teks, batch 64 | 2.797,8 post/detik | 103,0% dari M0b (2.715,0) |
+| NER CUDA, median 3 × 2.000 teks | 1.289,7 post/detik, 67/67 entitas cocok dengan Python | M0b tidak mengukur NER. Smoke M3 sebelumnya 886,9 post/detik pada 200 teks |
+| Whisper, 765 detik audio | 40,9× real-time | M0b 39,1× |
+| Survei 1 | 10.922 anggota teranalisis penuh dari 11.543. Sebanyak 11.543 mempunyai NER dan embedding, 11.213/11.213 yang layak mempunyai sentimen, 291/671 video mencapai status transkrip final | Target ≥10.000 |
+| Sentimen saat batch, 7 pencarian cepat | Log mencatat p50 1,22 detik, p95 7,71 detik. Sebanyak 342/345 masuk batas 15 detik. Maksimum 155,12 detik | Target p95 ≤15 detik, diukur dari waktu post masuk sampai label tersimpan |
+
+Sebanyak 5.846 dari 11.543 anggota muncul dalam run kolektor sintetis `bench` (50,6%). Sebanyak 5.697 anggota lainnya berasal dari koleksi atau turunannya. Hitungan ini menguji kapasitas pemrosesan.
+
+Bukti di `E:/opini-data/logs/` meliputi `m3acc2-bench-20261202-064002.log`, `m3acc2-whisper-bench.log`, `m3acc5-survei-status.json`, `m3acc5-uji6.log` dan `m3acc5-uji6-sentimen-live.json`. Untuk memeriksa cakupan gunakan `opini survei status --survey 1 --json` dengan konfigurasi DB uji. Untuk mengukur latensi gunakan `opini bench sentimen-live --db <URL-DB-uji> --since 2026-12-02T10:50:14+07:00 --json`. Jalankan `bench encoder` dan `bench embed` dengan `--device cuda --n 10000 --batch 64`, serta `bench ner --device cuda --n 2000 --batch 32` dalam image GPU dengan model di /models.
+
+Pemeriksaan ulang 3 Desember pada DB tersimpan menggunakan irisan waktu post dengan job GPU batch tanpa ID sesi yang pernah dicoba. Hasilnya 349/349 berlabel, p95 selama batch 7,765908 detik, maksimum 155,119362 detik dan 342/349 paling lama 15 detik. Perhitungan memakai status kelayakan bahasa saat kueri dijalankan. Log awal merekam 345 post layak. Pengukur sekarang menolak hasil tanpa post yang beririsan dengan batch.

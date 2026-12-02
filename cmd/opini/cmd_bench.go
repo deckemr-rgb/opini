@@ -57,6 +57,7 @@ func runBenchPG(ctx context.Context, args []string) error {
 	workers := fs.Int("workers", 0, "goroutine penyiap baris massal (0 = min(6, NumCPU-1))")
 	seed := fs.Uint64("seed", 42, "seed generator")
 	ftsRuns := fs.Int("fts-runs", 5, "putaran FTS (putaran 1 = dingin, sisanya hangat)")
+	addTo := fs.Bool("tambah", false, "tambah post sintetis ke DB uji yang sudah berisi (hanya jalur ingest: --upsert = --n)")
 	skipLoad := fs.Bool("skip-load", false, "lewati pemuatan: ukur ukuran + FTS data yang ada (mis. setelah restart container)")
 	asJSON := fs.Bool("json", false, "keluaran JSON lengkap")
 	if err := fs.Parse(args); err != nil {
@@ -74,9 +75,26 @@ func runBenchPG(ctx context.Context, args []string) error {
 	}
 	rowsSQL, countSQL, page := search.ExplorerSQL()
 	p := bench.PGParams{N: *n, UpsertN: *upsertN, ReupsertN: *reupsertN, CopyBatch: *copyBatch, Workers: *workers,
-		Gen: bench.GenParams{Seed: *seed}, FTSRuns: *ftsRuns, RowsSQL: rowsSQL, CountSQL: countSQL, ExecMode: search.ExplorerExecMode, PageSize: page, SkipLoad: *skipLoad}
+		Gen: bench.GenParams{Seed: *seed}, FTSRuns: *ftsRuns, RowsSQL: rowsSQL, CountSQL: countSQL, ExecMode: search.ExplorerExecMode, PageSize: page, SkipLoad: *skipLoad, AddToExisting: *addTo}
 	if err := p.Validate(); err != nil {
 		return err
+	}
+	var encoded string
+	if *addTo {
+		encoded = os.Getenv("OPINI_TEST_INSTANCE_KEY")
+		if encoded == "" {
+			return errors.New("bench pg --tambah memerlukan OPINI_TEST_INSTANCE_KEY yang sama dengan kunci server uji")
+		}
+	} else {
+		kb := make([]byte, pseudo.KeySize)
+		if _, err := rand.Read(kb); err != nil {
+			return fmt.Errorf("bench pg: kunci acak: %w", err)
+		}
+		encoded = base64.StdEncoding.EncodeToString(kb)
+	}
+	keys, err := pseudo.NewKeys(encoded)
+	if err != nil {
+		return fmt.Errorf("bench pg: %w", err)
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if !*skipLoad {
@@ -89,15 +107,6 @@ func runBenchPG(ctx context.Context, args []string) error {
 		return fmt.Errorf("bench pg: buka db uji: %w", err)
 	}
 	defer pool.Close()
-	// kunci instans acak sekali pakai: DB uji tidak boleh memakai kunci asli di secrets\
-	kb := make([]byte, pseudo.KeySize)
-	if _, err := rand.Read(kb); err != nil {
-		return fmt.Errorf("bench pg: kunci acak: %w", err)
-	}
-	keys, err := pseudo.NewKeys(base64.StdEncoding.EncodeToString(kb))
-	if err != nil {
-		return fmt.Errorf("bench pg: %w", err)
-	}
 	t0 := time.Now()
 	res, err := bench.RunPG(ctx, pool, keys, p, log)
 	if err != nil {

@@ -99,6 +99,70 @@ func TestORTSlotGantiPemilik(t *testing.T) {
 	}
 }
 
+// TestORTSlotCoexist: mode Coexist tidak menutup pipeline pemilik lama saat berganti; sessionVRAM
+// menutup pipeline pemilik lain satu per satu (EvictOrder, sentimen terakhir) hanya bila VRAM kurang.
+func TestORTSlotCoexist(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	s := &ORTSlot{Log: log, Coexist: true, EvictOrder: []string{"embed", "ner", "sentiment"}}
+	closed := map[string]int{}
+	rel := func(o string) func() error {
+		return func() error {
+			closed[o]++
+			if o == "embed" {
+				return errors.New("gagal tutup") // hanya di-log
+			}
+			return nil
+		}
+	}
+	for _, o := range []string{"sentiment", "embed", "ner", "sentiment"} {
+		s.Acquire(o, rel(o))()
+	}
+	if len(closed) != 0 || s.Swaps != 3 || s.Owner() != "sentiment" {
+		t.Fatalf("coexist tidak boleh menutup: %v swaps=%d", closed, s.Swaps)
+	}
+	ctx := context.Background()
+	free := 4000
+	freeFn := func(context.Context) (int, error) {
+		// setiap pipeline yang ditutup membebaskan 800 MB
+		n := 0
+		for _, c := range closed {
+			n += c
+		}
+		return free + 800*n, nil
+	}
+	unlock := s.Acquire("ner", rel("ner"))
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); err != nil || len(closed) != 0 {
+		t.Fatalf("VRAM cukup: %v %v", err, closed)
+	}
+	// kurang 1 pipeline: hanya embed (urutan pertama) yang ditutup, sentimen tetap
+	free = 1000
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); err != nil || closed["embed"] != 1 || closed["sentiment"] != 0 {
+		t.Fatalf("evict embed saja: %v %v", err, closed)
+	}
+	// sangat kurang: sentimen ikut ditutup, lalu tidak ada lagi → galat
+	free = -5000
+	if err := sessionVRAM(ctx, s, "ner", freeFn, 1300, log); !errors.Is(err, ErrVRAMKurang) || closed["sentiment"] != 1 || closed["ner"] != 0 {
+		t.Fatalf("evict sentimen lalu galat: %v %v", err, closed)
+	}
+	if v := s.EvictOne("ner"); v != "" {
+		t.Fatalf("tidak ada lagi yang bisa ditutup, dapat %q", v)
+	}
+	unlock()
+	// Forget menghapus pemilik dari daftar tutup
+	s.Acquire("embed", rel("embed"))()
+	s.Forget("embed")
+	unlock = s.Acquire("ner", rel("ner"))
+	if v := s.EvictOne("ner"); v != "" || closed["embed"] != 1 {
+		t.Fatalf("setelah Forget: %q %v", v, closed)
+	}
+	unlock()
+	// tanpa slot / mode lama: sessionVRAM = checkVRAM
+	free = 0
+	if err := sessionVRAM(ctx, nil, "ner", freeFn, 1300, log); !errors.Is(err, ErrVRAMKurang) {
+		t.Fatalf("slot nil: %v", err)
+	}
+}
+
 // fakeEmbedder: vektor 384 dimensi deterministik (nilai = panjang teks / 1000).
 type fakeEmbedder struct {
 	calls  []int

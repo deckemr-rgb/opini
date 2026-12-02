@@ -276,3 +276,25 @@ func TestNERStub(t *testing.T) {
 		t.Fatal("IsNamedEntityType")
 	}
 }
+
+// Offset tokenizer di tengah karakter multibyte (NBSP C2 A0 dinormalisasi tokenizer) tidak boleh
+// menghasilkan teks entitas UTF-8 tidak valid (uji terima M3: upsert entities SQLSTATE 22021).
+func TestAggregateFirstOffsetTengahRune(t *testing.T) {
+	text := "Gubernur Pramono Anung"
+	s := strings.Index(text, "Pramono")
+	toks := []TokenTag{
+		// awal entitas jatuh di byte A0 (tengah NBSP)
+		{Token: "pramono", Label: "B-PER", Score: 0.9, Start: s - 1, End: s + 7},
+		{Token: "anung", Label: "I-PER", Score: 0.8, Start: s + 8, End: len(text)},
+	}
+	got := AggregateFirst(text, toks)
+	if len(got) != 1 || !utf8.ValidString(got[0].Text) || !strings.Contains(got[0].Text, "Pramono Anung") {
+		t.Fatalf("entitas %+v", got)
+	}
+	if text[got[0].Start:got[0].End] != got[0].Text {
+		t.Fatalf("rentang %d:%d != %q", got[0].Start, got[0].End, got[0].Text)
+	}
+	if s2, e2 := snapRunes(text, 9, 9); s2 != 8 || e2 != 10 {
+		t.Fatalf("snapRunes(9,9) = %d,%d", s2, e2)
+	}
+}
