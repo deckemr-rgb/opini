@@ -6,6 +6,10 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -84,6 +88,29 @@ func MigrateDownTo(ctx context.Context, url string, v int64) error {
 		return fmt.Errorf("goose down-to %d: %w", v, err)
 	}
 	return nil
+}
+
+// LatestVersion nomor goose terbesar di antara migrasi ter-embed (awalan angka nama berkas). Nomor tidak harus
+// berurutan: cabang paralel memakai nomor sementara (mis. 0090_*) sebelum dinomori ulang.
+func LatestVersion() (int64, error) {
+	m, err := fs.Glob(Migrations, "migrations/*.sql")
+	if err != nil {
+		return 0, err
+	}
+	var maks int64
+	for _, p := range m {
+		base := path.Base(p)
+		num, _, ok := strings.Cut(base, "_")
+		v, err := strconv.ParseInt(num, 10, 64)
+		if !ok || err != nil {
+			return 0, fmt.Errorf("nama migrasi tanpa awalan nomor: %s", base)
+		}
+		maks = max(maks, v)
+	}
+	if maks == 0 {
+		return 0, fmt.Errorf("tidak ada migrasi ter-embed")
+	}
+	return maks, nil
 }
 
 // Version mengembalikan versi migrasi saat ini.

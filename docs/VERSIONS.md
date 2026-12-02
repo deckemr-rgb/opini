@@ -84,7 +84,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | digitalmethodsinitiative/4cat | v1.58 (profil research) | 2026-12-01 | https://hub.docker.com/r/digitalmethodsinitiative/4cat | MPL-2.0 | belum di-pull |
 | postgres | 17 (DB 4CAT, profil research) | 2026-12-01 | https://hub.docker.com/_/postgres | PostgreSQL License | belum di-pull |
 | memcached | alpine (profil research) | 2026-12-01 | https://hub.docker.com/_/memcached | BSD-3-Clause | belum di-pull |
-| heartexlabs/label-studio | 1.23.2 (profil annotate) | 2026-12-01 | https://hub.docker.com/r/heartexlabs/label-studio | Apache-2.0 | belum di-pull |
+| heartexlabs/label-studio | 1.23.2 (profil annotate; rilis stabil terbaru 2026-09-29 menurut GitHub Releases HumanSignal/label-studio) | 2026-12-02 | https://hub.docker.com/r/heartexlabs/label-studio | Apache-2.0 | indeks multi-arch `sha256:afcc516a22775a39d0d66f4c2ddc95d01be3e3d3862b21fcf4f9de34b4ad4e12` (linux/amd64 `sha256:844f82c5b08de3f77a57c66f480e0036d3c76c6eff53699e8d47686613faa922`), di-pin di compose |
 
 Catat digest image profil research/annotate (`docker image inspect --format '{{index .RepoDigests 0}}' <image>`)
 saat pertama kali di-pull.
