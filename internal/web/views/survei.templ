@@ -1,18 +1,25 @@
 package views
 
 // SurveiDasborVM dasbor satu survei (M3: ringkasan + entitas teratas + peta provinsi aktif).
+type SnapshotVM struct {
+	ID    int64
+	Count int64
+	Hash  string
+}
+
 type SurveiDasborVM struct {
-	ID          int64
-	Judul       string
-	Deskripsi   string
-	Periode     string // "1 Okt 26 – 30 Nov 26" atau ""
-	Kanal       []string
-	Total       string // jumlah post masuk (ringkas)
-	Terpetakan  string // persen post terpetakan
-	Sumber      string // sumber unik (ringkas)
-	Peta        PetaVM
-	Entitas     EntitasVM
-	Validasi    ValidasiVM
+	Snapshots  []SnapshotVM
+	ID         int64
+	Judul      string
+	Deskripsi  string
+	Periode    string // "1 Okt 26 – 30 Nov 26" atau ""
+	Kanal      []string
+	Total      string // jumlah post masuk (ringkas)
+	Terpetakan string // persen post terpetakan
+	Sumber     string // sumber unik (ringkas)
+	Peta       PetaVM
+	Entitas    EntitasVM
+	Validasi   ValidasiVM
 }
 
 // SurveiDasbor halaman /survei/{id}. Tanpa SSE: data survei tidak berubah secepat sesi pencarian;
@@ -52,9 +59,50 @@ templ SurveiDasbor(p PageVM, vm SurveiDasborVM) {
 			<div class="chart-grid">
 				@EntitasCard(vm.Entitas)
 				<a class="chip" href="/isu">Lihat peta isu</a>
+				if p.User.Role=="admin" || p.User.Role=="peneliti" {
+					<a class="chip" href={ templ.SafeURL("/api/survei/" + itoa64(vm.ID) + "/ai") }>Analisis opini AI</a>
+				}
 				@PetaCard(vm.Peta)
 			</div>
 			@ValidasiPanel(vm.Validasi)
+			<section id="snapshot" class="section-card glass">
+				<h2 class="section-title">Snapshot survei</h2>
+				if p.User.Role == "admin" || p.User.Role == "peneliti" {
+					<form action={ templ.SafeURL("/survei/" + itoa64(vm.ID) + "/snapshot") } method="post">
+						<input type="hidden" name="csrf" value={ p.CSRF }/>
+						<button class="btn btn-primary" type="submit">Buat snapshot</button>
+					</form>
+				}
+				for _, item := range vm.Snapshots {
+					<p>Snapshot #{ itoa64(item.ID) } · { itoa64(item.Count) } post</p>
+					<code class="break-all">{ item.Hash }</code>
+				}
+			</section>
 		</div>
+	}
+}
+
+type SurveyLink struct {
+	ID     int64
+	Title  string
+	Status string
+}
+
+templ SurveyDirectory(p PageVM, surveys []SurveyLink, next int64) {
+	@Layout(p) {
+		<section class="section-card glass">
+			<h2 class="section-title">Daftar survei</h2>
+			if len(surveys)==0 {
+				<p>Simpan hasil pencarian sebagai survei untuk mulai menganalisisnya.</p>
+			}
+			<ul>
+				for _, survey := range surveys {
+					<li><a class="chip" href={ templ.SafeURL("/survei/" + itoa64(survey.ID)) }>{ survey.Title }</a> { survey.Status }</li>
+				}
+			</ul>
+			if next>0 {
+				<a class="btn" href={ templ.SafeURL("/survei?sebelum=" + itoa64(next)) }>Survei sebelumnya</a>
+			}
+		</section>
 	}
 }

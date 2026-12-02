@@ -19,7 +19,6 @@ import (
 
 // placeholderPages halaman yang belum dibangun: path → (judul, subjudul, kunci menu).
 var placeholderPages = []struct{ Path, Title, Subtitle, Active string }{
-	{"/survei", "Survei", "Kelola survei riset dan cakupan pengumpulan", "survei"},
 	{"/peta", "Peta", "Sebaran geografis opini", "peta"},
 	{"/jaringan", "Jaringan", "Jaringan akun dan penyebaran", "jaringan"},
 	{"/validasi", "Validasi", "Validasi label oleh coder", "validasi"},
@@ -29,6 +28,7 @@ var placeholderPages = []struct{ Path, Title, Subtitle, Active string }{
 }
 
 func (s *Server) routes() {
+	s.mux.Handle("GET /survei", s.ProtectedFunc(s.listSurveys))
 	m := s.mux
 	m.HandleFunc("GET /healthz", s.handleHealthz)
 	m.HandleFunc("GET /readyz", s.handleReadyz)

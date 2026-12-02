@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/opini-riset/opini/internal/pseudo"
@@ -27,9 +29,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 	if err != nil {
 		return m, fmt.Errorf("buat snapshot survei %d: %w", surveyID, err)
 	}
-	h := sha256.New()
-	meta, _ := json.Marshal([]any{header, m.SurveyID, m.Codebook, topic})
-	fmt.Fprintln(h, string(meta))
+	h := manifestHash(m, topic)
 	var cursor int64
 	for {
 		rows, err := tx.Query(ctx, `SELECT p.post_pk,p.platform,coalesce(p.lang,''),coalesce(encode(a.author_hash,'hex'),''),
@@ -93,6 +93,13 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 	return m, tx.Commit(ctx)
 }
 
+func manifestHash(m Manifest, topic int64) hash.Hash {
+	h := sha256.New()
+	meta, _ := json.Marshal([]any{header, m.SurveyID, m.Codebook, topic})
+	fmt.Fprintln(h, string(meta))
+	return h
+}
+
 func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Manifest, error) {
 	var m Manifest
 	err := pool.QueryRow(ctx, `SELECT id,survey_id,post_count,manifest_sha256,codebook_versi FROM snapshots WHERE id=$1 AND filter_spec->>'format'=$2`, id, header).Scan(&m.ID, &m.SurveyID, &m.Count, &m.SHA256, &m.Codebook)
@@ -106,7 +113,12 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 	if err != nil {
 		return err
 	}
-	rows, err := pool.Query(ctx, `SELECT r.payload,r.row_sha256,p.availability IS DISTINCT FROM 'active',coalesce(s.topic_run_id,0) FROM snapshot_records r JOIN snapshots s ON s.id=r.snapshot_id LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 ORDER BY r.post_pk`, id)
+	var topic int64
+	if err := pool.QueryRow(ctx, `SELECT coalesce(topic_run_id,0) FROM snapshots WHERE id=$1`, id).Scan(&topic); err != nil {
+		return err
+	}
+	h := manifestHash(m, topic)
+	rows, err := pool.Query(ctx, `SELECT r.payload,r.row_sha256,p.availability IS DISTINCT FROM 'active' FROM snapshot_records r LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 ORDER BY r.post_pk`, id)
 	if err != nil {
 		return err
 	}
@@ -116,8 +128,7 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 		var r Row
 		var digest string
 		var hidden bool
-		var topic int64
-		if err := rows.Scan(&r, &digest, &hidden, &topic); err != nil {
+		if err := rows.Scan(&r, &digest, &hidden); err != nil {
 			return err
 		}
 		raw, err := json.Marshal(r)
@@ -128,6 +139,7 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 		if digest != hex.EncodeToString(sum[:]) {
 			return fmt.Errorf("checksum post %d tidak cocok", r.PostID)
 		}
+		fmt.Fprintln(h, digest)
 		if hidden || r.Withdrawn {
 			r.Withdrawn = true
 			r.Text = ""
@@ -141,6 +153,9 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != m.SHA256 {
+		return fmt.Errorf("manifest snapshot %d tidak cocok", id)
 	}
 	if n != m.Count {
 		return fmt.Errorf("jumlah baris %d berbeda dari manifest %d", n, m.Count)

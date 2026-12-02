@@ -87,6 +87,7 @@ func Register(s *server.Server) {
 	// M3: peta provinsi aktif + entitas teratas (sesi pencarian & dasbor survei)
 	m.Handle("GET /api/search/{id}/wilayah", p(l.handleSearchWilayah))
 	m.Handle("GET /api/search/{id}/entitas", p(l.handleSearchEntitas))
+	m.Handle("POST /survei/{id}/snapshot", s.Auth.RequireLogin(s.Auth.RequireRole("admin", "peneliti")(s.Auth.CSRF(http.HandlerFunc(l.handleFreeze)))))
 	m.Handle("GET /survei/{id}", p(l.handleSurvei))
 	m.Handle("GET /api/survei/{id}/wilayah", p(l.handleSurveiWilayah))
 	m.Handle("GET /api/survei/{id}/entitas", p(l.handleSurveiEntitas))

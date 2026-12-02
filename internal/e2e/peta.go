@@ -218,6 +218,12 @@ func (e *env) checkSurveiDasbor(ctx context.Context, t *tab, sid string, shots *
 	if err := t.screenshot(e.opt.OutDir, "m3-survei-1536-light.png", 1536, 730); err == nil {
 		*shots = append(*shots, "m3-survei-1536-light.png")
 	}
+	if _, err := evalJS[bool](t.ctx, `(function(){let b=document.querySelector('#snapshot form button'); if(!b)return false;b.click();return true})()`, 3*time.Second, false); err != nil {
+		r.Add("buat snapshot dari dasbor", false, "", "manifest SHA-256", err.Error())
+	} else {
+		_, err := waitJS(t.ctx, `!!document.querySelector('#snapshot code') && /^[0-9a-f]{64}$/.test(document.querySelector('#snapshot code').textContent)`, 10*time.Second)
+		r.Add("buat snapshot dari dasbor", err == nil, "", "manifest SHA-256", errStr(err))
+	}
 	if err := t.setTheme("gelap"); err != nil {
 		e.log.Warn("pulihkan tema gelap", "err", err)
 	}

@@ -3,6 +3,7 @@ package search
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/opini-riset/opini/internal/snapshot"
 	"net/http"
 	"strconv"
 
@@ -62,6 +63,24 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 		Validasi:   l.validasiVM(ctx, k),
 		Entitas:    l.entitasCard(ctx, k, prov),
 	}
+	rows, err := l.DB.Query(ctx, `SELECT id,post_count,manifest_sha256 FROM snapshots WHERE survey_id=$1 AND filter_spec->>'format'='opini/snapshot/v1' ORDER BY id DESC LIMIT 20`, s.ID)
+	if err == nil {
+		for rows.Next() {
+			var item views.SnapshotVM
+			if err = rows.Scan(&item.ID, &item.Count, &item.Hash); err != nil {
+				break
+			}
+			vm.Snapshots = append(vm.Snapshots, item)
+		}
+		rows.Close()
+		if err == nil {
+			err = rows.Err()
+		}
+	}
+	if err != nil {
+		l.renderErr(w, r, 500, "Daftar snapshot gagal dimuat.")
+		return
+	}
 	switch {
 	case s.Since != nil && s.Until != nil:
 		vm.Periode = web.FormatTanggalBadge(*s.Since) + " – " + web.FormatTanggalBadge(*s.Until)
@@ -70,4 +89,17 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 	}
 	p := l.S.Page(r, "Dasbor survei", fmt.Sprintf("Survei #%d · %s", s.ID, s.Title), "survei")
 	l.S.Render(w, r, views.SurveiDasbor(p, vm))
+}
+
+func (l *Live) handleFreeze(w http.ResponseWriter, r *http.Request) {
+	s, ok := l.survey(w, r)
+	if !ok {
+		return
+	}
+	if _, err := snapshot.Create(r.Context(), l.DB, s.ID); err != nil {
+		l.Log.Error("buat snapshot", "survei", s.ID, "err", err)
+		l.renderErr(w, r, 500, "Snapshot gagal dibuat.")
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/survei/%d#snapshot", s.ID), http.StatusSeeOther)
 }
