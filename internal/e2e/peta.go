@@ -177,14 +177,20 @@ func (e *env) checkSurveiDasbor(ctx context.Context, t *tab, sid string, shots *
 		return
 	}
 	t.setPhase("survei")
-	var id int64
-	if err := e.pool.QueryRow(ctx, `INSERT INTO surveys (title, description, channels) VALUES ('Survei E2E banjir', 'Dari sesi E2E', '{news,youtube}') RETURNING id`).Scan(&id); err != nil {
-		r.Add("dasbor survei: peta + entitas", false, "", "", "buat survei: "+err.Error())
+	if code, err := t.navigate(e.base + "/pencarian/" + sid); err != nil || code != 200 {
+		r.Add("promosi sesi menjadi survei", false, fmt.Sprint(code), "200", errStr(err))
 		return
 	}
-	if _, err := e.pool.Exec(ctx, `INSERT INTO survey_posts (survey_id, post_pk)
-		SELECT DISTINCT $1::bigint, ri.post_pk FROM run_items ri JOIN collection_runs cr ON cr.id = ri.run_id WHERE cr.search_session_id = $2`, id, sid); err != nil {
-		r.Add("dasbor survei: peta + entitas", false, "", "", "isi survei: "+err.Error())
+	_, err := evalJS[bool](t.ctx, `(() => {const b=document.querySelector('button[hx-post$="/promote"]'); if(!b) return false; b.click(); return true;})()`, 3*time.Second, false)
+	if err == nil {
+		_, err = waitJS(t.ctx, `!!document.querySelector('#aksi-pesan a[href^="/survei/"]')`, 12*time.Second)
+	}
+	var id int64
+	if err == nil {
+		err = e.pool.QueryRow(ctx, "SELECT promoted_survey_id FROM search_sessions WHERE id=$1", sid).Scan(&id)
+	}
+	r.Add("promosi sesi menjadi survei", err == nil && id > 0, fmt.Sprint(id), "ID survei", errStr(err))
+	if err != nil || id == 0 {
 		return
 	}
 	url := fmt.Sprintf("%s/survei/%d", e.base, id)
