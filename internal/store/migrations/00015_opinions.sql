@@ -28,4 +28,3 @@ DROP VIEW llm_opinion_inputs;
 DROP TABLE llm_opinions;
 DROP TABLE llm_opinion_runs;
 ALTER TABLE surveys ALTER COLUMN gpu_hours_budget DROP DEFAULT;
-
