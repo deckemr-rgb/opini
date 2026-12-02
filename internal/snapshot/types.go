@@ -17,10 +17,13 @@ type Row struct {
 }
 
 type Manifest struct {
-	Gate     string `json:"gerbang"`
-	ID       int64  `json:"id"`
-	SurveyID int64  `json:"survey_id"`
-	Count    int    `json:"post_count"`
-	SHA256   string `json:"sha256"`
-	Codebook string `json:"codebook"`
+	ValidationVersion int      `json:"validation_version,omitempty"`
+	ValidationAlpha   *float64 `json:"validation_alpha,omitempty"`
+	ValidationF1      *float64 `json:"validation_f1,omitempty"`
+	Gate              string   `json:"gerbang"`
+	ID                int64    `json:"id"`
+	SurveyID          int64    `json:"survey_id"`
+	Count             int      `json:"post_count"`
+	SHA256            string   `json:"sha256"`
+	Codebook          string   `json:"codebook"`
 }
