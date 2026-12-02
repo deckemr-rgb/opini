@@ -16,6 +16,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
@@ -75,6 +76,7 @@ func mainWorkers(d *Deps) *river.Workers {
 	river.AddWorker(ws, &enrichWorker{d: d})
 	river.AddWorker(ws, &linkResolveWorker{d: d})
 	river.AddWorker(ws, &transcriptWorker{d: d})
+	addStub[OpinionArgs](ws, 3*time.Minute, "opini-gpu", d.Log)
 	addStub[SentimentArgs](ws, sentimentTimeout, "opini-gpu", d.Log)
 	addStub[EmbedArgs](ws, embedTimeout, "opini-gpu", d.Log)
 	addStub[NERArgs](ws, nerTimeout, "opini-gpu", d.Log)
@@ -98,4 +100,13 @@ func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedA
 	addStub[LinkResolveArgs](ws, linkResolveTimeout, "opini.exe", log)
 	addStub[TranscriptArgs](ws, transcriptTimeout, "opini.exe", log)
 	return ws
+}
+
+// jobSnoozes membaca jumlah snooze job dari metadata River (`snoozes`).
+func jobSnoozes(meta []byte) int {
+	var m struct {
+		Snoozes int `json:"snoozes"`
+	}
+	_ = json.Unmarshal(meta, &m)
+	return m.Snoozes
 }

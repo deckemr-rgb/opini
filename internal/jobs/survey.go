@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,16 +25,7 @@ var TranscriptFinalStatuses = []string{"ok", "terlalu_panjang", "tidak_tersedia"
 
 // CreateSurvey membuat survei berstatus aktif dan mengembalikan id-nya.
 func CreateSurvey(ctx context.Context, pool *pgxpool.Pool, title, description string) (int64, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return 0, errors.New("judul survei wajib")
-	}
-	var id int64
-	if err := pool.QueryRow(ctx, `INSERT INTO surveys (title, description, status) VALUES ($1, $2, 'aktif') RETURNING id`,
-		title, description).Scan(&id); err != nil {
-		return 0, fmt.Errorf("buat survei: %w", err)
-	}
-	return id, nil
+	return CreateBudgetSurvey(ctx, pool, title, description, DefaultOpinionHours)
 }
 
 // AddSessionsToSurvey memasukkan semua post hasil run sesi pencarian sids ke survei (survey_posts,
@@ -54,6 +44,17 @@ func AddSessionsToSurvey(ctx context.Context, pool *pgxpool.Pool, keys *pseudo.K
 		return 0, fmt.Errorf("mulai transaksi: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	n, err := addSessionMembers(ctx, tx, keys, surveyID, sids, platforms)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func addSessionMembers(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, surveyID int64, sids, platforms []string) (int64, error) {
 	// Lock each finished session in a stable order before transferring its scope.
 	rows, err := tx.Query(ctx, `SELECT id::text FROM search_sessions WHERE id = ANY($1::uuid[])
 AND status <> 'berjalan' AND (promoted_survey_id IS NULL OR promoted_survey_id = $2)
@@ -133,9 +134,6 @@ SELECT $1, pk, hash FROM unnest($2::bigint[], $3::bytea[]) AS v(pk,hash) ON CONF
 	}
 	if _, err := tx.Exec(ctx, `UPDATE search_sessions SET promoted_survey_id = $1 WHERE id = ANY($2::uuid[])`, surveyID, sids); err != nil {
 		return 0, fmt.Errorf("tandai sesi dipromosikan: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit: %w", err)
 	}
 	return n + k, nil
 }

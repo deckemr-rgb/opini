@@ -24,6 +24,7 @@ import (
 
 	"github.com/opini-riset/opini/internal/config"
 	"github.com/opini-riset/opini/internal/gpuown"
+	"github.com/opini-riset/opini/internal/llm"
 	"github.com/opini-riset/opini/internal/nlp"
 )
 
@@ -36,15 +37,6 @@ type sentimentWorker struct {
 }
 
 func (w *sentimentWorker) Timeout(*river.Job[SentimentArgs]) time.Duration { return sentimentTimeout }
-
-// jobSnoozes membaca jumlah snooze job dari metadata River (`snoozes`).
-func jobSnoozes(meta []byte) int {
-	var m struct {
-		Snoozes int `json:"snoozes"`
-	}
-	_ = json.Unmarshal(meta, &m)
-	return m.Snoozes
-}
 
 func (w *sentimentWorker) Work(ctx context.Context, job *river.Job[SentimentArgs]) error {
 	if SentimentExpired(job.CreatedAt, time.Now()) {
@@ -322,6 +314,11 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	// Semua kind terdaftar (collect/thumbs/enrich/linkresolve sebagai stub) agar rescuer leader tidak
 	// membuang job opini.exe yang macet (workers_stub.go, P/K-02).
 	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, ner, log)
+	ow := &opinionWorker{db: pool, client: llm.New(cfg.OllamaURL, 100*time.Second), probe: probe}
+	if own != nil {
+		ow.gate = own
+	}
+	river.AddWorker(workers, ow)
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:     riverLogger(log),
 		Workers:    workers,

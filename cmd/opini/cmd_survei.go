@@ -41,6 +41,7 @@ func runSurveiBuat(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("survei buat", flag.ContinueOnError)
 	judul := fs.String("judul", "", "judul survei")
 	desk := fs.String("deskripsi", "", "deskripsi")
+	hours := fs.Float64("jam-gpu", jobs.DefaultOpinionHours, "anggaran analisis LLM dalam jam GPU")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -49,10 +50,11 @@ func runSurveiBuat(ctx context.Context, args []string) error {
 		return err
 	}
 	defer done()
-	id, err := jobs.CreateSurvey(ctx, pool, *judul, *desk)
+	id, err := jobs.CreateBudgetSurvey(ctx, pool, *judul, *desk, *hours)
 	if err != nil {
 		return err
 	}
+	fmt.Fprintf(os.Stderr, "Anggaran %.2f jam GPU, perkiraan hingga %d post sampel.\n", *hours, int(*hours*jobs.OpinionRate))
 	fmt.Println(id)
 	return nil
 }
