@@ -377,3 +377,15 @@ model embedding (`embedding_model=None`): vektor e5 dari M3 dipakai ulang, jadi 
 
 Dipakai hanya oleh `scripts/ref/krippendorff_ref.py` (uv, cache `E:\uv\cache`) untuk memverifikasi
 `testdata/krippendorff_ref.json`; tidak ada dependensi Go baru.
+
+
+## Ekspor akademik M5
+
+| Dependensi | Versi | Sumber resmi | Lisensi |
+|---|---|---|---|
+| parquet-go | v0.33.0 | https://github.com/parquet-go/parquet-go/releases/tag/v0.33.0 | Apache-2.0 |
+| Excelize | v2.11.1 | https://github.com/qax-os/excelize/releases/tag/v2.11.1 | BSD-3-Clause |
+| pyreadstat | 1.3.8 | https://pypi.org/project/pyreadstat/1.3.8/ | Apache-2.0 |
+| pandas | 3.1.2 | https://pypi.org/project/pandas/3.1.2/ | BSD-3-Clause |
+
+Versi diperiksa 3 Desember 2026 melalui Go module proxy, metadata resmi PyPI dan lisensi distribusi. Lock Python berada di `workers/readstat/export.py.lock` (SHA-256 `4b285e5873ac5f1d3fc871c68b1b6eb6ab88f8fedb7238bb8aa1a0e035b05f0c`). Jalankan `uv sync --frozen --script workers/readstat/export.py` untuk menyiapkan worker konversi di cache E:.

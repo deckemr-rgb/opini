@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@source "../../internal/web/**/*.templ";
+@source "../../internal/**/*.templ";
 @source "../../web/static/js/**/*.js";
 @custom-variant dark (&:where(.dark, .dark *));
 
