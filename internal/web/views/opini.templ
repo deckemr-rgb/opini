@@ -1,0 +1,93 @@
+package views
+
+import "fmt"
+
+type OpinionRow struct {
+	PK                            int64
+	Stance, Claim, Demand, Reason string
+	Sarcasm                       bool
+}
+type OpinionGroup struct {
+	Stance string
+	Count  int
+	PK     int64
+	Claim  string
+}
+type OpinionPage struct {
+	Base, CSRF, Model, Hours, Prev, Next string
+	Survey, Started, Pending, Stopped    bool
+	Total, Done, Population              int
+	Rows                                 []OpinionRow
+	Groups                               []OpinionGroup
+}
+
+templ OpinionSurveyPage(p PageVM, vm OpinionPage) {
+	@Layout(p) {
+		<section class="section-card glass">
+			@OpinionSummary(vm)
+		</section>
+	}
+}
+
+templ OpinionSummary(vm OpinionPage) {
+	if vm.Survey {
+		<p>Anggaran { vm.Hours } jam GPU. Estimasi kapasitas mengacu pada tolok ukur SEA-LION E2B sebesar 6.193 post per jam.</p>
+	}
+	if vm.Started {
+		<section aria-label="Ringkasan opini dari sampel">
+			<h3 class="section-title">Ringkasan opini dari sampel</h3>
+			<p class="hint">{ fmt.Sprintf("%d dari %d post sampel sudah dianalisis. Populasi awal %d post. Model %s.",vm.Done,vm.Total,vm.Population,vm.Model) }</p>
+			if vm.Pending && vm.Survey {
+				<a href={ templ.URL(vm.Base) }>Perbarui hasil</a>
+			}
+			if vm.Pending && !vm.Survey {
+				<span hx-get={ vm.Base } hx-trigger="load delay:5s" hx-target="#ringkasan-ai">Menunggu antrean GPU.</span>
+			}
+			if vm.Stopped {
+				<p>Analisis belum mencakup seluruh sampel. Periksa anggaran dan pekerjaan GPU pada halaman Operasional.</p>
+			}
+			if vm.Done>0 {
+				<ul>
+					for _,g:=range vm.Groups {
+						<li>
+							<strong>{ fmt.Sprintf("%d post %s", g.Count,g.Stance) }</strong>
+							if g.Claim!="" {
+								<span>{ " · "+g.Claim }</span>
+							}
+							<a href={ templ.URL(fmt.Sprintf("%s/%d", vm.Base, g.PK)) } target="_blank" rel="noopener">{ fmt.Sprintf("[p:%d]",g.PK) }</a>
+						</li>
+					}
+				</ul>
+				<details>
+					<summary>Lihat hasil per post</summary>
+					<ul>
+						for _,x:=range vm.Rows {
+							<li>
+								<strong>{ x.Stance }</strong>
+								if x.Claim!="" {
+									<span>{ " · "+x.Claim }</span>
+								}
+								if x.Demand!="" {
+									<span>{ " · Tuntutan: "+x.Demand }</span>
+								}
+								if x.Sarcasm {
+									<span>· Indikasi sarkasme</span>
+								}
+								<a href={ templ.URL(fmt.Sprintf("%s/%d", vm.Base, x.PK)) } target="_blank" rel="noopener">{ fmt.Sprintf("[p:%d]",x.PK) }</a>
+								<small>{ x.Reason }</small>
+							</li>
+						}
+					</ul>
+					if vm.Prev!="" {
+						<a href={ templ.URL(vm.Prev) }>Sebelumnya</a>
+					}
+					if vm.Next!="" {
+						<a href={ templ.URL(vm.Next) }>Berikutnya</a>
+					}
+				</details>
+			}
+		</section>
+	} else if vm.Survey {
+		<form method="post" action={ templ.URL(vm.Base) }><input type="hidden" name="csrf" value={ vm.CSRF }/><button class="btn btn-primary" type="submit">Analisis sampel dengan AI</button></form>
+	}
+}

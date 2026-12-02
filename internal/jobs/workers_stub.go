@@ -16,6 +16,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
@@ -76,6 +77,7 @@ func mainWorkers(d *Deps) *river.Workers {
 	river.AddWorker(ws, &enrichWorker{d: d})
 	river.AddWorker(ws, &linkResolveWorker{d: d})
 	river.AddWorker(ws, &transcriptWorker{d: d})
+	addStub[OpinionArgs](ws, 3*time.Minute, "opini-gpu", d.Log)
 	addStub[SentimentArgs](ws, sentimentTimeout, "opini-gpu", d.Log)
 	addStub[EmbedArgs](ws, embedTimeout, "opini-gpu", d.Log)
 	addStub[NERArgs](ws, nerTimeout, "opini-gpu", d.Log)
@@ -85,12 +87,17 @@ func mainWorkers(d *Deps) *river.Workers {
 // gpuWorkers set worker opini-gpu: worker sentiment, embed (+ ner bila tidak nil) asli + stub untuk semua
 // kind milik opini.exe. ner nil (mis. model NER belum diekspor) → nerUnavailableWorker: job ditunda, tidak
 // dibuang, dan job yang melewati NERJobTTL diselesaikan agar antrean tidak menumpuk tanpa batas.
-func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedArgs], ner river.Worker[NERArgs], log *slog.Logger, brief ...river.Worker[BriefArgs]) *river.Workers {
+func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedArgs], ner river.Worker[NERArgs], log *slog.Logger, brief river.Worker[BriefArgs], opinion river.Worker[OpinionArgs]) *river.Workers {
 	ws := river.NewWorkers()
-	if len(brief) > 0 {
-		river.AddWorker(ws, brief[0])
+	if brief != nil {
+		river.AddWorker(ws, brief)
 	} else {
 		addStub[BriefArgs](ws, briefTimeout, "opini-gpu", log)
+	}
+	if opinion != nil {
+		river.AddWorker(ws, opinion)
+	} else {
+		addStub[OpinionArgs](ws, 3*time.Minute, "opini-gpu", log)
 	}
 	river.AddWorker(ws, sentiment)
 	river.AddWorker(ws, embed)
@@ -104,4 +111,13 @@ func gpuWorkers(sentiment river.Worker[SentimentArgs], embed river.Worker[EmbedA
 	addStub[LinkResolveArgs](ws, linkResolveTimeout, "opini.exe", log)
 	addStub[TranscriptArgs](ws, transcriptTimeout, "opini.exe", log)
 	return ws
+}
+
+// jobSnoozes membaca jumlah snooze job dari metadata River (`snoozes`).
+func jobSnoozes(meta []byte) int {
+	var m struct {
+		Snoozes int `json:"snoozes"`
+	}
+	_ = json.Unmarshal(meta, &m)
+	return m.Snoozes
 }

@@ -231,7 +231,7 @@ templ HasilPage(p PageVM, vm HasilVM) {
 						@HasilIsuCard(vm.ID, vm.IssuesActive, vm.Issues, vm.IssuesPending)
 					</div>
 				</div>
-				@hasilRail(vm)
+				@hasilRail(p, vm)
 			</div>
 		</div>
 	}
@@ -370,7 +370,7 @@ templ hasilGaleriKanal(sid string, c HasilChannelVM) {
 	</section>
 }
 
-templ hasilRail(vm HasilVM) {
+templ hasilRail(p PageVM, vm HasilVM) {
 	<div class="col-rail">
 		@RailSection("Sentimen terkoreksi", "", "Koreksi kuantifikasi ACC dari anotasi manusia, CI 95% bootstrap per penulis.") {
 			@ValidasiPanel(vm.Validasi)
@@ -392,18 +392,24 @@ templ hasilRail(vm HasilVM) {
 		}
 		@RailSection("Tindakan", "", "") {
 			<div class="flex flex-col gap-2">
-				<button type="button" class="btn btn-primary" hx-post={ "/api/search/" + vm.ID + "/promote" } hx-target="#aksi-pesan" hx-swap="innerHTML">
-					@Icon("clipboard-list")
-					Simpan sebagai Survei
-				</button>
-				<a class="btn btn-secondary" href={ templ.SafeURL("/api/search/" + vm.ID + "/export.csv") } download>
-					@Icon("download")
-					Ekspor cepat CSV
-				</a>
-				<button type="button" class="btn btn-secondary" disabled title="Aktif mulai M5">
-					@Icon("sparkles")
-					Buat ringkasan AI (aktif mulai M5)
-				</button>
+				if p.User.Role == "admin" || p.User.Role == "peneliti" {
+					<label class="hint" for="jam-gpu">Anggaran analisis survei (jam GPU)</label>
+					<input id="jam-gpu" name="jam_gpu" hx-get={ "/api/search/" + vm.ID + "/ai-estimasi" } hx-trigger="load, change" hx-target="#estimasi-opini" type="number" value="0.25" min="0.01" max="24" step="0.01"/>
+					<p id="estimasi-opini" class="hint" aria-live="polite">Anggaran bawaan 0,25 jam GPU.</p>
+					<button type="button" class="btn btn-primary" hx-include="#jam-gpu" hx-post={ "/api/search/" + vm.ID + "/promote" } hx-target="#aksi-pesan" hx-swap="innerHTML">
+						@Icon("clipboard-list")
+						Simpan sebagai Survei
+					</button>
+					<a class="btn btn-secondary" href={ templ.SafeURL("/api/search/" + vm.ID + "/export.csv") } download>
+						@Icon("download")
+						Ekspor cepat CSV
+					</a>
+					<button type="button" class="btn btn-secondary" hx-post={ "/api/search/" + vm.ID + "/ai" } hx-target="#ringkasan-ai">
+						@Icon("sparkles")
+						Buat ringkasan AI
+					</button>
+					<section id="ringkasan-ai" aria-live="polite" hx-get={ "/api/search/" + vm.ID + "/ai" } hx-trigger="load"></section>
+				}
 				<p id="aksi-pesan" class="hint" role="status"></p>
 			</div>
 		}

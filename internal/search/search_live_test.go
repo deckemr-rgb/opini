@@ -566,7 +566,7 @@ func TestLiveIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("promote 501 & ekspor", func(t *testing.T) {
+	t.Run("promosi memerlukan CSRF dan ekspor admin", func(t *testing.T) {
 		req, _ := http.NewRequest("POST", e.ts.URL+"/api/search/"+e.sid+"/promote", nil)
 		req.AddCookie(&http.Cookie{Name: "opini_sesi", Value: e.admin})
 		resp, err := http.DefaultClient.Do(req)

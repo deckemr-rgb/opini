@@ -77,6 +77,13 @@ func Register(s *server.Server) {
 	m.Handle("POST /api/search", p(l.handleCreate))
 	m.Handle("GET /pencarian/{id}", p(l.handlePage))
 	m.Handle("GET /api/search/{id}/stream", p(l.handleStream))
+	m.Handle("GET /api/survei/{id}/ai", p(l.opinionSummary))
+	m.Handle("POST /api/survei/{id}/ai", p(l.opinionSummary))
+	m.Handle("GET /api/survei/{id}/ai/{pk}", p(l.opinionEvidence))
+	m.Handle("POST /api/search/{id}/ai", p(l.opinionSummary))
+	m.Handle("GET /api/search/{id}/ai-estimasi", p(l.opinionEstimate))
+	m.Handle("GET /api/search/{id}/ai", p(l.opinionSummary))
+	m.Handle("GET /api/search/{id}/ai/{pk}", p(l.opinionEvidence))
 	m.Handle("POST /api/search/{id}/promote", p(l.handlePromote))
 	m.Handle("GET /api/search/{id}/export.csv", p(l.handleExport))
 	m.Handle("GET /api/search/{id}/list", p(l.handleList))
@@ -310,18 +317,11 @@ func (l *Live) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handlePromote stub M1: 501.
-func (l *Live) handlePromote(w http.ResponseWriter, r *http.Request) {
-	if _, ok := l.session(w, r); !ok {
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusNotImplemented)
-	_, _ = w.Write([]byte("Simpan sebagai Survei tersedia di M2."))
-}
-
 // handleExport GET /api/search/{id}/export.csv (tanpa handle, url_public, masking — oleh ExportCSV).
 func (l *Live) handleExport(w http.ResponseWriter, r *http.Request) {
+	if !opinionRole(w, r) {
+		return
+	}
 	s, ok := l.session(w, r)
 	if !ok {
 		return
