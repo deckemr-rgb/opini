@@ -668,3 +668,121 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
 
 
 **Pemeriksaan integrasi 3 Desember.** Promosi mengunci sesi yang telah berhenti, mengisi pseudonim dalam scope survei dan menghapus kunci scope sesi dalam transaksi yang sama (ADR-001). Untuk mencampur hasil koleksi dengan fixture, jalankan `bench pg --tambah` dengan `OPINI_TEST_INSTANCE_KEY` yang sama dengan kunci ingest **instans uji**. Sesi pengujian lama yang dibuat memakai kunci acak sekali pakai hanya dipakai untuk pemeriksaan agregat. Pemeriksaan VRAM per batch juga memperhitungkan anggaran GPU terkonfigurasi. Pengukur latensi memakai persentil ke-95 dan mensyaratkan post beririsan dengan job batch tanpa ID sesi yang pernah dicoba.
+
+## ADR-M4-isu — Isu dari BERTopic: fit manual lewat CLI, penugasan centroid cosine di Go, kurasi ber-audit (2026-12-02)
+- **Konteks:** PROMPT M4 meminta `bertopic_fit.py` (sampel ≤ 200 ribu, seed tercatat), penugasan centroid di Go, kurasi
+  isu dengan `audit_log`, dan klaster isu aktif di halaman Pencarian. BERTopic butuh 6–10 GB RAM untuk 200 rb post
+  (KONSEP §8) dan tidak butuh GPU; embedding e5-small halfvec(384) sudah dihasilkan M3.
+- **Keputusan:**
+  - `opini isu fit [--survey N] [--seed 42] [--sample 200000]` mengekspor sampel deterministik
+    (`ORDER BY md5(post_pk:seed)`, teks dimasking `pseudo.Mask`) → `uv run --script ml/bertopic_fit.py` (dependensi
+    PEP 723 terkunci di `ml/bertopic_fit.py.lock`) → impor dalam SATU transaksi: `topic_runs` (seed, sample_n,
+    params, versi pustaka, model_id), `topics` (label c-TF-IDF, keyword, centroid, `min_similarity`), satu `issues`
+    per topik, `post_topics` sampel, dan `audit_log` `isu.fit_impor`. Fit dijalankan manual (bukan job River): proses
+    CPU berat dan jarang, tidak menyentuh GPU/aturan pemilik tunggal GPU (M3) sama sekali.
+  - Embedding TIDAK dihitung ulang: `embedding_model=None` + vektor e5 M3. Centroid = rata-rata vektor e5 ter-normalisasi
+    L2 anggota topik di ruang ASLI (bukan UMAP) agar penugasan Go berada di ruang yang sama. Ambang outlier per topik
+    = persentil 5% kemiripan anggota sampel (`min_similarity`); di bawahnya post = topic_id −1 (tetap dicatat agar
+    tidak diproses ulang).
+  - Penugasan post baru: `internal/isu.Assigner` (cosine, float64, seri → topic_id terkecil; deterministik, tanpa GPU)
+    dijalankan loop latar di worker (`isu.Loop`, tiap 15 s, `pg_try_advisory_xact_lock` → satu pelaksana antarproses):
+    post sesi pencarian ≤ 24 jam lebih dulu, lalu sapuan bertahap per rentang post_pk. `opini isu assign` untuk
+    penugasan penuh sekali jalan.
+  - Satu run `aktif` per cakupan (indeks unik parsial pada `COALESCE(survey_id,0)`); run global (survey_id NULL)
+    dipakai halaman Pencarian. Run lama diarsipkan, tidak dihapus (reproduksi).
+  - Kurasi (`/isu`, peran admin & peneliti; coder hanya membaca): ubah nama, sembunyikan/tampilkan, gabung (topik isu
+    asal dipindah ke isu tujuan, asal ditandai `merged_into` + hidden). Setiap perubahan + baris `audit_log`
+    (`isu.ubah_nama|sembunyikan|tampilkan|gabung|run_aktif`, detail lama/baru/topik dipindah) dalam transaksi yang
+    sama. Aksi tanpa perubahan (nama sama) tidak menulis audit.
+  - Halaman Pencarian: `stats.issues` (12 isu teratas sesi, run global aktif, tanpa isu tersembunyi/tergabung) +
+    `issues_pending` + `issues_active` ikut dihitung setiap stats (murah). ChartCard "Klaster isu" (bar) + chip isu;
+    klik batang/chip memuat `GET /api/search/{id}/isu/{issue}` (≤ 48 kartu terbaru sesi untuk isu itu).
+- **Konsekuensi:** Isu baru hanya muncul setelah peneliti menjalankan `opini isu fit`; sebelum itu kartu menampilkan
+  petunjuk. Post tanpa embedding (M3 belum memproses) dihitung sebagai "menunggu embedding". Bila model embedding
+  diganti, run lama tidak lagi menugaskan post baru (model_id berbeda) → fit ulang.
+## ADR-M4-sampling-validasi — Desain sampel validasi: SRSWOR prevalensi + SRSWOR per strata kanal × bahasa × kelas (2026-12-02)
+- **Konteks:** PROMPT M4 meminta sampling validasi acak + berstrata (kanal × bahasa × kelas) dengan `inclusion_prob`;
+  KONSEP §7 gerbang "≥ 100–150 per strata kanal, plus sampel acak untuk prevalensi". Skema awal (`validation_samples`)
+  tidak menyimpan desain, seed, atau ringkasan strata, dan tidak punya kunci unik.
+- **Keputusan:**
+  - Tabel baru `validation_batches` (seed, desain + ringkasan strata `{stratum, N, n, prob}` di jsonb, `frame_n`,
+    versi kodebuku, `ls_project_id`, status). `validation_samples` mendapat FK ke batch, CHECK `0 < π ≤ 1`, unik
+    `(batch_id, tujuan, post_pk)`, dan `ls_task_id`. Batch tidak pernah ditimpa (bukti metodologi).
+  - Kerangka = post survei `inclusion_status='masuk'` yang punya teks/judul. Stratum = `platform|lang|kelas`; kelas =
+    label model TERBARU untuk task (opsional dibatasi `model_id`); bahasa kosong → `und`, tanpa label → `tanpa_label`.
+  - Prevalensi: acak sederhana tanpa pengembalian n dari N → π = n/N. Strata: SRSWOR di setiap stratum; alokasi
+    `sama` (n_h = min(m, N_h), bawaan CLI untuk target 100–150 per strata) atau `proporsional` (metode sisa terbesar,
+    Σn_h tepat, opsional minimum per stratum). π_h = n_h/N_h disimpan per baris; bobot analisis = 1/π.
+  - Post yang terpilih di kedua sampel disimpan dua baris (tujuan berbeda, π masing-masing) tetapi dikirim sebagai
+    SATU tugas anotasi.
+  - Deterministik: kerangka diurutkan `post_pk`, RNG PCG(seed, fnv(aliran)); aliran per stratum sehingga stratum baru
+    tidak menggeser sampel stratum lain. Seed bawaan dari crypto/rand, dicetak dan disimpan.
+- **Konsekuensi:** Estimator Horvitz–Thompson tepat (Σ1/π = N_h, diuji). Kelas strata bergantung pada model saat batch
+  dibuat (dicatat lewat `model_id`/waktu batch); label model yang berubah kemudian tidak mengubah batch lama.
+
+## ADR-M4-label-studio — Label Studio lokal: image ter-pin digest, data di E:, token legacy lokal dari setup (2026-12-02)
+- **Konteks:** PROMPT M4 meminta profil `annotate` dengan API impor/ekspor, tanpa login pihak ketiga. Label Studio
+  1.23.2 (source `jwt_auth/models.py`) mematikan token legacy secara bawaan untuk organisasi baru dan menganjurkan
+  Personal Access Token (JWT) yang hanya bisa dibuat lewat UI setelah login.
+- **Keputusan:**
+  - Compose `label-studio`: `heartexlabs/label-studio:1.23.2@sha256:afcc…4e12`, bind `127.0.0.1:8081`, data di
+    `E:\opini-data\labelstudio` (bind mount; SQLite kecil), `mem_limit 1536m`, signup tanpa tautan dimatikan,
+    telemetri dimatikan, healthcheck `/health/`. Volume bernama `opini-labelstudio` (belum pernah dipakai) dihapus
+    dari compose (volume Docker tidak disentuh).
+  - `.\tasks.ps1 annotate-up` menulis `secrets\labelstudio.env` sekali (ACL dikunci, nilai tidak dicetak):
+    `LABEL_STUDIO_USERNAME=admin@opini.local`, sandi acak 24 karakter, `LABEL_STUDIO_USER_TOKEN` 40 hex acak. Start
+    pertama `label-studio start --enable-legacy-api-token` membuat admin + token itu (`server.py _create_user`) dan
+    organisasi dengan token legacy aktif. Klien Go (`internal/labelstudio`) membaca token dari berkas itu
+    (`Authorization: Token …`) dan juga menerima PAT (JWT → `/api/token/refresh/` → Bearer).
+  - Klien hanya mau host loopback (kecuali `AllowRemote`), tidak mengikuti redirect, dan tidak pernah memasukkan
+    token ke pesan galat.
+  - Tugas ke coder: teks dimasking (`pseudo.Mask`) + `@mention` → `@[akun]`, `url_public` tanpa handle, kanal ·
+    bahasa; tanpa `author_pk`/handle. Konfigurasi Choices memakai `alias` sehingga ekspor berisi label kanonis
+    (`pos/neu/neg`). `maximum_annotations` = overlap coder (bawaan 2) untuk α Krippendorff.
+  - Coder: tabel `coders` (user Opini ↔ `ls_user_id`, peran `coder|adjudikator`). Anotasi diambil ke `annotations`
+    (`source='labelstudio'`, `batch_id`, `ls_annotation_id`, `lead_time_s`); adjudikator → `is_adjudicated=true`.
+    Anotasi dari pengguna LS yang belum dipetakan dilewati dan dilaporkan (tidak dibuat pengguna otomatis).
+- **Konsekuensi:** Kredensial LS ada di `env_file` sehingga terlihat lewat `docker inspect` di mesin lokal (sama
+  seperti Postgres). Token legacy berlaku sampai dirotasi dari UI LS; bila dirotasi, perbarui `secrets\labelstudio.env`
+  atau set `OPINI_LABELSTUDIO_TOKEN`. Akun coder di LS dibuat admin dari UI LS (undangan), lalu dipetakan dengan
+  `opini validasi coder --user <nama> --ls-user-id <id>` (`opini validasi ls-users` menampilkan id).
+
+## ADR-M4-gerbang-validasi — Statistik validasi, koreksi ACC, bootstrap per penulis, dan gerbang publikasi (2026-12-02)
+- **Konteks:** PROMPT M4 dan KONSEP §8 mewajibkan α Krippendorff, F1 per kanal/bahasa, koreksi kuantifikasi ACC/PACC,
+  bootstrap per penulis, dan gerbang α (≥ 0,80 terbit, 0,667–0,80 tentatif, < 0,667 blokir). UI harus menampilkan
+  sentimen terkoreksi + CI + status gerbang secara jujur, termasuk saat belum ada anotasi.
+- **Keputusan:**
+  - Paket murni `internal/analysis` (tanpa DB, deterministik per seed): `KrippendorffAlpha` (nominal/ordinal, matriks
+    koinsidensi Krippendorff 2011), `Confusion`/`MacroF1` (konvensi sklearn `average="macro"`, `zero_division=0`,
+    kelas yang tidak muncul di emas maupun prediksi tidak dihitung), `EvalByGroup` (kanal × bahasa + agregat "*"),
+    `Quantify` (ACC dengan prediksi keras; PACC dengan posterior bila tersedia), `BootstrapClusters`, `Gate`.
+  - Nilai referensi: contoh baku Krippendorff (2011) §C (nominal .743, ordinal .815) + 12 kasus acak yang dihitung
+    paket PyPI `krippendorff==0.8.1` (`testdata/krippendorff_ref.json`, diverifikasi ulang dengan
+    `scripts/ref/krippendorff_ref.py`); macro-F1 dicocokkan dengan angka sklearn; persentil dengan numpy tipe 7; ACC
+    biner dengan rumus Forman (p̂ = (q − fpr)/(tpr − fpr)).
+  - ACC multikelas: inversi eksak Mᵀp = q; bila singular atau di luar simpleks → kuadrat terkecil terkendala pada
+    simpleks (gradien terproyeksi, setara QuaPy "optim"), ditandai "solusi dibatasi ke simpleks" di UI.
+    Halaman hasil memakai ACC karena label sentimen yang tersimpan adalah label keras; PACC tersedia di paket untuk
+    model yang menyimpan posterior.
+  - Bootstrap per penulis: unit resampling = `author_hash` scope (ADR-001; post tanpa hash = klaster sendiri), data
+    test dan validasi diresampel independen tiap replikasi, CI persentil 95%, B = 1.000, seed 20261202 (dicetak di UI).
+  - Gerbang: α (nominal, label coder non-adjudikasi) menentukan status dasar. Syarat lain KONSEP §8 yang belum
+    terpenuhi (macro-F1 agregat/per kanal < target, sampel tervalidasi per kanal < 100) hanya **menurunkan** terbit →
+    tentatif dan dicatat sebagai alasan, tidak pernah menaikkan. Target macro-F1 baku 0,70 sampai kodebuku menetapkan.
+    Tanpa anotasi → "Belum divalidasi" (satu kueri EXISTS, aman tiap render). α tak terdefinisi → tetap "belum".
+  - Label emas = anotasi adjudikasi bila ada, selain itu mayoritas tunggal; seri tanpa adjudikasi tidak dipakai.
+  - UI: panel rail "Sentimen terkoreksi" di halaman hasil (`views.ValidasiPanel`). Angka terkoreksi + CI hanya tampil
+    bila status terbit/tentatif; status blokir menampilkan α/F1 dan alasan tanpa angka terkoreksi; galat hitung
+    ditampilkan sebagai "Status validasi gagal dihitung", bukan "belum divalidasi". `validasi.Scope{SurveyID}` sudah
+    dipakai pada dasbor survei dan menampilkan panel yang sama.
+- **Konsekuensi:** Angka terkoreksi tidak pernah tampil tanpa badge gerbang. CI bootstrap B = 1.000 dihitung saat render
+  halaman hasil bila ada anotasi (puluhan–ratusan ms untuk ribuan post); bila menjadi berat, pindahkan ke job River +
+  cache per sesi. `krippendorff==0.8.1` berlisensi GPL-3.0 tetapi hanya dipakai sebagai alat verifikasi pengembang,
+  tidak ditautkan atau didistribusikan bersama binary.
+
+
+### Integrasi M4, 3 Desember 2026
+
+Migrasi 00011 menambah kurasi isu. Migrasi 00012 menambah batch validasi dan anotasi Label Studio. Satu post dapat menjadi anggota beberapa survei, dan seorang coder dapat memberi label yang berbeda di setiap batch. Kunci unik anotasi mencakup batch, post, tugas, coder, dan peran adjudikasi. Pembacaan validasi memilih anotasi dari survei terkait dan satu suara terbaru per coder. Anotasi manual lama tanpa batch tetap berlaku pada post aslinya. Sesi pencarian dapat menggunakan anotasi batch dari survei hasil promosinya.
+
+Perhitungan ACC memakai pasangan prediksi dan label emas pada post yang masuk sampel acak prevalensi untuk survei dan tugas tersebut. Sampel berstrata tetap tersedia untuk pemeriksaan kesepakatan dan F1. Pengambilan ulang ekspor lengkap dari Label Studio memperbarui anotasi dalam transaksi per batch, termasuk mencabut anotasi yang telah dihapus atau dibatalkan.

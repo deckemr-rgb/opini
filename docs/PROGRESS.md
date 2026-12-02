@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**3 Desember 2026 ? Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
+
 **3 Desember 2026 — Uji terima M3.** Bukti pengukuran 2 Desember telah direkonsiliasi di `docs/BENCH.md`. Survei melewati 10.000 post teranalisis penuh. Review lanjutan memeriksa hash penulis per survei, anggaran VRAM dan keserempakan batch dalam pengukur latensi.
 **M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014).
 
@@ -12,6 +14,11 @@ Mode Riset (antrean `collect_riset`, bukti 7 hari 1.178 item unik, 0 duplikat), 
 geoparse (`internal/geo`, 38 provinsi + 514 kab/kota), sentimen live GPU, Explorer dasar, proksi gambar anti-SSRF.
 Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test regresi (4 branch, digabung 19.00).
 
+**M4 Isu (branch `wt/m4-isu`, 2026-12-02, ADR-M4-isu):** `ml/bertopic_fit.py` (BERTopic 0.17.4, embedding e5 M3
+dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 topik, 0 outlier, 3,5 menit CPU),
+`opini isu fit|assign|list|aktifkan`, penugasan centroid cosine di Go (loop worker, advisory lock), halaman kurasi
+`/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
+
 ## 2. Langkah berikutnya
 1. Verifikasi perbaikan uji terima M3, lalu integrasikan cabang M4 isu, sampling dan statistik.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
@@ -20,15 +27,21 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 
 ## 3. Menunggu pengguna
 - [MANUAL, M2] Akun media sosial cadangan (X, TikTok, Instagram, Facebook) → `opini account add --platform … --label …` atau form di Operasional; lalu `uv sync --frozen` per `workers/<kanal>` dan `npm ci` di `workers/playstore`. Tanpa ini kanal tsb. `belum_tersedia`/gagal login.
+- [MANUAL, M4] Setelah embedding e5 (M3) terisi di DB utama: `.\bin\opini.exe isu fit` (run global, ±6–10 GB RAM untuk
+  200 rb post, CPU), lalu kurasi di `/isu`. Sebelum itu kartu "Klaster isu" menampilkan petunjuk.
 - [MANUAL] Buat admin: `.inopini.exe user add --username admin --role admin` (kata sandi diketik sendiri).
 - [MANUAL] (c) NVIDIA Control Panel → CUDA – Sysmem Fallback Policy = Prefer No Sysmem Fallback.
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)
   karena masuk sleep lalu gagal bangun (Kernel-Power 41, SleepInProgress=5); atur sleep "Never" saat dicolok.
 - [MANUAL] `.	asks.ps1 gpu-up` dengan image `opini-gpu:r2` (container GPU tanpa OPINI_INSTANCE_KEY; kode r2).
 - [MANUAL] (e) Ollama `OllamaSetup.exe /DIR="E:Ollama"` (untuk M0b(3) & M5).
+- [MANUAL, M4] `.\tasks.ps1 annotate-up` (Label Studio lokal 127.0.0.1:8081, token di secrets\labelstudio.env), buat akun
+  coder dari UI LS, petakan `opini validasi coder --user <nama> --ls-user-id <id>`; lalu `opini validasi sampel|kirim|ambil`.
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+2026-12-03 ? M4 di worktree integrasi: `opini e2e` fixture 34 lulus, 0 gagal, termasuk gerbang dasbor survei dan axe terang/gelap. `node --test tests/js/isu.test.mjs` 4 lulus; pytest BERTopic 7 lulus. Fit riil pada 900 vektor sintetis dengan seed 42 menghasilkan 3 topik, 900 penugasan dan 0 outlier. Log lokal ada di `E:/opini-data/logs/m4-integrasi-*`.
+
 3 Desember 2026, pemeriksaan M3 pada DB uji dan build native:
 - E2E fixture pada build M3 lulus 33/33 dalam 2 menit 2 detik. Uji seluruh paket menemukan pemeriksaan antrean Whisper yang peka terhadap perbedaan jam host dan DB. Setelah perbaikan, dua putaran TestTranskripDB lulus (19,913 s).
 - `opini bench sentimen-live` pada DB uji tersimpan: 7 sesi dan 349 post layak selama batch, 349 berlabel, p95 7,77 detik, maksimum 155,12 detik.
@@ -73,6 +86,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 
 ## 6. Riwayat milestone
 - 2026-12-02 — M2 bagian tanpa akun digabung: 8 branch (runner, playstore, x, tiktok, ig, fb, import, ops), migrasi 00007→00006, ADR M2 dinomori 017–022; build/vet/staticcheck/test penuh + E2E fixture (lihat §4).
+- 2026-12-02 — M4 statistik (wt/m4-stat): α Krippendorff nominal/ordinal (cocok Krippendorff 2011 + 12 kasus `krippendorff==0.8.1`), F1 per kanal/bahasa, ACC/PACC, bootstrap per penulis, gerbang 0,80/0,667; panel "Sentimen terkoreksi" + badge gerbang di halaman hasil (ADR-M4-gerbang-validasi). Halaman survei tinggal memanggil `validasi.Hitung` dengan `Scope{SurveyID}`.
 - 2026-12-02 00.10 — M0b selesai (tag m0b-done): e5 16× CPU, SEA-LION E2B 6.193 klasifikasi/jam, whisper turbo 39× real-time, Postgres 1 juta post (FTS p95 hangat 0,12 s setelah ADR-015), RAM puncak +0,6 GiB, uji 30 menit lulus; Google News 20/20 ter-resolve (ADR-016).
 - 2026-12-01 19.05 — M1 selesai (tag m1-done): review r2 (25 temuan) → 4 agen perbaikan (riset, telegram, gpu-jobs, geo) → merge + test penuh + E2E 25/25. Dua kali terputus karena laptop sleep.
 - 2026-12-01 03.27 — Sentimen live GPU (opini-gpu, antrean gpu) + E2E --gpu 27/27; status header via detak; deck presentasi & DEMO.md.

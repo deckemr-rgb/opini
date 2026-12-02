@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/opini-riset/opini/internal/ingest"
+	"github.com/opini-riset/opini/internal/isu"
 )
 
 // Sentiment proporsi label sentimen (pos/neu/neg = pecahan dari post berlabel) + jumlah pending.
@@ -75,6 +76,11 @@ type Stats struct {
 	Hours         [][3]int `json:"hours"`
 	UniqueSources int      `json:"unique_sources"`
 	Engagement    int64    `json:"engagement"`
+	// Klaster isu (M4): isu teratas run topik global aktif untuk post sesi; IssuesPending post sesi yang
+	// belum ditugaskan (menunggu embedding/penugasan centroid); IssuesActive false = belum ada run aktif.
+	Issues        []isu.IssueCount `json:"issues"`
+	IssuesPending int              `json:"issues_pending"`
+	IssuesActive  bool             `json:"issues_active"`
 }
 
 // sessionPosts CTE: post unik sesi (run_items → collection_runs.search_session_id).
@@ -82,6 +88,9 @@ const sessionPosts = `sp AS (SELECT DISTINCT ri.post_pk FROM run_items ri
   JOIN collection_runs cr ON cr.id = ri.run_id WHERE cr.search_session_id = $1::uuid)`
 
 const statsCacheTTL = 2 * time.Second
+
+// isuStatsLimit jumlah isu teratas di stats.issues (kartu "Klaster isu").
+const isuStatsLimit = 12
 
 type cachedStats struct {
 	at time.Time
@@ -283,6 +292,7 @@ func computeStats(ctx context.Context, db *pgxpool.Pool, sid string) (Stats, err
 		ByChannel: map[string]int{}, SentimentByChannel: map[string]Sentiment{}, Timeline: []Pair{},
 		TimelineByChannel: map[string][]Pair{}, TopTerms: []Pair{}, TopHashtags: []Pair{}, TopEntities: []Pair{},
 		TopEntitiesTyped: []TopEntity{}, TopDomains: []Pair{}, TopLinks: []TopLink{}, TopVideos: []TopVideo{}, Regions: map[string]int{}, Hours: [][3]int{},
+		Issues: []isu.IssueCount{},
 	}
 	wrap := func(what string, err error) error { return fmt.Errorf("stats %s sesi %s: %w", what, sid, err) }
 
@@ -354,6 +364,19 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 		if err := statsEntitas(gctx, db, sid, &ent); err != nil {
 			return wrap("entitas", err)
 		}
+		return nil
+	})
+	// klaster isu (M4): murah (indeks post_topics_run_topic_idx), selalu dihitung karena penugasan
+	// centroid berjalan di latar dan bisa berubah tanpa post sesi berubah.
+	g.Go(func() error {
+		is, pending, active, err := isu.SessionIssues(gctx, db, sid, isuStatsLimit)
+		if err != nil {
+			return wrap("isu", err)
+		}
+		if is != nil {
+			s.Issues = is
+		}
+		s.IssuesPending, s.IssuesActive = pending, active
 		return nil
 	})
 	// video: bergantung juga pada post YouTube DI LUAR sesi (judul/gambar/view) → selalu dihitung

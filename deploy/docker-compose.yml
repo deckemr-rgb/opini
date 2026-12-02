@@ -139,16 +139,35 @@ services:
       - opini-4cat-logs:/usr/src/app/logs/
     command: ["sh", "docker/wait-for-backend.sh"]
 
-  # ===== Profil annotate: Label Studio =====
+  # ===== Profil annotate: Label Studio (ADR-M4-label-studio) =====
+  # Image resmi di-pin digest (indeks multi-arch 1.23.2, dicek 2026-12-02; lihat docs/VERSIONS.md).
+  # Nyalakan: .\tasks.ps1 annotate-up  (menulis secrets\labelstudio.env bila belum ada: email admin lokal,
+  # sandi, dan token API acak — tidak pernah dicetak). Start pertama membuat admin + token itu (label-studio
+  # server.py _create_user) dan mengaktifkan token legacy untuk organisasi (--enable-legacy-api-token).
+  # Data (SQLite + unggahan) di E:\opini-data\labelstudio (bind mount; beban kecil, ~1 GB RAM saat aktif).
+  # Profil berat: matikan saat BERTopic/4CAT berjalan (KONSEP §9 RAM).
   label-studio:
     profiles: ["annotate"]
-    image: heartexlabs/label-studio:1.23.2
+    image: heartexlabs/label-studio:1.23.2@sha256:afcc516a22775a39d0d66f4c2ddc95d01be3e3d3862b21fcf4f9de34b4ad4e12
     container_name: opini-label-studio
     restart: unless-stopped
+    mem_limit: 1536m
+    env_file: E:/opini-data/secrets/labelstudio.env
+    environment:
+      LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK: "true"
+      LABEL_STUDIO_COLLECT_ANALYTICS: "false"
+      LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED: "false"
+    command: ["label-studio", "start", "--enable-legacy-api-token"]
     ports:
       - "127.0.0.1:8081:8080"
     volumes:
-      - opini-labelstudio:/label-studio/data
+      - E:/opini-data/labelstudio:/label-studio/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
 
 volumes:
   opini-pgdata:
@@ -161,5 +180,3 @@ volumes:
     name: opini-4cat-config
   opini-4cat-logs:
     name: opini-4cat-logs
-  opini-labelstudio:
-    name: opini-labelstudio

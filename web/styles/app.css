@@ -636,3 +636,34 @@ html.glass-lite .sidebar { background: var(--sidebar); }
   .peta-top { min-height: 0; }
 }
 @media (max-width: 640px) { .entitas-grid { grid-template-columns: minmax(0, 1fr); } }
+/* --- M4 Isu: kartu klaster di halaman hasil + halaman kurasi /isu --- */
+.isu-card .isu-chart { height: 200px; }
+.isu-chips { margin-top: 8px; min-height: 30px; }
+.isu-chip { max-width: 100%; gap: 6px; }
+.isu-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
+.isu-chip-n { font-size: 11px; opacity: .8; }
+.isu-filter { scroll-margin-top: 16px; }
+.isu-flash { display: flex; align-items: center; gap: 8px; }
+.isu-flash-err { color: #b91c1c; }
+.dark .isu-flash-err { color: #fca5a5; }
+.isu-table td { vertical-align: top; }
+.isu-table tr.isu-hidden td { opacity: .6; }
+.isu-judul { min-width: 10rem; }
+/* ===== Panel validasi (M4): badge gerbang + sentimen terkoreksi + CI ===== */
+.gate-chip { height: 24px; font-size: 12px; }
+.gate-terbit { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+.gate-tentatif { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.gate-blokir { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+.gate-belum { background: var(--glass-bg-strong); color: #475569; border-style: dashed; border-color: #94a3b8; }
+.dark .gate-terbit { background: #064e3b99; color: #6ee7b7; border-color: #065f46; }
+.dark .gate-tentatif { background: #78350f66; color: #fcd34d; border-color: #92400e; }
+.dark .gate-blokir { background: #7f1d1d99; color: #fca5a5; border-color: #991b1b; }
+.dark .gate-belum { color: #cbd5e1; }
+.val-track { position: relative; height: 8px; border-radius: 9999px; background: var(--muted); margin: 3px 0 1px; overflow: hidden; }
+.val-bar { position: absolute; inset: 0 auto 0 0; border-radius: 9999px; }
+.val-pos { background: var(--pos); } .val-neu { background: var(--neu); } .val-neg { background: var(--neg); }
+.val-ci { position: absolute; top: 2px; bottom: 2px; border-radius: 9999px; background: #0f172a59; }
+.dark .val-ci { background: #f8fafc73; }
+.val-reasons { list-style: disc; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+.val-hint { font-size: 12px; color: #475569; }
+.dark .val-hint { color: #cbd5e1; }

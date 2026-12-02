@@ -82,6 +82,7 @@ func Register(s *server.Server) {
 	m.Handle("GET /api/search/{id}/list", p(l.handleList))
 	m.Handle("GET /api/search/{id}/links", p(l.handleLinks))
 	m.Handle("GET /api/search/{id}/timeline", p(l.handleTimeline))
+	m.Handle("GET /api/search/{id}/isu/{issue}", p(l.handleIsuCards))
 	m.Handle("GET /api/posts", p(l.handlePosts))
 	// M3: peta provinsi aktif + entitas teratas (sesi pencarian & dasbor survei)
 	m.Handle("GET /api/search/{id}/wilayah", p(l.handleSearchWilayah))
