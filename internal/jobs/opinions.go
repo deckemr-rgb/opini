@@ -59,7 +59,10 @@ func PlanOpinions(ctx context.Context, db *pgxpool.Pool, sid string, survey int6
 	var id int64
 	err = tx.QueryRow(ctx, "SELECT id FROM llm_opinion_runs WHERE scope=$1 AND prompt_version=$2", scope, llm.OpinionVersion).Scan(&id)
 	if err == nil {
-		return id, nil
+		if err = resumeOpinionBatches(ctx, db, tx, id); err != nil {
+			return 0, err
+		}
+		return id, tx.Commit(ctx)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
@@ -135,6 +138,35 @@ func PlanOpinions(ctx context.Context, db *pgxpool.Pool, sid string, survey int6
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
+}
+
+// Permintaan ulang hanya menjadwalkan batch yang masih memiliki input aktif dan
+// belum mempunyai pekerjaan aktif. Kunci lingkup di PlanOpinions menserialkan klik ulang.
+func resumeOpinionBatches(ctx context.Context, db *pgxpool.Pool, tx pgx.Tx, id int64) error {
+	if _, err := tx.Exec(ctx, `UPDATE llm_opinions o SET completed_at=NULL,input_hash=NULL,stance=NULL,claim=NULL,demand=NULL,sarcasm=NULL
+    FROM llm_opinion_inputs v WHERE o.run_id=$1 AND v.run_id=o.run_id AND v.post_pk=o.post_pk AND v.completed_at IS NOT NULL AND v.input_hash IS DISTINCT FROM v.content_hash`, id); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT v.batch_no FROM llm_opinion_inputs v JOIN llm_opinion_runs r ON r.id=v.run_id
+    WHERE r.id=$1 AND r.charged_ms<r.budget_ms AND v.completed_at IS NULL AND NOT EXISTS
+    (SELECT 1 FROM river_job j WHERE j.kind='opinion_analysis' AND j.state NOT IN ('completed','cancelled','discarded') AND j.args->>'run'=r.id::text AND j.args->>'batch'=v.batch_no::text)`, id)
+	if err != nil {
+		return err
+	}
+	batches, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil || len(batches) == 0 {
+		return err
+	}
+	client, err := river.NewClient(riverpgxv5.New(db), &river.Config{})
+	if err != nil {
+		return err
+	}
+	jobs := make([]river.InsertManyParams, len(batches))
+	for i, batch := range batches {
+		jobs[i] = river.InsertManyParams{Args: OpinionArgs{id, batch}}
+	}
+	_, err = client.InsertManyTx(ctx, tx, jobs)
+	return err
 }
 
 type opinionWorker struct {

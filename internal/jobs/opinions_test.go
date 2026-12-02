@@ -103,4 +103,22 @@ func TestOpinionBudgetSamplingAndWithdrawal(t *testing.T) {
 	if e = worker.Work(ctx, j); e != nil || called {
 		t.Fatal(fmt.Errorf("ulangan tidak idempoten: %v", e))
 	}
+	// Setelah sebuah judul diedit, POST ulang harus menjadwalkan hanya batch
+	// yang terdampak, tanpa menggandakan pekerjaan pada klik berikutnya.
+	if _, e = db.Exec(ctx, `UPDATE posts SET title='Judul revisi' WHERE post_pk=(SELECT min(post_pk) FROM llm_opinions WHERE run_id=$1 AND completed_at IS NOT NULL)`, rid); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.Exec(ctx, `UPDATE river_job SET state='completed',finalized_at=now() WHERE kind='opinion_analysis'`); e != nil {
+		t.Fatal(e)
+	}
+	for i := 0; i < 2; i++ {
+		if _, e = PlanOpinions(ctx, db, "", sv, "uji"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	var waiting, unfinished int
+	if e = db.QueryRow(ctx, `SELECT (SELECT count(*) FROM river_job WHERE kind='opinion_analysis' AND state='available'),(SELECT count(*) FROM llm_opinion_inputs WHERE run_id=$1 AND completed_at IS NULL)`, rid).Scan(&waiting, &unfinished); e != nil || waiting != 1 || unfinished != 1 {
+		t.Fatalf("aktif=%d revisi=%d err=%v", waiting, unfinished, e)
+	}
+
 }
