@@ -3,7 +3,7 @@
 ## 1. Status saat ini
 **3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
 
-**3 Desember 2026 — Uji terima M3.** Bukti pengukuran 2 Desember telah direkonsiliasi di `docs/BENCH.md`. Survei melewati 10.000 post teranalisis penuh. Review lanjutan memeriksa hash penulis per survei, anggaran VRAM dan keserempakan batch dalam pengukur latensi.
+**3 Desember 2026 — M3 memenuhi ketiga kriteria terima.** Dari 11.649 post uji, 11.130 teranalisis penuh. P95 sentimen live selama batch 11,34 detik. Pada 10.000 teks, throughput encoder mencapai 110,1% dan e5 mencapai 102,3% dari M0b. Rincian komposisi data dan empat post yang melampaui 15 detik terdapat di `BENCH.md`.
 **M0b SELESAI (tag `m0b-done`, 2026-12-02 00.10 WIB)**: semua sub-bench (1)–(7) terukur di docs/BENCH.md; temuan FTS (ADR-015) dan resolusi Google News (ADR-016) sudah diperbaiki. LLM bawaan SEA-LION E2B lewat Ollama (ADR-014).
 
 **M2 bagian tanpa akun SELESAI (2026-12-02, digabung ke main)**: runner worker eksternal (Job Object, cancel stdin, exit 0/10–13, redaksi rahasia; ADR-017), pool akun generik dengan lease `FOR UPDATE SKIP LOCKED` (migrasi 00006), `opini account add`, worker Play Store (Node, google-play-scraper 10.1.4, fixture rekaman live publik), worker X (twscrape 0.21.1), TikTok (TikTokApi 7.3.6 + yt-dlp; ADR-018), Instagram (instagrapi 3.2.24; ADR-019), Facebook (facebook-gql-scraper 0.12.0; ADR-020), importer NDJSON 4CAT/Zeeschuimer `opini import` (ADR-021), halaman Operasional (status worker, kesehatan runner, pool akun + form akun; ADR-022). Kanal X/TikTok/IG/FB diuji dengan fixture anonim dari struktur respons pustaka + test kontrak; **uji live menunggu akun pengguna** dan tidak memblokir M3. Threads: instagrapi tidak mendukung → kanal tetap `belum_tersedia` (impor Zeeschuimer Threads tersedia).
@@ -20,7 +20,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 `/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
 
 ## 2. Langkah berikutnya
-1. Ukur ulang throughput, cakupan survei dan latensi pada worker dengan perbaikan prioritas GPU. Tiga cabang M4 sudah tergabung ke main pada 087322f.
+1. Lanjutkan M5 sesuai PROMPT §6, mulai dari snapshot survei berversi dengan manifest SHA-256 dan bukti per klaim. Validasi akademik data nyata M4 memerlukan anotasi dua coder.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
@@ -40,6 +40,12 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+3 Desember 2026, main gabungan (tag `m3-done` dan `m4-done` pada revisi terverifikasi yang sama).
+- `go test -p 2 -count=1 ./...`: 40 paket dengan tes lulus, nol gagal. Log `E:/opini-data/logs/opini-integrasi-final-test.log`.
+- `go vet ./...`, `staticcheck ./...`, build native dengan `CGO_ENABLED=0`: exit 0.
+- `opini-integrasi.exe e2e`: 34/34 lulus dalam 1 menit 34 detik. Nol galat konsol, pelanggaran CSP dan dialog JS. Laporan `E:/opini-data/tmp/opini-integrasi-e2e.md`.
+- `m3-final-full-coverage.json`: 11.130 post teranalisis penuh. `m3-final-replay-latency.json`: 580/580 berlabel, p95 11,34 detik. Angka throughput per model di BENCH.md.
+
 2026-12-03 — M4 di worktree integrasi: `opini e2e` fixture 34 lulus, 0 gagal, termasuk gerbang dasbor survei dan axe terang/gelap. `node --test tests/js/isu.test.mjs` 4 lulus; pytest BERTopic 7 lulus. Fit riil pada 900 vektor sintetis dengan seed 42 menghasilkan 3 topik, 900 penugasan dan 0 outlier. Log lokal ada di `E:/opini-data/logs/m4-integrasi-*`.
 
 3 Desember 2026, pemeriksaan M3 pada DB uji dan build native:

@@ -23,7 +23,7 @@ OTP Telegram, coder validasi, fine-tune Kaggle, instal Ollama) di luar angka ini
 | 8c | Review, gabung, test penuh, E2E 25/25 | ✔ `479b590` | — | — |
 | 8d | Image opini-gpu + server demo diperbarui, tag `m0b-done` | ✔ 00.10 | — | — |
 | 9 | M2 tanpa akun: runner + Job Object, pool akun, worker Play Store/X/TikTok/IG/FB, importer 4CAT, Operasional | ⏳ dikerjakan (fondasi + Play Store selesai) | 3–4 jam | 2 Des ±04.00–05.00; uji nyata per kanal menunggu akun |
-| 10 | M3 pengayaan GPU, transkrip, dasbor dan peta | Uji terima dan review integritas 3 Desember | — | — |
+| 10 | M3 pengayaan GPU, transkrip, dasbor dan peta | Uji terima lulus 3 Desember (11.130 post, p95 11,34 detik) | — | — |
 | 11 | M4 isu, sampling dan validasi akademik | Tergabung ke main. Uji fixture berhasil | — | Validasi data riset menunggu dua coder |
 | 12 | M5: LLM SEA-LION, snapshot, policy brief bersitasi, ekspor akademik | ⏳ | 8–10 jam | 5 Des |
 | 13 | M6: jaringan, komentar portal, Kaskus, linkcheck, retensi, backup | ⏳ | 8–10 jam | 6–7 Des |
