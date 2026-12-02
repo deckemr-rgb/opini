@@ -307,6 +307,10 @@ func TestTranskripDB(t *testing.T) {
 			if err := EnqueueSentiment(ctx, pool, "", []int64{pk}, 1); err != nil {
 				t.Error(err)
 			}
+			// Jam host dapat sedikit mendahului DB. Status available sudah menandai job siap.
+			if _, err := pool.Exec(ctx, `UPDATE river_job SET scheduled_at = now() + interval '100 milliseconds' WHERE queue='gpu' AND state='available'`); err != nil {
+				t.Error(err)
+			}
 		}
 		out, err := e.tr.Process(ctx, pk, 0)
 		if err != nil {

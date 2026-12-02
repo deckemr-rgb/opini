@@ -235,7 +235,7 @@ func sessionActive(ctx context.Context, db *pgxpool.Pool) (bool, error) {
 func gpuQueueBusy(ctx context.Context, db *pgxpool.Pool) (bool, error) {
 	var b bool
 	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM river_job
-		WHERE queue = $1 AND state IN ('available','running') AND scheduled_at <= now())`, QueueGPU).Scan(&b)
+		WHERE queue = $1 AND state IN ('available','running'))`, QueueGPU).Scan(&b)
 	if err != nil {
 		return false, fmt.Errorf("cek antrean gpu: %w", err)
 	}

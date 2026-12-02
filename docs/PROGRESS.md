@@ -30,6 +30,7 @@ Review adversarial M1 r2: 25 temuan terkonfirmasi, semuanya ditutup dengan test 
 
 ## 4. Bukti verifikasi terakhir
 3 Desember 2026, pemeriksaan M3 pada DB uji dan build native:
+- E2E fixture pada build M3 lulus 33/33 dalam 2 menit 2 detik. Uji seluruh paket menemukan pemeriksaan antrean Whisper yang peka terhadap perbedaan jam host dan DB. Setelah perbaikan, dua putaran TestTranskripDB lulus (19,913 s).
 - `opini bench sentimen-live` pada DB uji tersimpan: 7 sesi dan 349 post layak selama batch, 349 berlabel, p95 7,77 detik, maksimum 155,12 detik.
 - `go test ./internal/bench -run ^TestLiveSentimentLatency$ -count=1` lulus (4,715 s), termasuk skenario tanpa batch.
 - `go build -p 1 ./cmd/opini`, `go vet ./...` dan `staticcheck ./...` berhasil sebelum E2E fixture. Docker build worker menjalankan vet dengan tag GPU/ORT.
