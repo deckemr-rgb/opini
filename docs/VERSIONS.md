@@ -62,7 +62,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts | 6.1.0 | 2026-12-01 | https://github.com/apache/echarts | Apache-2.0 | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` (echarts-6.1.0.min.js) |
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `442d10cc85510afa112429d998207cecd5204660586750701f2edab07f5cad9e` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah merge M3: ikon M2 + `building-2`, `user`, `map-pin`, `filter-x`) |
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `442d10cc85510afa112429d998207cecd5204660586750701f2edab07f5cad9e` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah integrasi M4, 123 simbol) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)

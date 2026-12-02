@@ -40,15 +40,21 @@ CREATE TABLE coders (
 
 -- Anotasi: asal (manual | labelstudio), batch, id anotasi Label Studio (impor ulang idempoten), lama kerja.
 ALTER TABLE annotations
-  ADD COLUMN batch_id text REFERENCES validation_batches(batch_id) ON DELETE SET NULL,
+  ADD COLUMN batch_id text REFERENCES validation_batches(batch_id) ON DELETE CASCADE,
   ADD COLUMN source text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','labelstudio')),
   ADD COLUMN ls_annotation_id bigint,
   ADD COLUMN lead_time_s real,
   ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE annotations DROP CONSTRAINT annotations_pkey;
+ALTER TABLE annotations ADD CONSTRAINT annotations_batch_coder_key UNIQUE NULLS NOT DISTINCT
+  (batch_id, post_pk, task, coder_id, is_adjudicated);
 CREATE UNIQUE INDEX annotations_ls_idx ON annotations(ls_annotation_id) WHERE ls_annotation_id IS NOT NULL;
 CREATE INDEX annotations_batch_idx ON annotations(batch_id, task);
 
 -- +goose Down
+-- PostgreSQL refuses the downgrade if annotations from different batches share the legacy key.
+ALTER TABLE annotations DROP CONSTRAINT annotations_batch_coder_key;
+ALTER TABLE annotations ADD PRIMARY KEY (post_pk, task, coder_id, is_adjudicated);
 DROP INDEX IF EXISTS annotations_batch_idx;
 DROP INDEX IF EXISTS annotations_ls_idx;
 ALTER TABLE annotations

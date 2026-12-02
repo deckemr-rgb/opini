@@ -10,8 +10,8 @@ import (
 // validasiVM panel "Sentimen terkoreksi" halaman hasil: gerbang + ACC + CI bootstrap per penulis.
 // Tanpa anotasi cukup satu kueri EXISTS. Galat tidak pernah ditampilkan sebagai "belum divalidasi"
 // yang menyesatkan: badge menyebut bahwa status gagal dihitung.
-func (l *Live) validasiVM(ctx context.Context, sid string) views.ValidasiVM {
-	r, err := validasi.Hitung(ctx, l.DB, validasi.Scope{SessionID: sid}, validasi.Opsi{})
+func (l *Live) validasiVM(ctx context.Context, k Lingkup) views.ValidasiVM {
+	r, err := validasi.Hitung(ctx, l.DB, validasi.Scope{SessionID: k.SID, SurveyID: k.SurveyID}, validasi.Opsi{})
 	if err != nil {
 		l.Log.Error("halaman hasil: validasi", "err", err)
 		return views.ValidasiVM{Status: "belum", Label: "Status validasi gagal dihitung",

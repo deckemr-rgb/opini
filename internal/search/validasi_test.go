@@ -37,14 +37,31 @@ func TestHasilPanelValidasi(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Sampel prevalensi merupakan sensus atas kerangka uji 30 post.
+	var survey int64
+	if err := e.pool.QueryRow(ctx, `INSERT INTO surveys(title) VALUES('uji validasi') RETURNING id`).Scan(&survey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE search_sessions SET promoted_survey_id=$2 WHERE id=$1`, e.sid, survey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO validation_batches(batch_id,survey_id,task,seed,design,frame_n) VALUES('p', $1,'sentiment',1,'{}',30)`, survey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO survey_posts(survey_id,post_pk) SELECT $1,pk FROM unnest($2::bigint[]) AS u(pk)`, survey, pks); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO validation_samples(batch_id,post_pk,stratum,inclusion_prob,tujuan) SELECT 'p',pk,'news',1,'prevalensi' FROM unnest($1::bigint[]) AS u(pk)`, pks); err != nil {
+		t.Fatal(err)
+	}
 	// emas = prediksi; coder B tidak sepakat pada 1 dari 30 → α tinggi, sampel < 100 → tentatif
 	for i, pk := range pks {
 		b := []string{"pos", "neu", "neg"}[i%3]
 		if i == 7 {
 			b = "pos"
 		}
-		if _, err := e.pool.Exec(ctx, `INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi)
-			VALUES ($1, 'sentiment', $2, $3, 'g1'), ($1, 'sentiment', $4, $5, 'g1')`,
+		if _, err := e.pool.Exec(ctx, `INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi, batch_id)
+			VALUES ($1, 'sentiment', $2, $3, 'g1','p'), ($1, 'sentiment', $4, $5, 'g1','p')`,
 			pk, coders[0], []string{"pos", "neu", "neg"}[i%3], coders[1], b); err != nil {
 			t.Fatal(err)
 		}

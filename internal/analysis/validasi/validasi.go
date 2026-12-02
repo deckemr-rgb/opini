@@ -106,11 +106,23 @@ func Hitung(ctx context.Context, db Querier, sc Scope, o Opsi) (Ringkasan, error
 	}
 	r := Ringkasan{Task: o.Task, Kelas: KelasSentimen, Alpha: math.NaN(), MacroF1: math.NaN(), AlphaLevel: analysis.Nominal.String()}
 	cte, arg := sc.cte()
+	survey := "(SELECT promoted_survey_id FROM search_sessions WHERE id = $1::uuid)"
+	if sc.SurveyID > 0 {
+		survey = "$1::bigint"
+	}
+	// Baris manual lama bersifat global. Anotasi batch hanya berlaku pada survei pemilik.
+	// Gunakan satu suara terbaru per coder bila post yang sama disampel berulang.
+	scopeAnnotations := cte + `, scoped_annotations AS (
+ SELECT DISTINCT ON (a.post_pk, a.coder_id, a.is_adjudicated) a.*
+ FROM annotations a JOIN sp USING (post_pk)
+ LEFT JOIN validation_batches b ON b.batch_id = a.batch_id
+ WHERE a.task = $2 AND (a.batch_id IS NULL OR b.survey_id = ` + survey + `)
+ ORDER BY a.post_pk, a.coder_id, a.is_adjudicated, a.updated_at DESC, a.batch_id NULLS LAST)`
 	// Cek cepat per scope (bukan global): anotasi di sesi/survei lain tidak memicu perhitungan
 	// penuh + bootstrap di setiap render halaman scope yang belum dianotasi.
 	var ada bool
 	if err := db.QueryRow(ctx, `WITH `+cte+`
-SELECT EXISTS (SELECT 1 FROM annotations a JOIN sp USING (post_pk) WHERE a.task = $2)`, arg, o.Task).Scan(&ada); err != nil {
+SELECT EXISTS (SELECT 1 FROM annotations a JOIN sp USING (post_pk) LEFT JOIN validation_batches b USING (batch_id) WHERE a.task = $2 AND (a.batch_id IS NULL OR b.survey_id = `+survey+`))`, arg, o.Task).Scan(&ada); err != nil {
 		return r, fmt.Errorf("cek anotasi: %w", err)
 	}
 	if !ada {
@@ -118,12 +130,14 @@ SELECT EXISTS (SELECT 1 FROM annotations a JOIN sp USING (post_pk) WHERE a.task 
 		return r, nil
 	}
 	// anotasi + prediksi model terbaru + kanal/bahasa + author_hash scope
-	rows, err := db.Query(ctx, `WITH `+cte+`,
+	rows, err := db.Query(ctx, `WITH `+scopeAnnotations+`,
 lab AS (SELECT DISTINCT ON (l.post_pk) l.post_pk, l.label FROM labels l JOIN sp USING (post_pk)
         WHERE l.task = $2 ORDER BY l.post_pk, l.created_at DESC)
 SELECT a.post_pk, a.coder_id, a.label, a.is_adjudicated, p.platform, COALESCE(p.lang, ''),
-  COALESCE(encode(sa.author_hash, 'hex'), ''), COALESCE(lab.label, '')
-FROM annotations a JOIN sp USING (post_pk) JOIN posts p ON p.post_pk = a.post_pk
+  COALESCE(encode(sa.author_hash, 'hex'), ''), COALESCE(lab.label, ''),
+  EXISTS (SELECT 1 FROM validation_samples vs JOIN validation_batches vb USING (batch_id)
+          WHERE vs.post_pk = a.post_pk AND vb.task = $2 AND vs.tujuan = 'prevalensi' AND vb.survey_id = `+survey+`)
+FROM scoped_annotations a JOIN posts p ON p.post_pk = a.post_pk
 LEFT JOIN lab ON lab.post_pk = a.post_pk
 LEFT JOIN survey_authors sa ON sa.scope_id = $3 AND sa.author_pk = p.author_pk
 WHERE a.task = $2
@@ -135,6 +149,7 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 		ch, lang, author, pred string
 		coders                 []string // label non-adjudikasi
 		adj                    string
+		random                 bool
 	}
 	posts := map[int64]*postAnn{}
 	var order []int64
@@ -142,14 +157,14 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 	for rows.Next() {
 		var pk, coder int64
 		var label, ch, lang, author, pred string
-		var adj bool
-		if err := rows.Scan(&pk, &coder, &label, &adj, &ch, &lang, &author, &pred); err != nil {
+		var adj, random bool
+		if err := rows.Scan(&pk, &coder, &label, &adj, &ch, &lang, &author, &pred, &random); err != nil {
 			rows.Close()
 			return r, fmt.Errorf("scan anotasi: %w", err)
 		}
 		pa := posts[pk]
 		if pa == nil {
-			pa = &postAnn{ch: ch, lang: lang, author: author, pred: NormSentimen(pred)}
+			pa = &postAnn{ch: ch, lang: lang, author: author, pred: NormSentimen(pred), random: random}
 			posts[pk] = pa
 			order = append(order, pk)
 		}
@@ -204,7 +219,9 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 			author = "post:" + strconv.FormatInt(pk, 10)
 		}
 		pairs = append(pairs, analysis.Pair{Gold: g, Pred: pa.pred, Channel: pa.ch, Lang: pa.lang, Author: author})
-		val = append(val, analysis.ValItem{Gold: g, Pred: pa.pred, Author: author})
+		if pa.random {
+			val = append(val, analysis.ValItem{Gold: g, Pred: pa.pred, Author: author})
+		}
 	}
 	f1Kanal := map[string]float64{}
 	if len(pairs) > 0 {
@@ -239,12 +256,16 @@ ORDER BY a.post_pk, a.coder_id`, arg, o.Task, sc.scopeID())
 			r.Prev = &p
 		}
 	} else {
-		r.PrevErr = "belum ada post berlabel emas yang juga berlabel model"
+		r.PrevErr = "sampel acak prevalensi belum memiliki pasangan label emas dan prediksi model"
 	}
 	r.Gate = analysis.Gate(analysis.GateInput{
 		Annotated: r.Annotated, Alpha: r.Alpha, MacroF1: r.MacroF1, F1Target: o.F1Target,
 		F1PerKanal: f1Kanal, PerStratum: perStratum,
 	})
+	if len(val) == 0 && r.Gate.Status == analysis.GateTerbit {
+		r.Gate.Status = analysis.GateTentatif
+		r.Gate.Reasons = append(r.Gate.Reasons, r.PrevErr)
+	}
 	return r, nil
 }
 

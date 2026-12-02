@@ -192,6 +192,8 @@ func (e *env) checkSurveiDasbor(ctx context.Context, t *tab, sid string, shots *
 		r.Add("dasbor survei: peta + entitas", false, fmt.Sprint(code), "200", errStr(err))
 		return
 	}
+	gate, gateErr := evalJS[string](t.ctx, `document.querySelector("#validasi-panel")?.dataset.gate || ""`, 3*time.Second, false)
+	r.Add("dasbor survei: gerbang validasi tanpa anotasi", gateErr == nil && gate == "belum", gate, "belum", errStr(gateErr))
 	pi, err := evalJS[petaInfo](t.ctx, petaJS, 3*time.Second, false)
 	ok := err == nil && pi.N == 38 && len(pi.Aktif) >= 1 && pi.Entitas == "1"
 	note := ""

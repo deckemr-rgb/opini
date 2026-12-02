@@ -730,8 +730,15 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
   - UI: panel rail "Sentimen terkoreksi" di halaman hasil (`views.ValidasiPanel`). Angka terkoreksi + CI hanya tampil
     bila status terbit/tentatif; status blokir menampilkan α/F1 dan alasan tanpa angka terkoreksi; galat hitung
     ditampilkan sebagai "Status validasi gagal dihitung", bukan "belum divalidasi". `validasi.Scope{SurveyID}` sudah
-    didukung untuk halaman survei (dipasang saat halaman survei M4 tersedia).
+    dipakai pada dasbor survei dan menampilkan panel yang sama.
 - **Konsekuensi:** Angka terkoreksi tidak pernah tampil tanpa badge gerbang. CI bootstrap B = 1.000 dihitung saat render
   halaman hasil bila ada anotasi (puluhan–ratusan ms untuk ribuan post); bila menjadi berat, pindahkan ke job River +
   cache per sesi. `krippendorff==0.8.1` berlisensi GPL-3.0 tetapi hanya dipakai sebagai alat verifikasi pengembang,
   tidak ditautkan atau didistribusikan bersama binary.
+
+
+### Integrasi M4, 3 Desember 2026
+
+Migrasi 00011 menambah kurasi isu. Migrasi 00012 menambah batch validasi dan anotasi Label Studio. Satu post dapat menjadi anggota beberapa survei, dan seorang coder dapat memberi label yang berbeda di setiap batch. Kunci unik anotasi mencakup batch, post, tugas, coder, dan peran adjudikasi. Pembacaan validasi memilih anotasi dari survei terkait dan satu suara terbaru per coder. Anotasi manual lama tanpa batch tetap berlaku pada post aslinya. Sesi pencarian dapat menggunakan anotasi batch dari survei hasil promosinya.
+
+Perhitungan ACC memakai pasangan prediksi dan label emas pada post yang masuk sampel acak prevalensi untuk survei dan tugas tersebut. Sampel berstrata tetap tersedia untuk pemeriksaan kesepakatan dan F1. Pengambilan ulang ekspor lengkap dari Label Studio memperbarui anotasi dalam transaksi per batch, termasuk mencabut anotasi yang telah dihapus atau dibatalkan.

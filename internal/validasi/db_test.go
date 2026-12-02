@@ -323,6 +323,25 @@ JOIN users u ON u.id=a.coder_id WHERE u.username='coder1'`).Scan(&nC1, &nAdjC1)
 	if b.Status != "beranotasi" || b.LSProjectID == nil || *b.LSProjectID != ps.ProjectID {
 		t.Fatalf("status batch: %+v", b)
 	}
+	// Pembatalan dan penghapusan di Label Studio harus menarik kedua suara lama.
+	f.Tasks[ps.ProjectID][0].Annotations[0].WasCancelled = true
+	f.Tasks[ps.ProjectID][0].Annotations = f.Tasks[ps.ProjectID][0].Annotations[:2]
+	if _, err := validasi.Pull(ctx, db, c, "b1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM annotations WHERE batch_id='b1'`).Scan(&nAnn); err != nil || nAnn != 2 {
+		t.Fatalf("setelah penarikan: %d %v", nAnn, err)
+	}
+	for _, task := range f.Tasks[ps.ProjectID] {
+		task.Annotations = nil
+	}
+	if _, err := validasi.Pull(ctx, db, c, "b1"); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := db.QueryRow(ctx, `SELECT status FROM validation_batches WHERE batch_id='b1'`).Scan(&status); err != nil || status != "dikirim" {
+		t.Fatalf("batch tanpa suara: %q %v", status, err)
+	}
 	// FK: hapus batch → sampel ikut terhapus, anotasi tetap (batch_id NULL).
 	if _, err := db.Exec(ctx, `DELETE FROM validation_batches WHERE batch_id='b1'`); err != nil {
 		t.Fatal(err)
@@ -330,7 +349,7 @@ JOIN users u ON u.id=a.coder_id WHERE u.username='coder1'`).Scan(&nC1, &nAdjC1)
 	var nS int
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM validation_samples WHERE batch_id='b1'`).Scan(&nS)
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM annotations WHERE batch_id IS NULL`).Scan(&nAnn)
-	if nS != 0 || nAnn != 4 {
+	if nS != 0 || nAnn != 0 {
 		t.Fatalf("setelah hapus batch: sampel %d, anotasi %d", nS, nAnn)
 	}
 	// CHECK π ∈ (0,1]

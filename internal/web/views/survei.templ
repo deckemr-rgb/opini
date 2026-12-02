@@ -12,6 +12,7 @@ type SurveiDasborVM struct {
 	Sumber      string // sumber unik (ringkas)
 	Peta        PetaVM
 	Entitas     EntitasVM
+	Validasi    ValidasiVM
 }
 
 // SurveiDasbor halaman /survei/{id}. Tanpa SSE: data survei tidak berubah secepat sesi pencarian;
@@ -50,9 +51,10 @@ templ SurveiDasbor(p PageVM, vm SurveiDasborVM) {
 			</div>
 			<div class="chart-grid">
 				@EntitasCard(vm.Entitas)
-				@ChartCard("klaster", "Klaster isu", "Aktif setelah M4", false)
+				<a class="chip" href="/isu">Lihat peta isu</a>
 				@PetaCard(vm.Peta)
 			</div>
+			@ValidasiPanel(vm.Validasi)
 		</div>
 	}
 }

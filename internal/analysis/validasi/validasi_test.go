@@ -133,6 +133,17 @@ func TestHitungIntegrasi(t *testing.T) {
 			f.posts[i], f.coders[2], cls[i%3])
 	}
 
+	// Hanya 30 dari 60 post emas ditarik acak untuk prevalensi.
+	mustExec(t, f.pool, `INSERT INTO surveys(id,title) VALUES(801,'uji sampling')`)
+	mustExec(t, f.pool, `UPDATE search_sessions SET promoted_survey_id=801 WHERE id=$1`, sid)
+	mustExec(t, f.pool, `INSERT INTO validation_batches(batch_id,survey_id,task,seed,design,frame_n) VALUES('p1',801,'sentiment',1,'{}',120)`)
+	for i, pk := range f.posts[:60] {
+		tujuan := "strata"
+		if i < 30 {
+			tujuan = "prevalensi"
+		}
+		mustExec(t, f.pool, `INSERT INTO validation_samples(batch_id,post_pk,stratum,inclusion_prob,tujuan) VALUES('p1',$1,'s',0.25,$2)`, pk, tujuan)
+	}
 	r, err = Hitung(ctx, f.pool, Scope{SessionID: sid}, Opsi{B: 200})
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +159,7 @@ func TestHitungIntegrasi(t *testing.T) {
 	if !near(r.MacroF1, 1) {
 		t.Errorf("macro-F1 = %v", r.MacroF1)
 	}
-	if r.Prev == nil || r.Prev.NTest != 120 || r.Prev.Authors != 40 || r.Prev.B != 200 {
+	if r.Prev == nil || r.Prev.NVal != 30 || r.Prev.NTest != 120 || r.Prev.Authors != 40 || r.Prev.B != 200 {
 		t.Fatalf("prevalensi: %+v (%s)", r.Prev, r.PrevErr)
 	}
 	for i, c := range r.Prev.Classes {
@@ -213,9 +224,36 @@ func TestHitungIntegrasi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rs.Annotated != 24 || rs.Prev == nil || rs.Prev.NTest != 24 || rs.Prev.Authors != 24 || !math.IsNaN(rs.Prev.Low[0]) {
+	if rs.Annotated != 24 || rs.Prev != nil || rs.PrevErr == "" {
 		t.Errorf("survei: annotated %d prev %+v", rs.Annotated, rs.Prev)
 	}
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+func TestIsolasiAnotasiBatchSurvei(t *testing.T) {
+	f := siapkan(t)
+	for i, id := range []int64{901, 902} {
+		mustExec(t, f.pool, "INSERT INTO surveys (id,title) VALUES ($1,'survei')", id)
+		mustExec(t, f.pool, "INSERT INTO survey_posts (survey_id,post_pk) VALUES ($1,$2)", id, f.posts[0])
+		batch := fmt.Sprintf("batch-%d", id)
+		mustExec(t, f.pool, "INSERT INTO validation_batches (batch_id,survey_id,task,seed,design,frame_n) VALUES ($1,$2,'sentiment',42,'{}',1)", batch, id)
+		mustExec(t, f.pool, "INSERT INTO annotations (post_pk,task,coder_id,label,guideline_versi,batch_id,source) VALUES ($1,'sentiment',$2,'pos','g1',$3,'labelstudio')", f.posts[0], f.coders[0], batch)
+		r, err := Hitung(context.Background(), f.pool, Scope{SessionID: sid}, Opsi{})
+		if err != nil || r.Annotated != 0 {
+			t.Fatalf("sesi tanpa promosi: %+v %v", r, err)
+		}
+		if i == 1 {
+			mustExec(t, f.pool, "DELETE FROM validation_batches WHERE batch_id=$1", batch)
+			r, err = Hitung(context.Background(), f.pool, Scope{SurveyID: id}, Opsi{})
+			if err != nil || r.Annotated != 0 {
+				t.Fatalf("anotasi bocor dari survei lain: %+v %v", r, err)
+			}
+		}
+	}
+	mustExec(t, f.pool, "UPDATE search_sessions SET promoted_survey_id=901 WHERE id=$1", sid)
+	r, err := Hitung(context.Background(), f.pool, Scope{SessionID: sid}, Opsi{})
+	if err != nil || r.Annotated != 1 {
+		t.Fatalf("anotasi survei yang dipromosikan: %+v %v", r, err)
+	}
+}

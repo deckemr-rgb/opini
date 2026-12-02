@@ -59,6 +59,7 @@ LEFT JOIN survey_authors sa ON sa.scope_id = $2 AND sa.author_pk = p.author_pk`,
 		Sumber:     web.FormatRingkas(sumber),
 		Terpetakan: strconv.Itoa(int(coverage*100+0.5)) + "%",
 		Peta:       l.petaVM(ctx, v, k, regions, coverage, prov),
+		Validasi:   l.validasiVM(ctx, k),
 		Entitas:    l.entitasCard(ctx, k, prov),
 	}
 	switch {

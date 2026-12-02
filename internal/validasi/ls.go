@@ -171,7 +171,7 @@ type PullStats struct {
 }
 
 // Pull mengekspor anotasi proyek batch dan menyimpannya ke tabel annotations (source='labelstudio').
-// Idempoten: kunci (post_pk, task, coder_id, is_adjudicated); impor ulang memperbarui label bila coder
+// Kunci anotasi mencakup batch, post, task, coder, dan peran. Impor ulang memperbarui label bila coder
 // mengubah jawabannya. Coder adjudikator → is_adjudicated = true.
 func Pull(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string) (*PullStats, error) {
 	b, err := GetBatch(ctx, db, batchID)
@@ -181,13 +181,25 @@ func Pull(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string) (
 	if b.LSProjectID == nil {
 		return nil, fmt.Errorf("batch %s belum dikirim ke Label Studio (jalankan validasi kirim)", batchID)
 	}
-	exp, err := c.Export(ctx, *b.LSProjectID, false)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var pid int64
+	if err := tx.QueryRow(ctx, `SELECT ls_project_id FROM validation_batches WHERE batch_id=$1 FOR UPDATE`, batchID).Scan(&pid); err != nil {
+		return nil, err
+	}
+	exp, err := c.Export(ctx, pid, true)
 	if err != nil {
 		return nil, fmt.Errorf("ekspor proyek %d: %w", *b.LSProjectID, err)
 	}
+	if exp == nil {
+		return nil, fmt.Errorf("ekspor proyek %d tidak memuat daftar tugas", pid)
+	}
 	// anggota batch
 	members := map[int64]bool{}
-	rows, err := db.Query(ctx, `SELECT DISTINCT post_pk FROM validation_samples WHERE batch_id = $1`, batchID)
+	rows, err := tx.Query(ctx, `SELECT DISTINCT post_pk FROM validation_samples WHERE batch_id = $1`, batchID)
 	if err != nil {
 		return nil, fmt.Errorf("anggota batch: %w", err)
 	}
@@ -209,7 +221,7 @@ func Pull(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string) (
 		adj    bool
 	}
 	coders := map[int64]coderRef{}
-	crow, err := db.Query(ctx, `SELECT ls_user_id, user_id, peran FROM coders WHERE ls_user_id IS NOT NULL AND aktif`)
+	crow, err := tx.Query(ctx, `SELECT ls_user_id, user_id, peran FROM coders WHERE ls_user_id IS NOT NULL AND aktif`)
 	if err != nil {
 		return nil, fmt.Errorf("muat coder: %w", err)
 	}
@@ -230,6 +242,7 @@ func Pull(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string) (
 	st := &PullStats{Tasks: len(exp)}
 	unknown := map[int64]bool{}
 	batch := &pgx.Batch{}
+	activeIDs := []int64{}
 	for _, t := range exp {
 		pk, ok := postPK(t.Data)
 		if !ok || !members[pk] {
@@ -263,11 +276,12 @@ DELETE FROM annotations WHERE ls_annotation_id = $1
 INSERT INTO annotations (post_pk, task, coder_id, label, guideline_versi, is_adjudicated, batch_id, source,
                          ls_annotation_id, lead_time_s, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, 'labelstudio', $8, $9, coalesce($10, now()), now())
-ON CONFLICT (post_pk, task, coder_id, is_adjudicated) DO UPDATE SET
+ON CONFLICT (batch_id, post_pk, task, coder_id, is_adjudicated) DO UPDATE SET
   label = EXCLUDED.label, guideline_versi = EXCLUDED.guideline_versi, batch_id = EXCLUDED.batch_id,
   source = 'labelstudio', ls_annotation_id = EXCLUDED.ls_annotation_id, lead_time_s = EXCLUDED.lead_time_s,
   updated_at = now()`,
 				pk, b.Task, cr.userID, label, b.Guideline, cr.adj, batchID, a.ID, float32(a.LeadTime), nullTime(a))
+			activeIDs = append(activeIDs, a.ID)
 			st.Saved++
 		}
 	}
@@ -275,17 +289,16 @@ ON CONFLICT (post_pk, task, coder_id, is_adjudicated) DO UPDATE SET
 		st.UnknownCoderID = append(st.UnknownCoderID, id)
 	}
 	slices.Sort(st.UnknownCoderID)
-	if batch.Len() > 0 {
-		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			if err := tx.SendBatch(ctx, batch).Close(); err != nil {
-				return fmt.Errorf("simpan anotasi: %w", err)
-			}
-			_, err := tx.Exec(ctx, `UPDATE validation_batches SET status = 'beranotasi' WHERE batch_id = $1 AND status IN ('dibuat','dikirim')`, batchID)
-			return err
-		})
-		if err != nil {
-			return st, err
-		}
+	// Rekonsiliasi hanya baris Label Studio milik batch dari ekspor lengkap yang berhasil.
+	batch.Queue(`DELETE FROM annotations WHERE batch_id=$1 AND source='labelstudio'
+		AND NOT (ls_annotation_id = ANY($2::bigint[]))`, batchID, activeIDs)
+	batch.Queue(`UPDATE validation_batches SET status=CASE WHEN $2>0 THEN 'beranotasi' ELSE 'dikirim' END
+		WHERE batch_id=$1 AND status <> 'selesai'`, batchID, st.Saved)
+	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+		return st, fmt.Errorf("sinkronisasi anotasi: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return st, err
 	}
 	return st, nil
 }
