@@ -309,6 +309,13 @@ func (e *env) browse(ctx context.Context) error {
 		sid = m[1]
 	}
 	e.checkSurveiDasbor(ctx, adm, sid, &shots)
+	for _, path := range []string{"/brief", "/ekspor"} {
+		if _, err := adm.navigate(e.base + path); err != nil {
+			r.Add("buka "+path, false, "", "", err.Error())
+			continue
+		}
+		e.axeCheck(adm, "axe "+path+" (dark)")
+	}
 	adm.setPhase("pencarian-dark")
 	if _, err := adm.navigate(e.base + "/pencarian"); err == nil {
 		time.Sleep(700 * time.Millisecond)

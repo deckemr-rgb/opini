@@ -55,6 +55,11 @@ func TestFrozenSnapshot(t *testing.T) {
 	visit(false)
 	exec(`DELETE FROM posts WHERE post_pk=1`)
 	visit(true)
+	exec(`UPDATE snapshots SET filter_spec=jsonb_set(filter_spec,'{validation_f1}','0.99')`)
+	if err := Walk(ctx, pool, m.ID, func(Row) error { return nil }); err == nil {
+		t.Fatal("perubahan F1 melewati pemeriksaan manifest")
+	}
+	exec(`UPDATE snapshots SET filter_spec=jsonb_set(filter_spec,'{validation_f1}','null')`)
 	exec(`UPDATE snapshots SET manifest_sha256='rusak'`)
 	if err := Walk(ctx, pool, m.ID, func(Row) error { return nil }); err == nil {
 		t.Fatal("manifest rusak lolos")
