@@ -1,0 +1,46 @@
+package views
+
+import "strconv"
+
+type ExportSnapshot struct {
+	ID int64
+	Title string
+	Count int
+	Codebook string
+}
+
+templ Ekspor(p PageVM, rows []ExportSnapshot, next int64) {
+	@Layout(p) {
+		<section class="section-card">
+			<h2 class="section-title">Paket snapshot</h2>
+			if p.User.Role != "admin" && p.User.Role != "peneliti" {
+				<p>Unduhan paket tersedia untuk peneliti dan admin.</p>
+			} else if len(rows)==0 {
+				<p>Belum ada snapshot pada daftar ini. Buat snapshot survei untuk mengekspor hasilnya.</p>
+			} else {
+				<p>Setiap paket memuat CSV, Parquet, SPSS, Stata, XLSX untuk NVivo, GEXF, dan dokumentasi penelitian.</p>
+				<div class="ops-table-wrap">
+					<table class="ops-table">
+						<thead><tr><th>Snapshot</th><th>Survei</th><th>Post</th><th>Kodebuku</th><th>Unduhan</th></tr></thead>
+						<tbody>
+							for _, item := range rows {
+								<tr>
+									<td>{ itoa64(item.ID) }</td><td>{ item.Title }</td><td>{ strconv.Itoa(item.Count) }</td><td>{ item.Codebook }</td>
+									<td>
+										<form method="post" action={ templ.SafeURL("/ekspor/"+itoa64(item.ID)+"/paket.zip") }>
+											<input type="hidden" name="csrf" value={ p.CSRF }/>
+											<button class="btn btn-secondary" type="submit">Unduh ZIP</button>
+										</form>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+				if next>0 {
+					<a class="btn btn-secondary" href={ templ.SafeURL("/ekspor?sebelum="+itoa64(next)) }>Snapshot sebelumnya</a>
+				}
+			}
+		</section>
+	}
+}
