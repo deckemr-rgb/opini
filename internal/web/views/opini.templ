@@ -45,6 +45,7 @@ templ OpinionSummary(vm OpinionPage) {
 			}
 			if vm.Stopped {
 				<p>Analisis belum mencakup seluruh sampel. Periksa anggaran dan pekerjaan GPU pada halaman Operasional.</p>
+                <form method="post" action={ templ.URL(vm.Base) }><input type="hidden" name="csrf" value={ vm.CSRF }/><button class="btn btn-secondary" type="submit">Analisis ulang sampel tersisa</button></form>
 			}
 			if vm.Done>0 {
 				<ul>

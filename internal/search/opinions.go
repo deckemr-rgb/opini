@@ -138,7 +138,7 @@ func (l *Live) opinionSummary(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Hasil analisis gagal.", http.StatusInternalServerError)
 			return
 		}
-		groups, err := l.DB.Query(ctx, "SELECT stance,count(*)::integer,(array_agg(post_pk ORDER BY (claim<>'') DESC,post_pk))[1],(array_agg(claim ORDER BY (claim<>'') DESC,post_pk))[1]"+eligible+" AND "+fresh+" GROUP BY stance ORDER BY count(*) DESC,stance", rid, scope)
+		groups, err := l.DB.Query(ctx, "SELECT stance,n,post_pk,claim FROM (SELECT DISTINCT ON (stance) stance,count(*) OVER(PARTITION BY stance)::integer n,post_pk,claim"+eligible+" AND "+fresh+" ORDER BY stance,(claim<>'') DESC,post_pk) g ORDER BY n DESC,stance", rid, scope)
 		if err != nil {
 			http.Error(w, "Ringkasan gagal.", http.StatusInternalServerError)
 			return
