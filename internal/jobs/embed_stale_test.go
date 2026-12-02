@@ -114,3 +114,54 @@ func TestEmbeddingBasiSetelahTeksBerganti(t *testing.T) {
 		t.Fatalf("embed teks baru: %+v %v", res, err)
 	}
 }
+
+const indonesianArticleHTML = `<!doctype html><html><head><title>Banjir</title></head><body><article><h1>Banjir di Jakarta Timur</h1>
+<p>Banjir kembali merendam sejumlah kelurahan di Jakarta Timur pada Senin pagi setelah hujan deras mengguyur sepanjang malam.</p>
+<p>Warga yang tinggal di bantaran Sungai Ciliwung dievakuasi ke posko pengungsian terdekat, sementara petugas menyiapkan perahu karet.</p>
+<p>Gubernur meminta warga tetap waspada karena curah hujan diperkirakan masih tinggi hingga akhir pekan.</p>
+</article></body></html>`
+
+// Uji terima M3: cuplikan berita terdeteksi non-Indonesia (tidak disentimen saat collect), lalu teks
+// artikel lengkap ternyata Indonesia → enrich wajib meng-enqueue sentimen (priority sesi), bukan hanya
+// embedding; tanpa ini post layak di kartu sesi live tidak pernah berlabel.
+func TestEnrichTeksIndonesiaEnqueueSentimen(t *testing.T) {
+	u := testpg.Start(t)
+	ctx := context.Background()
+	pool, err := store.Open(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := MigrateRiver(ctx, pool, nil); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(indonesianArticleHTML))
+	}))
+	defer ts.Close()
+	d := &Deps{DB: pool, HTTP: netsafe.NewClient(netsafe.Options{AllowLoopbackForTest: true}), Log: slog.New(slog.DiscardHandler)}
+	var pk int64
+	if err := pool.QueryRow(ctx, `INSERT INTO posts (platform, native_id, source_url, url_public, url_resolved, title, text, text_norm,
+		content_hash, lang, lang_method, collector)
+		VALUES ('news', $1, $1, $1, true, 'Banjir', 'Banjir lagi', 'banjir lagi', '\x01', 'ms', 'lingua', 'gdelt') RETURNING post_pk`,
+		ts.URL+"/artikel/banjir").Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	ew := &enrichWorker{d: d}
+	job := &river.Job[EnrichArticleArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 2}, Args: EnrichArticleArgs{PostPK: pk}}
+	if err := ew.Work(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	var lng string
+	var nJob, prio int
+	if err := pool.QueryRow(ctx, `SELECT lang,
+		(SELECT count(*) FROM river_job WHERE kind = 'sentiment' AND args->'post_pks' @> to_jsonb($1::bigint)),
+		(SELECT coalesce(min(priority), 0) FROM river_job WHERE kind = 'sentiment' AND args->'post_pks' @> to_jsonb($1::bigint))
+		FROM posts WHERE post_pk = $1`, pk).Scan(&lng, &nJob, &prio); err != nil {
+		t.Fatal(err)
+	}
+	if lng != "id" || nJob != 1 || prio != PrioritySession {
+		t.Fatalf("bahasa %s, job sentimen %d (priority %d); ingin id, 1 job priority %d", lng, nJob, prio, PrioritySession)
+	}
+}

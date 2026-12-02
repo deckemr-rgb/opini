@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -247,7 +248,7 @@ func (p *NERProcessor) log() *slog.Logger {
 
 func (p *NERProcessor) tagger(ctx context.Context) (nlp.TokenTagger, error) {
 	if p.tg != nil {
-		return p.tg, checkVRAM(ctx, p.FreeVRAM, p.NeedBatchMB, p.log(), "ner")
+		return p.tg, sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedBatchMB, p.log())
 	}
 	if p.NewTagger == nil {
 		return nil, errors.New("NewTagger nil")
@@ -256,7 +257,7 @@ func (p *NERProcessor) tagger(ctx context.Context) (nlp.TokenTagger, error) {
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := checkVRAM(ctx, p.FreeVRAM, p.NeedSessionMB, p.log(), "ner"); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, NERTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
 		return nil, err
 	}
 	start := time.Now()
@@ -438,7 +439,9 @@ func writeNER(ctx context.Context, db GPUDB, pks []int64, counts []int32, rows [
 	rn := make([]string, n)
 	rsc := make([]float32, n)
 	for i, r := range rows {
-		rp[i], rs[i], re[i], rt[i], rx[i], rn[i], rsc[i] = r.pk, int32(r.start), int32(r.end), r.typ, r.text, r.norm, r.score
+		// ToValidUTF8: lapis kedua setelah nlp.snapRunes — satu entitas tak valid menggagalkan seluruh job.
+		rp[i], rs[i], re[i], rt[i], rx[i], rn[i], rsc[i] = r.pk, int32(r.start), int32(r.end), r.typ,
+			strings.ToValidUTF8(r.text, ""), strings.ToValidUTF8(r.norm, ""), r.score
 	}
 	if n > 0 {
 		if _, err := db.Exec(ctx, `

@@ -132,7 +132,7 @@ func AggregateFirst(text string, toks []TokenTag) []Entity {
 			for _, w := range grp {
 				sum += w.score
 			}
-			s, e := grp[0].start, grp[len(grp)-1].end
+			s, e := snapRunes(text, grp[0].start, grp[len(grp)-1].end)
 			ent := Entity{Type: typ, Start: s, End: e, Score: sum / float32(len(grp))}
 			if s >= 0 && e <= len(text) && s <= e {
 				ent.Text = text[s:e]
@@ -153,6 +153,22 @@ func AggregateFirst(text string, toks []TokenTag) []Entity {
 	}
 	flush()
 	return out
+}
+
+// snapRunes melebarkan rentang byte [s, e) ke batas rune terdekat: offset tokenizer bisa jatuh di
+// tengah karakter multibyte (mis. NBSP U+00A0 = C2 A0 yang dinormalisasi tokenizer), dan text[s:e]
+// yang terpotong menghasilkan UTF-8 tidak valid yang ditolak Postgres (uji terima M3).
+func snapRunes(text string, s, e int) (int, int) {
+	if s < 0 || e > len(text) || s > e {
+		return s, e
+	}
+	for s > 0 && s < len(text) && !utf8.RuneStart(text[s]) {
+		s--
+	}
+	for e < len(text) && e > 0 && !utf8.RuneStart(text[e]) {
+		e++
+	}
+	return s, e
 }
 
 // Chunk satu potongan teks beserta offset byte-nya di teks asal.

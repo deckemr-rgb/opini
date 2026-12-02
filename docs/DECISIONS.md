@@ -625,6 +625,50 @@ Amandemen ADR-008 (yang menulis "ketiganya paralel") dan pelengkap ADR-010.
     dan `DeleteNonIndonesianSentiment` menghapus label sentimen + emosi semua model Indonesia (bukan hanya w11wo).
 - **Konsekuensi:** `opini.exe` membesar ±128 MB karena model lingua-go ter-embed (ADR-024). Nama entitas PER tampil
   apa adanya (mis. `@handle` yang ditandai PER); penyamaran entitas sebelum tampil/ekspor dicatat untuk M4.
+
+## ADR-031 — Alat uji terima M3: survei dari sesi, analisis batch, latensi sentimen live di DB uji (2026-12-02)
+- **Konteks:** kriteria terima M3 (PROMPT §6) butuh (a) satu survei ≥ 10 ribu post teranalisis penuh dan (b) bukti
+  sentimen pencarian ≤ 15 s saat batch berjalan. Belum ada cara membuat survei berisi post dari sesi, meng-enqueue
+  seluruh pengayaan anggota survei sebagai batch, atau mengukur cakupannya. `opini e2e --gpu` mengukur latensi
+  post→label, tetapi menghentikan container demo `opini-gpu` (dilarang saat uji terima), dan `opini bench pg` menolak
+  DB uji yang sudah berisi koleksi nyata.
+- **Keputusan:**
+  - `opini survei buat|tambah|analisis|status` (`internal/jobs/survey.go`): anggota survei = post hasil run sesi
+    pencarian/riset yang dipromosikan (`search_sessions.promoted_survey_id`), opsional disaring per platform; post
+    transkrip anak dari video anggota ikut menjadi anggota. `analisis` meng-enqueue sentimen (routing bahasa ADR-024),
+    NER, embedding, dan transkrip video yang belum ada dengan priority batch (bawaan 4; priority 1 ditolak karena milik
+    sesi live), memakai saringan idempoten yang sama dengan job collect. `status` menghitung cakupan per pengayaan.
+    "Teranalisis penuh" = post bertext dengan bahasa final (lingua/GlotLID, tidak ragu), sentimen bila dirutekan ke
+    model Indonesia, NER (`entity_runs`), embedding e5 versi kini, dan untuk video aktif: transkrip berstatus final
+    (`ok`, `terlalu_panjang`, `tidak_tersedia`, `kosong`). Wilayah dilaporkan (geoparse berjalan sinkron saat ingest
+    untuk setiap post; post tanpa sebutan tempat memang tanpa baris), tidak menjadi syarat.
+  - `opini bench sentimen-live --db <uji> --since <T0>`: latensi = label sentimen pertama − `first_collected_at` untuk
+    post yang PERTAMA masuk DB lewat sesi Cepat sejak T0 (rumus sama dengan `opini e2e --gpu`), hanya post layak
+    sentimen; post layak tanpa label = gagal. Juga mencatat job batch gpu (priority ≥ 2) sebagai bukti batch berjalan.
+  - `opini bench pg --tambah` (hanya jalur ingest, `--upsert = --n`): pelengkap post sintetis ke DB uji berisi
+    koleksi nyata. Video sintetis (YouTube/TikTok ber-ID palsu) tidak dimasukkan ke survei karena transkripnya tidak
+    bermakna.
+- **Konsekuensi:** uji terima dapat diulang tanpa menyentuh DB utama/opini-gpu demo. Latensi diukur di DB (jam DB),
+  bukan di browser; e2e browser `--gpu` tetap alat terpisah yang butuh jendela tanpa demo.
+- **Temuan uji terima dan perbaikannya (amandemen ADR-030):**
+  - `ORTSlot` menutup pipeline pemilik lama setiap kali pemilik berganti. Dengan sentimen live (priority 1), NER
+    sesi (2), embed sesi/enrich (3) dan batch (4) bergantian, worker gpu memuat ulang model 78× dalam ±13 menit
+    (4–16 s per muat) dan sentimen live p95 = 24,6 s (gagal). Keputusan: `ORTSlot.Coexist` (bawaan opini-gpu):
+    slot hanya menyerialkan GPU, pipeline sentimen + NER + e5 hidup bersama di sesi ORT bersama ber-refcount
+    (ADR-026) dan ketiganya dipanaskan saat start. Bila VRAM kurang (`sessionVRAM`), pipeline lain ditutup satu per
+    satu menurut `EvictOrder` (embed → NER → sentimen terakhir). `OPINI_GPU_ORT_SWAP=1` = perilaku lama.
+  - NER: offset tokenizer bisa jatuh di tengah karakter multibyte (NBSP), `text[s:e]` menjadi UTF-8 tidak valid dan
+    seluruh job NER (≤ 256 post) gagal permanen (SQLSTATE 22021). `AggregateFirst` kini melebarkan rentang ke batas
+    rune; `writeNER` menyaring `strings.ToValidUTF8` sebagai lapis kedua.
+  - Enrich artikel: cuplikan berita yang terdeteksi non-Indonesia tidak disentimen saat collect; bila teks artikel
+    lengkap ternyata Indonesia, enrich hanya meng-enqueue embedding sehingga post layak di kartu sesi live tidak
+    pernah berlabel. Enrich kini juga meng-enqueue sentimen (priority sesi) untuk post yang kini layak.
+  - `bench sentimen-live` juga melaporkan latensi khusus post yang masuk DB sebelum job batch terakhir selesai
+    ("selama batch").
+
+
+**Pemeriksaan integrasi 3 Desember.** Promosi mengunci sesi yang telah berhenti, mengisi pseudonim dalam scope survei dan menghapus kunci scope sesi dalam transaksi yang sama (ADR-001). Untuk mencampur hasil koleksi dengan fixture, jalankan `bench pg --tambah` dengan `OPINI_TEST_INSTANCE_KEY` yang sama dengan kunci ingest **instans uji**. Sesi pengujian lama yang dibuat memakai kunci acak sekali pakai hanya dipakai untuk pemeriksaan agregat. Pemeriksaan VRAM per batch juga memperhitungkan anggaran GPU terkonfigurasi. Pengukur latensi memakai persentil ke-95 dan mensyaratkan post beririsan dengan job batch tanpa ID sesi yang pernah dicoba.
+
 ## ADR-M4-isu — Isu dari BERTopic: fit manual lewat CLI, penugasan centroid cosine di Go, kurasi ber-audit (2026-12-02)
 - **Konteks:** PROMPT M4 meminta `bertopic_fit.py` (sampel ≤ 200 ribu, seed tercatat), penugasan centroid di Go, kurasi
   isu dengan `audit_log`, dan klaster isu aktif di halaman Pencarian. BERTopic butuh 6–10 GB RAM untuk 200 rb post

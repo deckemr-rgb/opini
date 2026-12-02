@@ -50,6 +50,9 @@ type PGParams struct {
 	ExecMode pgx.QueryExecMode
 	PageSize int
 	SkipLoad bool // hanya ukuran + FTS pada data yang sudah ada
+	// AddToExisting: tambahkan post sintetis ke DB uji yang sudah berisi (mis. pelengkap koleksi nyata
+	// untuk uji terima M3). Hanya jalur ingest (UpsertN = N, tanpa COPY massal yang memakai id run sendiri).
+	AddToExisting bool
 }
 
 // Validate memeriksa parameter.
@@ -86,6 +89,9 @@ func (p *PGParams) Validate() error {
 	}
 	if p.ReupsertN < 0 || p.ReupsertN > p.UpsertN {
 		return errors.New("bench pg: --reupsert harus 0..upsert")
+	}
+	if p.AddToExisting && p.UpsertN != p.N {
+		return errors.New("bench pg: --tambah hanya untuk jalur ingest (--upsert = --n)")
 	}
 	return nil
 }
@@ -227,7 +233,7 @@ func RunPG(ctx context.Context, pool *pgxpool.Pool, keys *pseudo.Keys, p PGParam
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM posts`).Scan(&n); err != nil {
 			return res, fmt.Errorf("hitung posts: %w", err)
 		}
-		if n > 0 {
+		if n > 0 && !p.AddToExisting {
 			return res, fmt.Errorf("bench pg: DB uji sudah berisi %d post; pakai container baru atau --skip-load", n)
 		}
 		bulkN := p.N - p.UpsertN

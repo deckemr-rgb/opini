@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -127,20 +126,15 @@ func envInt(k string, def int) int {
 	return def
 }
 
-// nvidiaFreeMB membaca VRAM bebas GPU 0 lewat nvidia-smi (di-mount runtime NVIDIA, kapabilitas utility).
+// nvidiaFreeMB mengecek ruang fisik dan anggaran proses untuk tiap pipeline,
+// termasuk saat lease encoder dipakai kembali tanpa probe koordinator.
 func nvidiaFreeMB(ctx context.Context) (int, error) {
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(cctx, "nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits", "-i", "0").Output()
+	v, err := gpuown.NvidiaSMI(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("nvidia-smi: %w", err)
+		return 0, err
 	}
-	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	n, err := strconv.Atoi(strings.TrimSpace(line))
-	if err != nil {
-		return 0, fmt.Errorf("parse nvidia-smi %q: %w", line, err)
-	}
-	return n, nil
+	// checkVRAM mengurangi cadangan fisik dari nilai ini sebelum membandingkan need.
+	return min(v.FreeMB, gpuown.BudgetFromEnv()-v.UsedMB+VRAMReserveMB), nil
 }
 
 // unloadOllama meminta Ollama melepas semua model dari VRAM (keep_alive:0). Galat diabaikan
@@ -206,9 +200,12 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	}
 	ortLib := os.Getenv("OPINI_ORT_LIB")
 	embedModel := firstNonEmpty(os.Getenv("OPINI_EMBED_MODEL"), filepath.Join(modelsDir, "onnx", "multilingual-e5-small"))
-	// satu sesi ORT per proses (hugot): sentimen, embedding & NER bergantian memegang slot GPU (pipeline
-	// pemilik lama ditutup; hanya sentimen yang dipanaskan karena paling sensitif latensi).
-	slot := &ORTSlot{Log: log}
+	// satu sesi ORT per proses (hugot): sentimen, embedding & NER bergantian memegang slot GPU. Pipeline
+	// ketiganya hidup bersama di sesi bersama (Coexist, uji terima M3: pergantian model membuat sentimen
+	// live p95 24,6 s); pipeline lain baru ditutup bila VRAM kurang. OPINI_GPU_ORT_SWAP=1 = perilaku lama
+	// (pipeline pemilik lama selalu ditutup). Mode swap hanya memanaskan sentimen saat start.
+	slot := &ORTSlot{Log: log, Coexist: os.Getenv("OPINI_GPU_ORT_SWAP") != "1",
+		EvictOrder: []string{EmbedTask, NERTask, SentimentTask}}
 	p := &SentimentProcessor{
 		Slot: slot,
 		DB:   pool,
@@ -303,6 +300,17 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 		if err := p.Warm(ctx); err != nil {
 			// tidak fatal: sesi dicoba lagi saat job pertama (VRAM bisa saja sedang dipakai)
 			log.Warn("pemanasan sesi ORT gagal, dicoba saat job pertama", "err", err)
+		}
+		// Coexist: NER dan e5 ikut dipanaskan agar pemuatan dingin tidak terjadi di tengah sesi live.
+		if slot.Coexist {
+			if np != nil {
+				if err := np.Warm(ctx); err != nil {
+					log.Warn("pemanasan pipeline NER gagal, dicoba saat job pertama", "err", err)
+				}
+			}
+			if err := ep.Warm(ctx); err != nil {
+				log.Warn("pemanasan sesi e5 gagal, dicoba saat job pertama", "err", err)
+			}
 		}
 	}
 

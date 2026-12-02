@@ -176,6 +176,14 @@ func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArg
 			d.Log.Warn("hapus label sentimen non-id", "post", job.Args.PostPK, "err", err)
 		}
 		d.enqueueEmbed(ctx, "", pks)
+		// teks artikel ternyata Indonesia padahal cuplikannya tidak (mis. "ms"/ragu): post belum pernah
+		// disentimen. Priority sesi: post berita ini umumnya kartu sesi live (uji terima M3: 6 post layak
+		// tanpa label).
+		if todo, err := UnlabeledSentiment(ctx, d.DB, pks); err != nil {
+			d.Log.Warn("saring sentimen setelah enrich", "post", job.Args.PostPK, "err", err)
+		} else if err := EnqueueSentiment(ctx, d.DB, "", todo, PrioritySession); err != nil {
+			d.Log.Warn("enqueue sentimen setelah enrich", "post", job.Args.PostPK, "err", err)
+		}
 	}
 	if newImg != "" && d.Images != nil && d.river != nil {
 		if key, err := d.Images.Enqueue(ctx, newImg, "news"); err == nil {

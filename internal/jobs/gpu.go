@@ -324,11 +324,6 @@ func (p *SentimentProcessor) log() *slog.Logger {
 	return p.Log
 }
 
-// checkVRAM mengembalikan ErrVRAMKurang bila VRAM bebas < need + cadangan.
-func (p *SentimentProcessor) checkVRAM(ctx context.Context, need int) error {
-	return checkVRAM(ctx, p.FreeVRAM, need, p.log(), "sentimen")
-}
-
 // checkVRAM (PROMPT §2.3): VRAM bebas wajib ≥ need + VRAMReserveMB sebelum sesi/batch. free nil = tanpa
 // pengecekan (device CPU). Galat baca = fail-closed (P/K-09): ErrVRAMTakDiketahui, job ditunda.
 func checkVRAM(ctx context.Context, free func(context.Context) (int, error), need int, log *slog.Logger, what string) error {
@@ -346,10 +341,29 @@ func checkVRAM(ctx context.Context, free func(context.Context) (int, error), nee
 	return nil
 }
 
+// sessionVRAM = checkVRAM; bila VRAM kurang dan slot berbagi sesi (Coexist), pipeline pemilik lain
+// ditutup SATU per satu (urutan EvictOrder, sentimen terakhir) sampai VRAM cukup. Dipanggil pemegang
+// slot owner.
+func sessionVRAM(ctx context.Context, slot *ORTSlot, owner string, free func(context.Context) (int, error), need int, log *slog.Logger) error {
+	err := checkVRAM(ctx, free, need, log, owner)
+	if slot == nil || !slot.Coexist {
+		return err
+	}
+	for err != nil && errors.Is(err, ErrVRAMKurang) {
+		victim := slot.EvictOne(owner)
+		if victim == "" {
+			break
+		}
+		log.Info("VRAM kurang: pipeline ORT lain ditutup", "peminta", owner, "ditutup", victim)
+		err = checkVRAM(ctx, free, need, log, owner)
+	}
+	return err
+}
+
 // classifier mengembalikan sesi bersama, membuatnya bila belum ada (dengan cek VRAM + unload Ollama).
 func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, error) {
 	if p.cls != nil {
-		return p.cls, p.checkVRAM(ctx, p.NeedBatchMB)
+		return p.cls, sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedBatchMB, p.log())
 	}
 	if p.NewClassifier == nil {
 		return nil, errors.New("NewClassifier nil")
@@ -359,7 +373,7 @@ func (p *SentimentProcessor) classifier(ctx context.Context) (nlp.Classifier, er
 	if p.BeforeSession != nil {
 		p.BeforeSession(ctx)
 	}
-	if err := p.checkVRAM(ctx, p.NeedSessionMB); err != nil {
+	if err := sessionVRAM(ctx, p.Slot, SentimentTask, p.FreeVRAM, p.NeedSessionMB, p.log()); err != nil {
 		return nil, err
 	}
 	start := time.Now()
