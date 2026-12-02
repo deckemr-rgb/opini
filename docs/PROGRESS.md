@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## 1. Status saat ini
-**3 Desember 2026 — M5 sedang diuji.** Snapshot membekukan post berstatus masuk, label sentimen, versi model, kodebuku dan gerbang akademik dalam satu transaksi. Dasbor survei dan CLI menyediakan pembuatan snapshot. Uji integritas memeriksa urutan, jumlah dan hash baris, termasuk ketika teks sumber berubah atau ditarik.
+**3 Desember 2026 — M5 memenuhi kriteria terima pada data sintetis.** Hasil pencarian dapat disimpan sebagai survei dan dianalisis oleh SEA-LION lokal. Snapshot membekukan anggota, teks, label, versi model dan kodebuku serta metrik gerbang validasi dalam satu transaksi. Brief final bersitasi dan paket data enam format dapat dibuat dari snapshot yang sama. [Panduan dan contoh keluaran](M5.md)
 
 **3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
 
@@ -22,7 +22,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 `/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
 
 ## 2. Langkah berikutnya
-1. Lanjutkan M5 sesuai PROMPT §6, mulai dari snapshot survei berversi dengan manifest SHA-256 dan bukti per klaim. Validasi akademik data nyata M4 memerlukan anotasi dua coder.
+1. Milestone berikutnya adalah M6 sesuai PROMPT §6, mencakup jaringan, komentar portal, Kaskus, pemeriksaan tautan, retensi dan backup. Validasi akademik untuk data riset nyata tetap memerlukan anotasi dua coder.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
@@ -36,12 +36,15 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL] (d) Power mode Best performance + lid "Do nothing" saat dicolok. PENTING: 1 Des laptop mati 2× (12.06, 13.45)
   karena masuk sleep lalu gagal bangun (Kernel-Power 41, SleepInProgress=5); atur sleep "Never" saat dicolok.
 - [MANUAL] `.	asks.ps1 gpu-up` dengan image `opini-gpu:r2` (container GPU tanpa OPINI_INSTANCE_KEY; kode r2).
-- [MANUAL] (e) Ollama `OllamaSetup.exe /DIR="E:Ollama"` (untuk M0b(3) & M5).
 - [MANUAL, M4] `.\tasks.ps1 annotate-up` (Label Studio lokal 127.0.0.1:8081, token di secrets\labelstudio.env), buat akun
   coder dari UI LS, petakan `opini validasi coder --user <nama> --ls-user-id <id>`; lalu `opini validasi sampel|kirim|ambil`.
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+- `go test -p 2 ./...` lulus untuk 43 paket yang memiliki tes. `go vet ./...`, `staticcheck ./...`, build Windows dan build image Linux dengan tag Go `gpu,ORT` lulus. Tag milestone `m5-done`.
+- Putaran akhir browser Chrome melewati 38 dari 38 pemeriksaan, termasuk promosi lewat tombol, pembuatan snapshot dan audit axe. Frame p95 7,2 ms, CLS 0,0002, DOM 2.839 node, heap JavaScript 14,1 MB. Tidak ditemukan galat konsol atau pelanggaran CSP. Laporan lokal `E:/opini-data/tmp/m5-integrasi-e2e.md`.
+- Brief final dan paket enam format berasal dari snapshot 4 dengan 120 post serta label sintetis. Enam sitasi memiliki tujuan bukti di aplikasi, PDF dan DOCX. Hasil render dua halaman untuk kedua dokumen diperiksa. pyreadstat membaca kembali seluruh 1.200 nilai pada masing-masing berkas SPSS dan Stata, termasuk label sentimen dan status penarikan. [Berkas uji dan checksum](M5.md)
+- Uji inferensi lokal menjalankan River, SEA-LION E2B dan ONNX mDeBERTa pada CPU. Skor dukungan klaim contoh 0,994. Pembuatan rencana sampel dan antrean untuk 10.000 post sintetis tanpa label/topik memerlukan 353 ms pada uji terpisah. Waktu ini mengukur perencanaan sebelum inferensi. NLI M5 pada CUDA fisik belum diukur.
 - M5 snapshot: `go test -count=1 ./internal/snapshot` lulus pada PostgreSQL uji (termasuk 513 post lintas halaman). Browser fixture 35/35 lulus termasuk pembuatan snapshot dari dasbor, laporan `E:/opini-data/tmp/m5-snapshot-e2e.md`.
 
 3 Desember 2026, main gabungan (tag `m3-done` dan `m4-done` pada revisi terverifikasi yang sama).
@@ -95,6 +98,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 3 Desember 2026 — M5 terintegrasi di main. Uji akhir pada image `opini-gpu:m5` menganalisis 6/6 post melalui River dan Ollama lokal, dengan waktu inferensi tertagih 36,76 detik. Contoh brief, tautan bukti, paket data dan hasil pemeriksaan browser tercatat di atas.
 - 2026-12-02 — M2 bagian tanpa akun digabung: 8 branch (runner, playstore, x, tiktok, ig, fb, import, ops), migrasi 00007→00006, ADR M2 dinomori 017–022; build/vet/staticcheck/test penuh + E2E fixture (lihat §4).
 - 2026-12-02 — M4 statistik (wt/m4-stat): α Krippendorff nominal/ordinal (cocok Krippendorff 2011 + 12 kasus `krippendorff==0.8.1`), F1 per kanal/bahasa, ACC/PACC, bootstrap per penulis, gerbang 0,80/0,667; panel "Sentimen terkoreksi" + badge gerbang di halaman hasil (ADR-M4-gerbang-validasi). Halaman survei tinggal memanggil `validasi.Hitung` dengan `Scope{SurveyID}`.
 - 2026-12-02 00.10 — M0b selesai (tag m0b-done): e5 16× CPU, SEA-LION E2B 6.193 klasifikasi/jam, whisper turbo 39× real-time, Postgres 1 juta post (FTS p95 hangat 0,12 s setelah ADR-015), RAM puncak +0,6 GiB, uji 30 menit lulus; Google News 20/20 ter-resolve (ADR-016).
