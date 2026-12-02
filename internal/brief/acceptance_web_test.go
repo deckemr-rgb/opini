@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/network"
@@ -34,7 +35,7 @@ func captureProof(t *testing.T, ctx context.Context, p *pgxpool.Pool, cfg *confi
 	}
 	pw := hex.EncodeToString(secret[:])
 	name := fmt.Sprintf("m5-bukti-%d-%s", d.ID, pw[:8])
-	if _, e := s.Auth.CreateUser(ctx, name, "Pembaca fixture", "coder", pw); e != nil {
+	if _, e := s.Auth.CreateUser(ctx, name, "Peneliti fixture", "peneliti", pw); e != nil {
 		t.Fatal(e)
 	}
 	login, e := s.Auth.Login(ctx, name, pw, "127.0.0.1", "brief acceptance")
@@ -52,6 +53,26 @@ func captureProof(t *testing.T, ctx context.Context, p *pgxpool.Pool, cfg *confi
 		return rr.Body.String()
 	}
 	base := fmt.Sprintf("/brief/%d", d.ID)
+	if _, err := s.Auth.CreateUser(ctx, name+"-coder", "Coder fixture", "coder", pw); err != nil {
+		t.Fatal(err)
+	}
+	coder, err := s.Auth.Login(ctx, name+"-coder", pw, "127.0.0.1", "brief acceptance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/brief", base, base + "/bukti/1", base + "/export/pdf"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: coder.Token})
+		rr := httptest.NewRecorder()
+		routes.ServeHTTP(rr, req)
+		if path == "/brief" {
+			if rr.Code != 200 || !strings.Contains(rr.Body.String(), "Brief hanya tersedia") || strings.Contains(rr.Body.String(), base+"/bukti") {
+				t.Fatal("menu coder menampilkan brief")
+			}
+		} else if rr.Code != 403 {
+			t.Fatalf("coder melihat %s: %d", path, rr.Code)
+		}
+	}
 	page := get(base)
 	for _, l := range d.Lines {
 		link := fmt.Sprintf("%s/bukti/%d", base, l.Seq)
@@ -84,6 +105,9 @@ func captureProof(t *testing.T, ctx context.Context, p *pgxpool.Pool, cfg *confi
 	var before string
 	for _, theme := range []string{"light", "dark"} {
 		if _, err := chromedp.Run(bc, chromedp.Evaluate[bool](fmt.Sprintf("document.documentElement.classList.toggle('dark',%t)", theme == "dark"))); err != nil {
+			t.Fatal(err)
+		}
+		if err := chromedp.Do(bc, chromedp.Sleep(450*time.Millisecond)); err != nil {
 			t.Fatal(err)
 		}
 		color, err := chromedp.Run(bc, chromedp.Evaluate[string]("getComputedStyle(document.body).backgroundColor"))

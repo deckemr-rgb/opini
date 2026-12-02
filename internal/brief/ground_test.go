@@ -3,6 +3,8 @@ package brief
 import (
 	"context"
 	"encoding/json"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/opini-riset/opini/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,5 +50,46 @@ func TestDocumentCitations(t *testing.T) {
 	}
 	if strings.Contains(md, "{< x >}") {
 		t.Error("sintaks Quarto dari teks masuk tanpa escape")
+	}
+}
+
+func TestLegacyPolicyCitationExports(t *testing.T) {
+	l := Line{Tag: "d", Claim: "Surat kepada kontak@contoh.id", Detail: "https://example.org/dok?x=kontak%40contoh.id"}
+	got := publicLine(l)
+	if got.Detail != "" || strings.Contains(got.Claim, "kontak") {
+		t.Fatal("sitasi lama mengandung PII")
+	}
+	result := renderText(Document{Lines: []Line{l}})
+	if strings.Contains(result, "kontak") || !strings.Contains(result, "Metrik validasi tidak tersedia") {
+		t.Fatal("render bocor atau metrik lama tidak ditandai")
+	}
+}
+
+func TestValidationFromFrozenManifest(t *testing.T) {
+	ctx := context.Background()
+	p, err := pgxpool.New(ctx, testpg.Start(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	_, err = p.Exec(ctx, `INSERT INTO surveys(id,title) VALUES(1,'Uji');
+INSERT INTO snapshots(id,survey_id,filter_spec,codebook_versi,post_count,manifest_sha256) VALUES(1,1,'{"gate":"terbit","validation_alpha":0.85,"validation_f1":0.92}','uji',0,'fixture'),(2,1,'{"gate":"terbit"}','uji',0,'lama');
+INSERT INTO briefs(id,snapshot_id,method) VALUES(1,1,'{"Alpha":0.1,"F1":0.1}'),(2,2,'{"Alpha":0.1,"F1":0.1}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := Load(ctx, p, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Method.Alpha == nil || latest.Method.F1 == nil || *latest.Method.Alpha != 0.85 || *latest.Method.F1 != 0.92 {
+		t.Fatal("metrik dibaca dari brief lama")
+	}
+	old, err := Load(ctx, p, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old.Method.Alpha != nil || old.Method.F1 != nil {
+		t.Fatal("snapshot lama menampilkan metrik hidup")
 	}
 }

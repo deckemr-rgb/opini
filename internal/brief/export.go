@@ -28,7 +28,8 @@ func renderText(d Document) string {
 	b.WriteString("---\ntitle: Policy brief Opini\nlang: id\nexecute:\n  enabled: false\n---\n\n")
 	fmt.Fprintf(&b, "%s\n\nSnapshot %d. Status %s.\n\n", literal(d.SurveyTitle), d.Snapshot, literal(d.Status))
 	section := ""
-	for _, l := range d.Lines {
+	for _, line := range d.Lines {
+		l := publicLine(line)
 		if section != l.Section {
 			section = l.Section
 			fmt.Fprintf(&b, "## %s\n\n", literal(section))
@@ -38,11 +39,10 @@ func renderText(d Document) string {
 	b.WriteString("## Keterbatasan dan metode\n\nContoh dipilih per kanal. Kesamaan antarkutipan tidak mengukur konsensus atau keterbelahan seluruh populasi.\n\nWacana daring hanya mencakup sumber yang terjangkau. Kanal tanpa filter tanggal merupakan sampel algoritmik.\n\n")
 	failed, attempts := d.Rejected()
 	fmt.Fprintf(&b, "Pemeriksaan menolak %d dari %d percobaan (%.1f%%). Manifest %s. Prompt %s. Model %s. NLI %s.\n\n", failed, attempts, float64(failed)*100/float64(max(attempts, 1)), d.SHA, literal(d.Method.Prompt), literal(d.Method.Model), literal(d.Method.NLI))
-	if d.Method.Alpha != nil && d.Method.F1 != nil {
-		fmt.Fprintf(&b, "Gerbang %s. Alpha %.3f. Macro-F1 %.3f.\n\n", literal(d.Method.Gate), *d.Method.Alpha, *d.Method.F1)
-	}
+	b.WriteString(literal(d.Method.ValidationSummary()) + "\n\n")
 	b.WriteString("## Bukti\n\n")
-	for _, l := range d.Lines {
+	for _, line := range d.Lines {
+		l := publicLine(line)
 		fmt.Fprintf(&b, "### %s {#ev-%d}\n\n", literal(l.Citation()), l.Seq)
 		switch l.Tag {
 		case "p":

@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
+
 	"sort"
 	"strconv"
 	"strings"
@@ -69,12 +69,18 @@ func clip(s string, n int) string {
 	}
 	return string([]rune(s)[:n])
 }
-func safeURL(s string) string {
-	u, e := url.Parse(s)
-	if e != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-		return ""
+func publicLine(l Line) Line {
+	if l.Tag == "d" {
+		l.Claim = pseudo.Mask(l.Claim)
+		l.Detail = pseudo.ExportURL(l.Detail)
 	}
-	return u.String()
+	return l
+}
+func (m Method) ValidationSummary() string {
+	if m.Alpha == nil || m.F1 == nil {
+		return "Metrik validasi tidak tersedia pada snapshot ini."
+	}
+	return fmt.Sprintf("Gerbang %s. Alpha %.3f. Macro-F1 %.3f.", m.Gate, *m.Alpha, *m.F1)
 }
 func Create(ctx context.Context, pool *pgxpool.Pool, snap, doc int64, options []string, model string, enqueue Enqueue) (int64, error) {
 	if len(options) < 2 || len(options) > 4 {
@@ -137,7 +143,8 @@ func Create(ctx context.Context, pool *pgxpool.Pool, snap, doc int64, options []
 		if err := tx.QueryRow(ctx, "SELECT judul,coalesce(url,'') FROM policy_docs WHERE id=$1", doc).Scan(&title, &link); err != nil {
 			return 0, err
 		}
-		if safeURL(link) == "" {
+		link = pseudo.ExportURL(link)
+		if link == "" {
 			return 0, errors.New("dokumen kebijakan memerlukan URL sumber")
 		}
 		lines = append(lines, Line{Section: "Konteks kebijakan", Tag: "d", Ref: strconv.FormatInt(doc, 10), Claim: pseudo.Mask(title), Detail: link, Checked: Yes(true)})
@@ -149,7 +156,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, snap, doc int64, options []
 		}
 		lines = append(lines, Line{Section: "Opsi kebijakan", Tag: "r", Ref: "tim", Claim: pseudo.Mask(o), Reason: "Menunggu persetujuan peneliti"})
 	}
-	method := Method{Prompt: PromptVersion, Model: model, NLI: "mDeBERTa XNLI b5113eb3"}
+	method := Method{Prompt: PromptVersion, Model: model, NLI: "mDeBERTa XNLI b5113eb3", Gate: m.Gate, Alpha: m.ValidationAlpha, F1: m.ValidationF1}
 	var id int64
 	if _, err := tx.Exec(ctx, "SELECT id FROM snapshots WHERE id=$1 FOR UPDATE", snap); err != nil {
 		return 0, err
@@ -171,7 +178,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, snap, doc int64, options []
 
 func Load(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
 	var d Document
-	if err := pool.QueryRow(ctx, "SELECT b.id,b.snapshot_id,b.status,b.method,s.manifest_sha256,su.title FROM briefs b JOIN snapshots s ON s.id=b.snapshot_id JOIN surveys su ON su.id=s.survey_id WHERE b.id=$1", id).Scan(&d.ID, &d.Snapshot, &d.Status, &d.Method, &d.SHA, &d.SurveyTitle); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT b.id,b.snapshot_id,b.status,b.method,s.manifest_sha256,su.title,coalesce(s.filter_spec->>'gate',''),(s.filter_spec->>'validation_alpha')::float8,(s.filter_spec->>'validation_f1')::float8 FROM briefs b JOIN snapshots s ON s.id=b.snapshot_id JOIN surveys su ON su.id=s.survey_id WHERE b.id=$1", id).Scan(&d.ID, &d.Snapshot, &d.Status, &d.Method, &d.SHA, &d.SurveyTitle, &d.Method.Gate, &d.Method.Alpha, &d.Method.F1); err != nil {
 		return d, err
 	}
 	rows, err := pool.Query(ctx, `SELECT l.seq,l.section,l.tag,l.ref,l.claim,l.quote,l.detail,l.checked,l.reason,l.attempts,
@@ -195,21 +202,32 @@ func Load(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
 			l.Checked = Yes(false)
 			l.Reason = "Kutipan disembunyikan"
 		}
-		d.Lines = append(d.Lines, l)
+		d.Lines = append(d.Lines, publicLine(l))
 	}
 	return d, rows.Err()
 }
 func Evidence(ctx context.Context, pool *pgxpool.Pool, snap int64, refs map[string]bool) (map[string]snapshot.Row, error) {
 	out := map[string]snapshot.Row{}
-	err := snapshot.Walk(ctx, pool, snap, func(r snapshot.Row) error {
-		k := strconv.FormatInt(r.PostID, 10)
-		if refs[k] && !r.Withdrawn {
-			r.PublicURL = safeURL(r.PublicURL)
-			out[k] = r
+	for ref, wanted := range refs {
+		if !wanted {
+			continue
 		}
-		return nil
-	})
-	return out, err
+		id, err := strconv.ParseInt(ref, 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		row, err := snapshot.Lookup(ctx, pool, snap, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !row.Withdrawn {
+			out[ref] = row
+		}
+	}
+	return out, nil
 }
 func Review(ctx context.Context, pool *pgxpool.Pool, id, user int64, final bool) error {
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
@@ -248,7 +266,7 @@ func Review(ctx context.Context, pool *pgxpool.Pool, id, user int64, final bool)
 			return errors.New("persetujuan final memerlukan peneliti")
 		}
 		var frozen string
-		if err := tx.QueryRow(ctx, "SELECT coalesce(filter_spec->>'gate','') FROM snapshots WHERE id=$1", snap).Scan(&frozen); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT coalesce(filter_spec->>'gate',''),(filter_spec->>'validation_alpha')::float8,(filter_spec->>'validation_f1')::float8 FROM snapshots WHERE id=$1", snap).Scan(&frozen, &method.Alpha, &method.F1); err != nil {
 			return err
 		}
 		if frozen != string(analysis.GateTerbit) {
@@ -268,9 +286,7 @@ func Review(ctx context.Context, pool *pgxpool.Pool, id, user int64, final bool)
 		if v.Gate.Status != analysis.GateTerbit {
 			return fmt.Errorf("gerbang publikasi %s: %s", v.Gate.Status, strings.Join(v.Gate.Reasons, " "))
 		}
-		method.Gate = string(v.Gate.Status)
-		method.Alpha = &v.Alpha
-		method.F1 = &v.MacroF1
+		method.Gate = frozen
 		if _, err = tx.Exec(ctx, "UPDATE brief_lines SET checked=true,reason='Disetujui peneliti' WHERE brief_id=$1 AND tag='r'", id); err != nil {
 			return err
 		}
