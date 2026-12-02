@@ -9,6 +9,7 @@ import (
 	"github.com/opini-riset/opini/internal/auth"
 	"github.com/opini-riset/opini/internal/brief"
 	"github.com/opini-riset/opini/internal/jobs"
+	"github.com/opini-riset/opini/internal/pseudo"
 	"github.com/opini-riset/opini/internal/server"
 	"net/http"
 	"path/filepath"
@@ -27,8 +28,9 @@ func init() { server.Extras = append(server.Extras, Register) }
 func Register(s *server.Server) {
 	h := handler{s}
 	m := s.Mux()
-	for path, f := range map[string]http.HandlerFunc{"GET /brief": h.show, "GET /brief/{id}": h.show, "GET /brief/{id}/bukti/{seq}": h.proof, "GET /brief/{id}/export/{format}": h.export} {
-		m.Handle(path, s.Protected(f))
+	m.Handle("GET /brief", s.ProtectedFunc(h.show))
+	for path, f := range map[string]http.HandlerFunc{"GET /brief/{id}": h.show, "GET /brief/{id}/bukti/{seq}": h.proof, "GET /brief/{id}/export/{format}": h.export} {
+		m.Handle(path, s.Protected(s.Auth.RequireRole("admin", "peneliti")(f)))
 	}
 	for path, f := range map[string]http.HandlerFunc{"POST /brief": h.create, "POST /brief/{id}/review": h.review} {
 		m.Handle(path, s.Auth.RequireLogin(s.Auth.RequireRole("admin", "peneliti")(s.Auth.CSRF(f))))
@@ -43,6 +45,11 @@ func (h handler) options(ctx context.Context, sql string) ([]option, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[option])
 }
 func (h handler) show(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	if u == nil || (u.Role != "admin" && u.Role != "peneliti") {
+		h.s.Render(w, r, restricted(h.s.Page(r, "Brief", "", "brief")))
+		return
+	}
 	list, e := h.options(r.Context(), "SELECT id,concat('Brief ',id,' · ',status) FROM briefs ORDER BY id DESC LIMIT 100")
 	if e != nil {
 		http.Error(w, "Gagal memuat brief", http.StatusInternalServerError)
@@ -67,7 +74,9 @@ func (h handler) show(w http.ResponseWriter, r *http.Request) {
 		}
 		d = &doc
 	}
-	u, _ := auth.UserFrom(r.Context())
+	for i := range docs {
+		docs[i].Label = pseudo.Mask(docs[i].Label)
+	}
 	h.s.Render(w, r, page(h.s.Page(r, "Brief", "Ringkasan temuan", "brief"), list, snaps, docs, d, u != nil && (u.Role == "admin" || u.Role == "peneliti")))
 }
 func (h handler) create(w http.ResponseWriter, r *http.Request) {

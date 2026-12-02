@@ -5,3 +5,5 @@
 *.png binary
 *.woff2 binary
 *.onnx binary
+*.pdf binary
+*.docx binary
