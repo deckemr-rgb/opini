@@ -792,3 +792,9 @@ Perhitungan ACC memakai pasangan prediksi dan label emas pada post yang masuk sa
 Snapshot menyimpan anggota survei berstatus masuk dalam urutan ID, data publik termasking, versi kodebuku dan model, serta penilaian validasi. Perubahan pada isi beku atau metrik alfa dan macro-F1 mengubah checksum. Snapshot lama tetap dapat dibaca dengan algoritme hash aslinya. Saat menampilkan atau mengekspor, aplikasi memeriksa ketersediaan post agar konten yang telah ditarik disembunyikan. Salinan berkas yang sudah diunduh berada di tangan penerima.
 
 Statistik deskriptif pada brief dihitung oleh Go. Ollama menyusun klaim dari bukti termasking. Pemeriksaan kutipan verbatim dan model NLI lokal menilai dukungan teks untuk klaim. Peneliti menyetujui opsi kebijakan setelah gerbang akademik pada snapshot dan survei saat tinjauan sama-sama memenuhi syarat. Uji terima menggunakan data dan label sintetis, termasuk untuk membuka gerbang publikasi secara terkontrol.
+
+### M6 — Batas graf interaktif dan pemulihan pencabutan
+
+Uji pada graf dengan 128.000 relasi menunjukkan bahwa memangkas simpul setelah PageRank dapat menghilangkan semua relasinya dan mengalokasikan 806,6 MB selama satu perhitungan. Pemilihan relasi kini mempertahankan kedua ujung sebelum PageRank dihitung, hingga 180 simpul dan 720 relasi. UI menyajikan jumlah dan bobot sebelum dan sesudah pemilihan. Komunitas dan PageRank yang dilaporkan berlaku pada proyeksi graf tersebut. [Metode dan benchmark](tasks/m6-jaringan-s2.md)
+
+Cadangan yang mendahului penarikan dapat memuat materi yang sudah dicabut. Pemulihan menggunakan ledger terkini yang disimpan terpisah, menerapkannya pada staging, dan mengisi target setelah pemeriksaan lulus. Cadangan pengganti harus berhasil sebelum snapshot lama dibersihkan. [Protokol pemulihan dan uji kegagalan](tasks/m6-backup.md)

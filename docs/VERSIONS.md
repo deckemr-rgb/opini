@@ -62,7 +62,7 @@ Lokasi: `E:\opini-data\models\whisper\`. URL unduh: `https://huggingface.co/gger
 | echarts | 6.1.0 | 2026-12-01 | https://github.com/apache/echarts | Apache-2.0 | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` (echarts-6.1.0.min.js) |
 | echarts-wordcloud | 2.1.0 | 2026-12-01 | https://github.com/ecomfe/echarts-wordcloud | ISC | `7b6f0d55971d9de5913120c7ce6342f3551efd00b4a1df8a50f08385bb25f155` (echarts-wordcloud-2.1.0.min.js) |
 | lucide-static (sprite, SUMBER penuh upstream) | 1.84.0 | 2026-12-01 | https://github.com/lucide-icons/lucide | ISC | `c6b4c8056a764cc337af02ced91bc2f89d5e9e71504aa985909e472a041335e6` (`internal/tools/spritesubset/testdata/lucide-sprite-1.84.0.svg`; tidak dilayani, hanya masukan spritesubset — pin `srcSHA`) |
-| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `442d10cc85510afa112429d998207cecd5204660586750701f2edab07f5cad9e` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah integrasi M4, 123 simbol) |
+| lucide-static (sprite SUBSET, dilayani) | 1.84.0 | 2026-12-01 | turunan baris di atas: `go run ./internal/tools/spritesubset` (cek: `-check`) | ISC | `d58f145420a0992bfdf02240995ed5ae7d72882d02d7482676c0d3c0c224a4ea` (`web/static/vendor/lucide-sprite-1.84.0.svg`; diregenerasi setelah integrasi M6, 125 simbol) |
 | axe-core | 4.14.1 | 2026-12-01 | https://github.com/dequelabs/axe-core | MPL-2.0 | `29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c` (axe-core-4.14.1.min.js) |
 
 ## Font (`web/static/fonts`)
@@ -396,7 +396,9 @@ Brief dirender dengan Quarto CLI 1.11.9, Pandoc dan Typst dari distribusi yang s
 
 Uji terima menjalankan SEA-LION E2B Q4_K_M melalui Ollama dan model ONNX FP32 mDeBERTa pada CPU lokal. Digest, revisi dan lisensi model terdapat pada tabel di atas. [Panduan inferensi dan rendering](BRIEF.md)
 
-### Graf interaktif M6
+### Perangkat dan aset M6
+
+Pencadangan M6 memakai restic 0.20.0 untuk Windows AMD64, lisensi BSD-2-Clause. SHA-256 arsip distribusi yang diuji pada 3 Desember 2026 adalah `bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe`. [Rilis resmi restic](https://github.com/restic/restic/releases/tag/v0.20.0)
 
 | Aset lokal | Versi / lisensi | SHA-256 |
 |---|---|---|
