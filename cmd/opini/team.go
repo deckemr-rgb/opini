@@ -7,8 +7,11 @@ import (
 	"net/netip"
 	"net/url"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 var tailnetV4 = netip.MustParsePrefix("100.64.0.0/10")
@@ -29,6 +32,31 @@ func teamEndpoint(raw string) error {
 		switch strings.ToLower(key) {
 		case "host", "hostaddr", "port", "service", "servicefile":
 			return errors.New("alamat alternatif PostgreSQL tidak didukung dalam mode S2")
+		}
+	}
+	return nil
+}
+
+// Primary workers can run migrations, maintenance, transcription or CUDA. Check
+// the effective pgx hosts (including fallbacks) before connecting to the DB.
+func primaryWorkerDB(raw string) error {
+	cfg, err := pgx.ParseConfig(raw)
+	if err != nil {
+		return errors.New("URL basis data worker tidak valid")
+	}
+	local := func(host string) bool {
+		if strings.EqualFold(host, "localhost") || strings.EqualFold(host, "host.docker.internal") || runtime.GOOS != "windows" && strings.HasPrefix(host, "/") {
+			return true
+		}
+		ip, e := netip.ParseAddr(host)
+		return e == nil && ip.Unmap().IsLoopback()
+	}
+	if !local(cfg.Host) {
+		return errors.New("worker utama memerlukan basis data lokal; gunakan worker --team pada laptop S2")
+	}
+	for _, fallback := range cfg.Fallbacks {
+		if !local(fallback.Host) {
+			return errors.New("host cadangan worker utama wajib lokal")
 		}
 	}
 	return nil

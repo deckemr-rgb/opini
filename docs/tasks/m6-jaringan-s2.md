@@ -19,3 +19,5 @@ Gunakan laptop kolektor yang dikelola tim. Worker melakukan ingest dan memerluka
 4. Jalankan `opini worker --team --queues=collect:*`. Worker memeriksa bahwa IP basis data muncul sebagai peer dari `tailscale status --json`, kemudian mengambil job pencarian cepat dan riset. Migrasi, pengayaan GPU, penyapuan utama dan penugasan isu tetap berjalan pada laptop utama. Detak worker tim memakai nama host sendiri.
 
 Uji PostgreSQL/River terisolasi mengonfirmasi bahwa dua job koleksi diambil dan job pada antrean GPU tetap menunggu dengan nol percobaan. Uji parser mencakup IPv4/IPv6 dan menolak alamat alternatif di parameter koneksi. Koneksi dua laptop melalui tailnet nyata memerlukan perangkat dan akun tim.
+
+Pada laptop tim yang memakai DB remote, `opini worker` tanpa mode tim dan `opini serve --with-worker` menolak memulai worker utama. Worker primer memakai PostgreSQL loopback atau `host.docker.internal` pada container lokal. Verifikasi alamat mencakup semua host cadangan yang dipilih pgx.
