@@ -171,3 +171,7 @@ Langkah klik demi klik: **`ml/README.md` bagian "Fine-tune multihead di Kaggle"*
 
 Verifikasi: `docker logs --since 2m opini-gpu 2>&1 | Select-String "multihead"` menampilkan
 `model multihead dipakai (sentimen + emosi)`.
+
+## S2 pada dua laptop
+
+Administrator tim menyediakan peer Tailscale, grant perangkat, dan konfigurasi lokal untuk laptop kolektor. Verifikasi pada laptop kedua dengan `tailscale status`, lalu jalankan `opini worker --team --queues=collect:*`. Periksa detak `collect-team:<host>` dan penyelesaian satu pencarian uji di basis data instans. [Langkah koneksi, port dan pembatasan antrean](tasks/m6-jaringan-s2.md)
