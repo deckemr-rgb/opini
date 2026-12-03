@@ -4,7 +4,6 @@ package jaringan
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"math"
 	"net/url"
 	"regexp"
 	"sort"
@@ -17,6 +16,7 @@ import (
 
 const MaxPosts = 2000
 const MaxNodes = 180
+const MaxEdges = 720
 
 type Post struct {
 	ID, Parent                     int64
@@ -40,6 +40,7 @@ type Graph struct {
 	Nodes                                             []Node
 	Edges                                             []Edge
 	Posts, Used, Authors, Signals, AllNodes, AllEdges int
+	AllWeight, Weight                                 int
 	Limited                                           bool
 }
 
@@ -160,85 +161,32 @@ func Build(posts []Post, keys *pseudo.Keys, filter string) Graph {
 			omit[id] = true
 		}
 	}
-	nodes := map[string]*Node{}
-	edges := map[[3]string]int{}
-	add := func(id, kind, label string) {
-		if nodes[id] == nil {
-			nodes[id] = &Node{ID: id, Kind: kind, Label: label, Signal: flagged[id]}
-		}
-	}
-	for _, p := range posts {
+	var observed observations
+	for i, p := range posts {
 		if p.Author == "" || omit[p.Author] {
 			continue
 		}
 		g.Used++
-		add(p.Author, "akun", "Akun "+p.Author[:min(len(p.Author), 10)])
-		nodes[p.Author].Posts++
-		seen := map[[3]string]bool{}
-		edge := func(to, kind string) {
-			if to != "" && to != p.Author && !omit[to] {
-				k := [3]string{p.Author, to, kind}
-				if !seen[k] {
-					edges[k]++
-					seen[k] = true
-				}
+		source := observed.intern(p.Author)
+		record := func(id string, kind relationKind) {
+			if id == "" || id == p.Author || omit[id] {
+				return
 			}
+			observed.record(source, observed.intern(id), kind, i+1)
 		}
-		edge(parents[p.Parent], "balasan")
+		record(parents[p.Parent], reply)
 		for _, m := range tokens.FindAllStringSubmatch(p.Text, 64) {
 			name := strings.ToLower(m[2])
 			if m[1] == "#" {
-				if pseudo.Mask(name) != name {
-					continue
+				if pseudo.Mask(name) == name {
+					record("#"+name, hashtag)
 				}
-				id := "#" + name
-				add(id, "tagar", id)
-				edge(id, "tagar")
 			} else if keys != nil {
-				edge(lookup[p.Platform+":"+hex.EncodeToString(keys.Lookup(p.Platform, name))], "mention")
+				record(lookup[p.Platform+":"+hex.EncodeToString(keys.Lookup(p.Platform, name))], mention)
 			}
 		}
 	}
-	// Every resolved target belongs to a retained post in this same input.
-	for key, w := range edges {
-		g.Edges = append(g.Edges, Edge{key[0], key[1], key[2], w})
-	}
-	sort.Slice(g.Edges, func(i, j int) bool {
-		a, b := g.Edges[i], g.Edges[j]
-		if a.Source != b.Source {
-			return a.Source < b.Source
-		}
-		if a.Target != b.Target {
-			return a.Target < b.Target
-		}
-		return a.Kind < b.Kind
-	})
-	rank(nodes, g.Edges)
-	for _, n := range nodes {
-		g.Nodes = append(g.Nodes, *n)
-	}
-	sort.Slice(g.Nodes, func(i, j int) bool {
-		if math.Abs(g.Nodes[i].Rank-g.Nodes[j].Rank) > 1e-14 {
-			return g.Nodes[i].Rank > g.Nodes[j].Rank
-		}
-		return g.Nodes[i].ID < g.Nodes[j].ID
-	})
-	g.AllEdges = len(g.Edges)
-	g.AllNodes = len(g.Nodes)
-	if len(g.Nodes) > MaxNodes {
-		g.Nodes = g.Nodes[:MaxNodes]
-		keep := map[string]bool{}
-		for _, n := range g.Nodes {
-			keep[n.ID] = true
-		}
-		subset := g.Edges[:0]
-		for _, e := range g.Edges {
-			if keep[e.Source] && keep[e.Target] {
-				subset = append(subset, e)
-			}
-		}
-		g.Edges = subset
-	}
+	observed.project(&g, authors, flagged)
 	return g
 }
 

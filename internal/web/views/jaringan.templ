@@ -37,7 +37,7 @@ templ Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data str
 }
  if len(g.Nodes)>0 {
  <div id="graf-jaringan" class="graf-jaringan" role="img" data-network={data} aria-label="Graf interaksi. Peringkat tersedia pada tabel di bawah."></div>
- <p>{fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.",len(g.Nodes),g.AllNodes,len(g.Edges),g.AllEdges)}</p>
+ <p>{fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jumlah bobot relasi yang tampil %d dari %d. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.",len(g.Nodes),g.AllNodes,len(g.Edges),g.AllEdges,g.Weight,g.AllWeight)}</p>
  <a class="btn btn-secondary" href={templ.SafeURL(fmt.Sprintf("/jaringan.gexf?survei=%d&filter=%s",survey,filter))}>Unduh graf GEXF</a>
  <table class="ops-table"><thead><tr><th>Simpul</th><th>Post</th><th>PageRank</th><th>Komunitas</th><th>Koordinasi</th></tr></thead><tbody>
  for _,n:=range g.Nodes {
@@ -50,7 +50,7 @@ templ Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data str
  } else {
 <p>Belum ada simpul dengan pseudonim pada pilihan ini.</p>
 }
- <details><summary>Metode dan keterbatasan</summary><p>Relasi dibentuk dari balasan, mention yang dapat dicocokkan pada kanal yang sama, dan tagar. Bobot menghitung post berbeda. PageRank menggunakan arah serta bobot relasi. Komunitas adalah komponen yang terhubung jika arah relasi diabaikan.</p><p>Sinyal muncul bila sedikitnya tiga akun menerbitkan teks identik sepanjang minimal 32 karakter atau tautan yang sama dalam lima menit berdasarkan waktu sumber yang presisi. Penyebaran berita dan ajakan organik juga dapat memicu sinyal ini. Akun teratas dipilih menurut jumlah post dan dibulatkan ke atas.</p></details>
+ <details><summary>Metode dan keterbatasan</summary><p>Relasi dibentuk dari balasan, mention yang dapat dicocokkan pada kanal yang sama, dan tagar. Bobot menghitung post berbeda. PageRank dan komunitas dihitung pada graf yang ditampilkan. PageRank memakai arah dan bobot relasi. Komunitas menunjukkan simpul yang saling terhubung jika arah relasi diabaikan.</p><p>Jika graf melebihi 180 simpul atau 720 relasi, balasan, mention, dan tagar mendapat giliran untuk menyertakan relasi terkuat tiap akun beserta kedua simpulnya. Sisa ruang diisi menurut bobot relasi, lalu jumlah post untuk simpul tersisa. Bobot setiap relasi yang terpilih tetap menghitung semua post pendukung dalam sampel.</p><p>Sinyal muncul bila sedikitnya tiga akun menerbitkan teks identik sepanjang minimal 32 karakter atau tautan yang sama dalam lima menit berdasarkan waktu sumber yang presisi. Penyebaran berita dan ajakan organik juga dapat memicu sinyal ini. Akun teratas dipilih menurut jumlah post dan dibulatkan ke atas.</p></details>
  }
  }
  </section>
