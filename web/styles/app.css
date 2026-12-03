@@ -669,3 +669,5 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .val-hint { font-size: 12px; color: #475569; }
 .dark .val-hint { color: #cbd5e1; }
 .graf-jaringan { position: relative; width: 100%; height: clamp(300px, 52vh, 570px); margin-block: 1rem; background: #f8fafc; border-radius: 14px; }
+
+.dark .graf-jaringan { background: #182235; }

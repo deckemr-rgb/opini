@@ -18,7 +18,11 @@
     });
   });
   for (const e of data.Edges) graph.addEdge(e.Source,e.Target,{label:e.Kind,size:Math.min(5,1+Math.log(e.Weight)),color:"#94a3b8"});
-  new Sigma(graph,el,{renderEdgeLabels:false,labelRenderedSizeThreshold:6});
+  const labels = () => ({color:document.documentElement.classList.contains("dark")?"#e2e8f0":"#1e293b"});
+  const renderer = new Sigma(graph,el,{renderEdgeLabels:false,labelRenderedSizeThreshold:6,labelColor:labels()});
+  const themeObserver = new MutationObserver(() => renderer.setSetting("labelColor",labels()));
+  themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});
+  window.addEventListener("pagehide",() => themeObserver.disconnect(),{once:true});
   el.dataset.ready="true";
  } catch (_) { el.textContent="Graf visual tidak tersedia pada peramban ini. Gunakan tabel simpul atau unduh GEXF."; }
 })();
