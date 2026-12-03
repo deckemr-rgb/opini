@@ -29,6 +29,9 @@ templ Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data str
  <button type="submit" class="btn btn-primary">Tampilkan jaringan</button></form>
  if survey>0 {
  <p>{fmt.Sprintf("%d post aktif diperiksa. %d post dengan pseudonim masuk dalam perbandingan ini. %d dari %d akun memunculkan sinyal koordinasi.",g.Posts,g.Used,g.Signals,g.Authors)}</p>
+ if g.Signals>0 {
+ <p>{fmt.Sprintf("Umur akun tersedia untuk %d akun dengan sinyal. Sebanyak %d tercatat berumur kurang dari 30 hari pada sedikitnya satu post dalam sampel.",g.SignalAgeKnown,g.SignalNewAccounts)}</p>
+ }
  if g.Limited {
 <p>Sampel dibatasi pada 2.000 post aktif dengan ID terbaru.</p>
 }

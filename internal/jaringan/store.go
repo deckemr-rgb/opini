@@ -10,7 +10,7 @@ import (
 )
 
 func Load(ctx context.Context, pool *pgxpool.Pool, survey int64, keys *pseudo.Keys, filter string) (Graph, error) {
-	rows, err := pool.Query(ctx, `SELECT p.post_pk,coalesce(p.parent_pk,0),p.platform,coalesce(encode(sa.author_hash,'hex'),''),coalesce(encode(a.handle_lookup,'hex'),''),left(coalesce(nullif(p.text,''),p.title,''),8000),p.created_at,p.created_at_precision='exact'
+	rows, err := pool.Query(ctx, `SELECT p.post_pk,coalesce(p.parent_pk,0),p.platform,coalesce(encode(sa.author_hash,'hex'),''),coalesce(encode(a.handle_lookup,'hex'),''),left(coalesce(nullif(p.text,''),p.title,''),8000),p.created_at,p.created_at_precision='exact',a.account_created
  FROM survey_posts sp JOIN posts p USING(post_pk)
  LEFT JOIN survey_authors sa ON sa.scope_id='survey:'||sp.survey_id::text AND sa.author_pk=p.author_pk
  LEFT JOIN authors_private a ON a.author_pk=sa.author_pk
@@ -22,7 +22,7 @@ func Load(ctx context.Context, pool *pgxpool.Pool, survey int64, keys *pseudo.Ke
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err := rows.Scan(&p.ID, &p.Parent, &p.Platform, &p.Author, &p.Lookup, &p.Text, &p.At, &p.Exact); err != nil {
+		if err := rows.Scan(&p.ID, &p.Parent, &p.Platform, &p.Author, &p.Lookup, &p.Text, &p.At, &p.Exact, &p.AccountCreated); err != nil {
 			return Graph{}, err
 		}
 		posts = append(posts, p)

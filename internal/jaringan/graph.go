@@ -23,6 +23,7 @@ type Post struct {
 	Platform, Author, Lookup, Text string
 	At                             *time.Time
 	Exact                          bool
+	AccountCreated                 *time.Time
 }
 type Node struct {
 	ID, Label, Kind  string
@@ -35,6 +36,7 @@ type Edge struct {
 	Weight               int
 }
 type Graph struct {
+	SignalAgeKnown, SignalNewAccounts                 int
 	Nodes                                             []Node
 	Edges                                             []Edge
 	Posts, Used, Authors, Signals, AllNodes, AllEdges int
@@ -125,6 +127,20 @@ func Build(posts []Post, keys *pseudo.Keys, filter string) Graph {
 	}
 	g.Authors = len(authors)
 	g.Signals = len(flagged)
+	// Report aggregate account age only when the creation date precedes a dated post.
+	known, young := map[string]bool{}, map[string]bool{}
+	for _, p := range posts {
+		if !flagged[p.Author] || p.At == nil || p.AccountCreated == nil || p.At.Before(*p.AccountCreated) {
+			continue
+		}
+		known[p.Author] = true
+		if p.At.Sub(*p.AccountCreated) < 30*24*time.Hour {
+			young[p.Author] = true
+		}
+	}
+	g.SignalAgeKnown = len(known)
+	g.SignalNewAccounts = len(young)
+
 	omit := map[string]bool{}
 	if filter == "tanpa-sinyal" {
 		omit = flagged
