@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/opini-riset/opini/internal/jaringan"
 	"github.com/opini-riset/opini/internal/pseudo"
+	"github.com/opini-riset/opini/internal/retention"
 	"github.com/opini-riset/opini/internal/web/views"
 	"net/http"
 	"strconv"
@@ -82,4 +83,15 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, _ := json.Marshal(g)
 	s.Render(w, r, views.Jaringan(p, list, id, filter, string(raw), g))
+}
+
+// Keep the downloadable pseudonymized projection consistent with the withdrawal ledger.
+func (s *Server) networkDownload(w http.ResponseWriter, r *http.Request) {
+	if s.DB == nil {
+		http.Error(w, "Basis data belum tersedia.", http.StatusServiceUnavailable)
+		return
+	}
+	if err := retention.WithLedgerLock(r.Context(), s.DB, func() error { s.networkPage(w, r); return nil }); err != nil {
+		http.Error(w, "Unduhan belum tersedia.", http.StatusServiceUnavailable)
+	}
 }

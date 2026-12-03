@@ -40,7 +40,7 @@ func (s *Server) routes() {
 	})))
 	m.Handle("GET /pencarian", s.Protected(http.HandlerFunc(s.handlePencarian)))
 	m.Handle("GET /jaringan", s.ProtectedFunc(s.networkPage))
-	m.Handle("GET /jaringan.gexf", s.Protected(s.Auth.RequireRole("admin", "peneliti")(http.HandlerFunc(s.networkPage))))
+	m.Handle("GET /jaringan.gexf", s.Protected(s.Auth.RequireRole("admin", "peneliti")(http.HandlerFunc(s.networkDownload))))
 	m.Handle("GET /ekspor", s.ProtectedFunc(s.exportPage))
 	m.Handle("POST /ekspor/{id}/paket.zip", s.Protected(s.Auth.RequireRole("admin", "peneliti")(http.HandlerFunc(s.exportBundle))))
 	for _, pg := range placeholderPages {
