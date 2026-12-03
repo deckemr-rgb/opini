@@ -28,7 +28,7 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 	if s.DB != nil {
 		rows, err := s.DB.Query(r.Context(), "SELECT id,title FROM (SELECT id,title FROM surveys ORDER BY id DESC LIMIT 100) s UNION SELECT id,title FROM surveys WHERE id=$1 ORDER BY id DESC", id)
 		if err != nil {
-			http.Error(w, "Daftar survei gagal dibaca.", 500)
+			http.Error(w, "Daftar survei gagal dibaca.", http.StatusInternalServerError)
 			return
 		}
 		found := false
@@ -43,7 +43,7 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 		if err != nil || rows.Err() != nil {
-			http.Error(w, "Gagal membaca survei.", 500)
+			http.Error(w, "Gagal membaca survei.", http.StatusInternalServerError)
 			return
 		}
 		if id > 0 {
@@ -53,24 +53,24 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 			}
 			secret, err := s.Cfg.Secret("OPINI_INSTANCE_KEY")
 			if err != nil {
-				http.Error(w, "Kunci analisis belum tersedia.", 503)
+				http.Error(w, "Kunci analisis belum tersedia.", http.StatusServiceUnavailable)
 				return
 			}
 			keys, err := pseudo.NewKeys(secret)
 			if err != nil {
-				http.Error(w, "Kunci analisis tidak valid.", 503)
+				http.Error(w, "Kunci analisis tidak valid.", http.StatusServiceUnavailable)
 				return
 			}
 			g, err = jaringan.Load(r.Context(), s.DB, id, keys, filter)
 			if err != nil {
-				http.Error(w, "Analisis jaringan gagal.", 500)
+				http.Error(w, "Analisis jaringan gagal.", http.StatusInternalServerError)
 				return
 			}
 		}
 	}
 	if r.URL.Path == "/jaringan.gexf" {
 		if id <= 0 {
-			http.Error(w, "Pilih survei.", 400)
+			http.Error(w, "Pilih survei.", http.StatusBadRequest)
 			return
 		}
 		w.Header().Set("Content-Type", "application/xml")

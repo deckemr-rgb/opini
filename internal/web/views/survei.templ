@@ -60,7 +60,8 @@ templ SurveiDasbor(p PageVM, vm SurveiDasborVM) {
 				@EntitasCard(vm.Entitas)
 				<a class="chip" href="/isu">Lihat peta isu</a>
 				if p.User.Role=="admin" || p.User.Role=="peneliti" {
-					<a class="chip" href={ templ.SafeURL("/api/survei/" + itoa64(vm.ID) + "/ai") }>Analisis opini AI</a>
+					<a class="chip" href={ templ.SafeURL("/jaringan?survei=" + itoa64(vm.ID)) }>Lihat jaringan</a>
+                    <a class="chip" href={ templ.SafeURL("/api/survei/" + itoa64(vm.ID) + "/ai") }>Analisis opini AI</a>
 				}
 				@PetaCard(vm.Peta)
 			</div>
