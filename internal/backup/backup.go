@@ -158,13 +158,13 @@ func (s Service) Run(ctx context.Context, pool *pgxpool.Pool) error {
 	if e := s.validate(); e != nil {
 		return e
 	}
-	lock, err := pool.Begin(ctx)
+	lock, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
 	if err != nil {
 		return err
 	}
-	defer lock.Rollback(context.WithoutCancel(ctx))
+	defer lock.Close(context.Background())
 	var acquired bool
-	if err = lock.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(641067303)").Scan(&acquired); err != nil {
+	if err = lock.QueryRow(ctx, "SELECT pg_try_advisory_lock(641067303)").Scan(&acquired); err != nil {
 		return err
 	}
 	if !acquired {
@@ -180,6 +180,9 @@ func (s Service) Run(ctx context.Context, pool *pgxpool.Pool) error {
 		return e
 	}
 	return retention.WithLedgerLock(ctx, pool, func() error {
+		if err := retention.CheckLedger(ctx, pool, s.Data); err != nil {
+			return err
+		}
 		var pending bool
 		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM removal_queue)").Scan(&pending); err != nil {
 			return err

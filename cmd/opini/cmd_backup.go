@@ -42,9 +42,13 @@ func runBackup(ctx context.Context, mode string, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("argumen backup tidak dikenal")
 	}
-	cfg, err := config.LoadAt(*data)
-	if err != nil {
-		return err
+	cfg := &config.Config{DataDir: *data, SecretsDir: filepath.Join(*data, "secrets")}
+	var err error
+	if !offline {
+		cfg, err = config.LoadAt(*data)
+		if err != nil {
+			return err
+		}
 	}
 	if *repo == "" {
 		*repo = filepath.Join(cfg.DataDir, "backup", "restic")

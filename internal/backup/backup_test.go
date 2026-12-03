@@ -43,7 +43,12 @@ func TestResticRoundTrip(t *testing.T) {
 		}
 	}
 	s := Service{Data: data, Repo: filepath.Join(base, "repo"), PasswordFile: pw, Restic: restic, DBURL: testpg.Start(t)}
-	db, e := pgxpool.New(ctx, s.DBURL)
+	dbc, e := pgxpool.ParseConfig(s.DBURL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	dbc.MaxConns = 1
+	db, e := pgxpool.NewWithConfig(ctx, dbc)
 	if e != nil {
 		t.Fatal(e)
 	}
