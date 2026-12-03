@@ -46,6 +46,11 @@ func runServe(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("muat konfigurasi: %w", err)
 	}
+	if *withWorker {
+		if err := primaryWorkerDB(cfg.DBURL); err != nil {
+			return err
+		}
+	}
 	if *dev {
 		cfg.Dev = true
 	}

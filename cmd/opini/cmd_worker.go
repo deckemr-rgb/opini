@@ -57,6 +57,11 @@ func runWorker(ctx context.Context, args []string) error {
 			return err
 		}
 	}
+	if !teamMode {
+		if err := primaryWorkerDB(cfg.DBURL); err != nil {
+			return err
+		}
+	}
 	if *dev {
 		cfg.Dev = true
 	}
