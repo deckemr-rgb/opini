@@ -433,6 +433,10 @@ func TestHandlerRejectsBadKeyAndQuery(t *testing.T) {
 
 func TestHandlerUnknownHashGenericPlaceholder(t *testing.T) {
 	s, _ := testService(t)
+	// A file may outlive its revoked metadata while the removal queue is draining.
+	if err := writeAtomic(s.Path(Key("tak-dikenal")), encJPEG(t, 10, 10)); err != nil {
+		t.Fatal(err)
+	}
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/img/"+Key("tak-dikenal"), nil))
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/svg+xml" ||

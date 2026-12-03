@@ -72,6 +72,7 @@ type CardVM struct {
 	Sentiment   string // pos|neu|neg|pending|"" ("sentimen menyusul" bila pending)
 	Issue       string
 	WeakMatch   bool
+	HasArchive  bool
 	Unavailable bool   // "Sumber tidak tersedia" + tombol Arsip lokal
 	URL         string // URL asli (Buka Sumber / Tonton)
 	YouTubeID   string // bila ada → lightbox facade

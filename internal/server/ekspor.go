@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/opini-riset/opini/internal/collect/external"
 	"github.com/opini-riset/opini/internal/ekspor"
+	"github.com/opini-riset/opini/internal/retention"
 	"github.com/opini-riset/opini/internal/web/views"
 )
 
@@ -46,6 +47,11 @@ func (s *Server) exportPage(w http.ResponseWriter, r *http.Request) {
 	s.Render(w, r, views.Ekspor(page, list, next))
 }
 func (s *Server) exportBundle(w http.ResponseWriter, r *http.Request) {
+	if err := retention.WithLedgerLock(r.Context(), s.DB, func() error { s.serveBundle(w, r); return nil }); err != nil {
+		http.Error(w, "Gagal mengunci ekspor", 503)
+	}
+}
+func (s *Server) serveBundle(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		http.NotFound(w, r)

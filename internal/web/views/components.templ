@@ -194,10 +194,12 @@ templ MediaCard(c CardVM) {
 			}
 			<div class="mactions">
 				if c.Unavailable {
+                    if c.HasArchive {
 					<a class="btn btn-primary" href={ templ.SafeURL("/arsip/" + itoa64(c.PostPK)) }>
 						@Icon("archive")
 						Arsip lokal
 					</a>
+                    }
 				} else if c.YouTubeID != "" {
 					<a class="btn btn-primary" href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer" data-yt-id={ c.YouTubeID }>
 						@Icon("play")

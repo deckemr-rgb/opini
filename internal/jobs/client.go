@@ -58,6 +58,7 @@ func registerDefaults() {
 
 // Deps dependensi worker.
 type Deps struct {
+	DataDir       string
 	TeamCollector bool // S2 fetches jobs without taking leadership from the primary laptop.
 	DB            *pgxpool.Pool
 	Keys          *pseudo.Keys
@@ -135,7 +136,7 @@ func DepsFromConfig(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*
 	}
 	hc := netsafe.NewClient(netsafe.Options{})
 	img := &imgproxy.Service{DB: pool, Dir: cfg.ThumbsDir, Client: hc, QuotaBytes: cfg.ThumbQuotaBytes, Log: log}
-	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log, ModelsDir: cfg.ModelsDir,
+	return &Deps{DataDir: cfg.DataDir, DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log, ModelsDir: cfg.ModelsDir,
 		Transcriber: NewTranscriber(cfg, pool, log)}, nil
 }
 
@@ -223,6 +224,7 @@ func NewClientWith(deps *Deps, queues map[string]int) (*river.Client[pgx.Tx], er
 		Workers:                workers,
 		Queues:                 qc,
 		JobTimeout:             10 * time.Minute,
+		PeriodicJobs:           maintenanceSchedule(deps),
 		// Job kolektor bisa lama (yt-dlp); jangan diselamatkan terlalu cepat.
 		RescueStuckJobsAfter: 15 * time.Minute,
 	})

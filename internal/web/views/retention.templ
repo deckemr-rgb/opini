@@ -1,0 +1,42 @@
+package views
+
+import "fmt"
+
+type RetentionSurvey struct { ID int64; Title,Date string; Done bool }
+
+templ RetentionSettings(p PageVM, items []RetentionSurvey, admin bool) {
+ @Layout(p) {
+  <section class="section-card glass">
+   <h2 class="section-title">Masa simpan survei</h2>
+   if !admin {
+    <p>Pengaturan retensi hanya tersedia bagi admin.</p>
+   } else {
+    <p>Data survei diproses setelah tanggal akhir masa simpan. Post yang masih dipakai survei lain tetap tersedia pada survei tersebut.</p>
+    for _,s:=range items {
+     <form method="post" action="/pengaturan/retensi" class="flex flex-wrap items-center gap-3 mt-3">
+      <input type="hidden" name="csrf" value={p.CSRF}/><input type="hidden" name="survey" value={fmt.Sprint(s.ID)}/>
+      <label>{ s.Title } <input name="date" class="input" type="date" value={s.Date} required disabled?={s.Done}/></label>
+      if s.Done {
+       <span>Retensi selesai</span>
+      } else {
+       <button type="submit" class="btn">Simpan tanggal</button>
+      }
+     </form>
+    }
+   }
+  </section>
+  if admin {
+   <section class="section-card glass mt-3">
+    <h2 class="section-title">Musnahkan kunci scope</h2>
+    <p>Pseudonim scope tidak dapat dipulihkan. Untuk survei, kutipan dalam snapshot dan brief scope ini juga ditarik.</p>
+    <form method="post" action="/pengaturan/musnahkan" class="flex flex-col gap-3 mt-3">
+     <input type="hidden" name="csrf" value={p.CSRF}/>
+     <label>Scope <input class="input" name="scope" placeholder="survey:123 atau session:UUID" required/></label>
+     <label>Ketik ulang scope <input class="input" name="confirm" required/></label>
+     <label><input type="checkbox" name="ack" value="yes" required/> Saya memahami bahwa kunci akan dimusnahkan secara permanen.</label>
+     <button type="submit" class="btn btn-primary">Musnahkan kunci</button>
+    </form>
+   </section>
+  }
+ }
+}
