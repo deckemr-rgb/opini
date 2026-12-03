@@ -28,7 +28,7 @@ OTP Telegram, coder validasi, fine-tune Kaggle, instal Ollama) di luar angka ini
 | 12 | M5: LLM SEA-LION, snapshot, policy brief bersitasi, ekspor akademik | Uji terima lulus pada data sintetis | — | [Brief final dan paket data](M5.md) |
 | 13 | M6: jaringan, komentar portal, Kaskus, linkcheck, retensi, backup, jadwal malam, S2 | Implementasi terintegrasi dan diuji lokal | — | [Panduan dan batas verifikasi](M6.md) |
 
-Verifikasi lapangan tersisa mencakup koneksi dua laptop di tailnet, bangun laptop mengikuti jadwal malam, komentar portal live dengan isi, dan isi thread Kaskus pada halaman detail yang dapat dibaca.
+Verifikasi lapangan tersisa mencakup koneksi dua laptop di tailnet, bangun laptop mengikuti jadwal malam dan isi thread Kaskus pada halaman detail yang dapat dibaca.
 M1 **selesai 1 Des 19.05** (tag `m1-done`; bukti live Telegram menunggu akun pengguna). Jadwal M2–M6 mundur ±setengah hari karena 2× laptop sleep.
 validasi α oleh 2 coder, fine-tune) butuh beberapa minggu karena bergantung pada orang.
 

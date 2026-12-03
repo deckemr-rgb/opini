@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,6 +54,62 @@ func (s site) expression() string {
   await new Promise(resolve=>setTimeout(resolve,100));
  }while(true);
  })()`, params)
+}
+
+// Detik publishes a short reader preview in an inline fetch. Bind the URL
+// to the current article before accepting a comment as its child.
+var detikArticle = regexp.MustCompile(`/d-([0-9]+)(?:/|$)`)
+var detikPreview = regexp.MustCompile(`["'](https://apicomment\.detik\.com/detail-article/sneak-peek/\?article_id=([0-9]+)&channel_id=[0-9]+&site=dtk)["']`)
+
+func previewURL(uri string, doc *goquery.Document) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return ""
+	}
+	id := detikArticle.FindStringSubmatch(u.Path)
+	if id == nil {
+		return ""
+	}
+	var endpoint string
+	doc.Find("script:not([src])").EachWithBreak(func(_ int, script *goquery.Selection) bool {
+		for _, m := range detikPreview.FindAllStringSubmatch(script.Text(), -1) {
+			if m[2] == id[1] {
+				endpoint = m[1]
+				return false
+			}
+		}
+		return true
+	})
+	return endpoint
+}
+
+func decodePreview(payload []byte) ([]row, error) {
+	type entry struct{ Comment string }
+	var preview struct {
+		Status bool
+		Data   entry
+		V2     struct {
+			List []entry `json:"list_comment"`
+		} `json:"data_v2"`
+	}
+	if err := json.Unmarshal(payload, &preview); err != nil {
+		return nil, err
+	}
+	if !preview.Status {
+		return nil, fmt.Errorf("status pratinjau gagal")
+	}
+	var rows []row
+	for _, item := range append(preview.V2.List, preview.Data) {
+		text := []rune(strings.TrimSpace(item.Comment))
+		if len(text) == 0 {
+			continue
+		}
+		rows = append(rows, row{Text: string(text[:min(len(text), 12000)])})
+		if len(rows) == 40 {
+			break
+		}
+	}
+	return rows, nil
 }
 
 type Collector struct{ web *publicweb.Reader }
@@ -100,6 +157,18 @@ func (c *Collector) Replies(ctx context.Context, article collect.RawItem, req co
 	}
 	if !res.Found {
 		return nil, fmt.Errorf("%s: widget komentar tidak dapat dibaca", s.name)
+	}
+	if s.name == "detik" && len(res.Rows) == 0 {
+		if endpoint := previewURL(uri, doc); endpoint != "" {
+			payload, _, err := c.web.Get(ctx, endpoint)
+			if err != nil {
+				return nil, err
+			}
+			res.Rows, err = decodePreview(payload)
+			if err != nil {
+				return nil, fmt.Errorf("pratinjau Detik: %w", err)
+			}
+		}
 	}
 	var items []collect.RawItem
 	seen := map[string]bool{}

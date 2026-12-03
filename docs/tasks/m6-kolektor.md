@@ -29,3 +29,9 @@ Pada host pengembangan Windows, fixture Detik dan Antara masing-masing menghasil
 | Batas proses | Dua slot tersedia. Permintaan slot ketiga dapat dibatalkan, dan slot bisa dipakai lagi setelah dilepas. |
 
 Untuk mengulang pengujian, jalankan `go test -count=1 ./internal/collect/browserslot ./internal/collect/publicweb ./internal/collect/comments ./internal/collect/kaskus`, lalu `go test ./internal/jobs ./internal/search -run 'TestPortalSearchWithComment|TestKaskusSessionPublicForum|TestSessionEndToEnd'`. Pengujian live opsional memakai `OPINI_LIVE_KASKUS=1` atau `OPINI_LIVE_COMMENT_URL=<URL artikel publik>` dengan `-run TestLive -v`. Koneksi produksi dan migrasi skema baru tidak diperlukan.
+
+## Uji lapangan lanjutan, 3 Desember 2026
+
+Artikel Detik d-8772952 tercantum di daftar Komentar Terbanyak. Sebelum perbaikan, kolektor membaca nol teks. Pada artikel yang sama, versi baru membaca dua teks komentar unik dalam 5,09 detik melalui pratinjau publik yang ditautkan artikel. Jumlah ini adalah ukuran sampel pratinjau. Tautan pratinjau dicocokkan dengan ID artikel. Jika DOM kosong, kolektor membaca format daftar dan format lama melalui klien biasa yang memeriksa robots. Hanya teks komentar yang diteruskan. Fixture memeriksa deduplikasi dua format, hubungan ke artikel induk, dan tanggal yang tidak diketahui. [Artikel uji Detik](https://news.detik.com/berita/d-8772952/hasto-ungkit-ambisi-kekuasaan-tak-puas-2-periode-singgung-karma-bekerja)
+
+Uji ulang Kaskus dengan seed forum dan kata ONE kembali menghasilkan dua kartu judul dengan status parsial. Isi thread Kaskus masih perlu diverifikasi. Pada artikel arsip Antara 138260, kolektor membaca lima teks komentar langsung dari halaman artikel publik dalam 4,26 detik. Sampel arsip tahun 2009 ini memverifikasi pembacaan komentar yang tersedia. [Artikel uji Antara](https://www.antaranews.com/berita/138260/kecelakaan-maut-di-batu-karena-ban-pecah)

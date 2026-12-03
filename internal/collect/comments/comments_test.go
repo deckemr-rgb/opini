@@ -71,3 +71,34 @@ func TestLive(t *testing.T) {
 	}
 	t.Logf("komentar dengan isi publik: %d", len(items))
 }
+
+func TestDetikPreview(t *testing.T) {
+	const endpoint = "https://apicomment.detik.com/detail-article/sneak-peek/?article_id=123&channel_id=10&site=dtk"
+	if runtime.GOOS != "windows" {
+		t.Skip("Chrome Windows")
+	}
+	uri := "https://news.detik.com/berita/d-123/uji"
+	hc := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch {
+		case r.URL.Path == "/robots.txt":
+			body = "User-agent: *\nAllow: /"
+		case r.URL.String() == uri:
+			body = "<div id='thecomment2'></div><script>const a='" + strings.Replace(endpoint, "article_id=123", "article_id=124", 1) + "'; const b='" + endpoint + "';</script>"
+		case r.URL.String() == endpoint:
+			body = `{"status":true,"data":{"comment":"Satu"},"data_v2":{"list_comment":[{"comment":"Satu","name":"Nama"},{"comment":"Dua"}]}}`
+		default:
+			t.Errorf("URL tidak sesuai %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	items, err := New(hc).Replies(t.Context(), collect.RawItem{NativeID: "induk", URL: uri}, collect.Request{})
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	for i, item := range items {
+		if item.Text != []string{"Satu", "Dua"}[i] || item.ParentID != "induk" || item.CreatedAtPrecision != "unknown" {
+			t.Fatalf("item: %+v", item)
+		}
+	}
+}
