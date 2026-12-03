@@ -53,7 +53,7 @@ func runWorker(ctx context.Context, args []string) error {
 		return fmt.Errorf("muat konfigurasi: %w", err)
 	}
 	if teamMode {
-		if err := teamEndpoint(cfg.DBURL); err != nil {
+		if err := verifyTeamPeer(ctx, cfg.DBURL); err != nil {
 			return err
 		}
 	}

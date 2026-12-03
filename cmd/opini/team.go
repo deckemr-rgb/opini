@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"net/url"
+	"os/exec"
 	"strings"
+	"time"
 )
 
 var tailnetV4 = netip.MustParsePrefix("100.64.0.0/10")
@@ -28,4 +32,41 @@ func teamEndpoint(raw string) error {
 		}
 	}
 	return nil
+}
+
+type tailStatus struct {
+	BackendState string
+	Peer         map[string]struct{ TailscaleIPs []netip.Addr }
+}
+
+func verifyTeamPeer(ctx context.Context, raw string) error {
+	if err := teamEndpoint(raw); err != nil {
+		return err
+	}
+	u, _ := url.Parse(raw)
+	ip := netip.MustParseAddr(u.Hostname())
+	timed, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	body, err := exec.CommandContext(timed, "tailscale", "status", "--json").Output()
+	if err != nil {
+		return errors.New("gagal membaca status Tailscale lokal; masuk ke tailnet tim sebelum memulai worker S2")
+	}
+	var status tailStatus
+	if err = json.Unmarshal(body, &status); err != nil {
+		return errors.New("status Tailscale tidak terbaca")
+	}
+	return status.verify(ip)
+}
+
+func (s tailStatus) verify(ip netip.Addr) error {
+	if s.BackendState == "Running" {
+		for _, peer := range s.Peer {
+			for _, addr := range peer.TailscaleIPs {
+				if addr == ip {
+					return nil
+				}
+			}
+		}
+	}
+	return errors.New("alamat basis data belum tercantum sebagai peer di tailnet aktif")
 }

@@ -395,3 +395,12 @@ Versi diperiksa 3 Desember 2026 melalui Go module proxy, metadata resmi PyPI dan
 Brief dirender dengan Quarto CLI 1.11.9, Pandoc dan Typst dari distribusi yang sama. Arsip Windows menggunakan SHA-256 `eda220a2f39c392f622049de013ddf7b4dfdf019ba877f251be14ce43e5734d1`. [Rilis Quarto](https://github.com/quarto-dev/quarto-cli/releases/tag/v1.11.9)
 
 Uji terima menjalankan SEA-LION E2B Q4_K_M melalui Ollama dan model ONNX FP32 mDeBERTa pada CPU lokal. Digest, revisi dan lisensi model terdapat pada tabel di atas. [Panduan inferensi dan rendering](BRIEF.md)
+
+### Graf interaktif M6
+
+| Aset lokal | Versi / lisensi | SHA-256 |
+|---|---|---|
+| [Sigma](https://www.npmjs.com/package/sigma/v/3.0.2) | 3.0.2 / MIT | `be6f790da9c1856765b1c430de3b1aac50433223361870edb3097a9868218a88` |
+| [Graphology](https://www.npmjs.com/package/graphology/v/0.26.0) | 0.26.0 / MIT | `dc337efa23903f61e064c8e7e7f93a429e6855dccfc2458802b4ed30c621c087` |
+
+Aset UMD diambil dari tarball registry npm pada 3 Desember 2026. Integritas SHA-512 tarball diperiksa sebelum ekstraksi. Lisensi tersedia di `web/static/vendor`.

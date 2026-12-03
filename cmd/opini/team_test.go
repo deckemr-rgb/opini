@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"net/netip"
+	"testing"
+)
 
 func TestTeamEndpoint(t *testing.T) {
 	for _, raw := range []string{"postgres://u@100.64.8.1:5433/opini", "postgresql://[fd7a:115c:a1e0::7]/opini"} {
@@ -12,5 +16,15 @@ func TestTeamEndpoint(t *testing.T) {
 		if teamEndpoint(raw) == nil {
 			t.Fatalf("menerima %s", raw)
 		}
+	}
+}
+
+func TestTeamPeer(t *testing.T) {
+	var status tailStatus
+	if err := json.Unmarshal([]byte(`{"BackendState":"Running","Peer":{"key":{"TailscaleIPs":["100.90.2.3"]}}}`), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.verify(netip.MustParseAddr("100.90.2.3")) != nil || status.verify(netip.MustParseAddr("100.90.2.4")) == nil {
+		t.Fatal("verifikasi peer gagal")
 	}
 }

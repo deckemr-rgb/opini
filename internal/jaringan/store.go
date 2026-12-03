@@ -40,9 +40,19 @@ func Load(ctx context.Context, pool *pgxpool.Pool, survey int64, keys *pseudo.Ke
 }
 
 func GEXF(w io.Writer, g Graph) error {
-	type node struct {
+	type attribute struct {
 		ID    string `xml:"id,attr"`
-		Label string `xml:"label,attr"`
+		Title string `xml:"title,attr"`
+		Type  string `xml:"type,attr"`
+	}
+	type value struct {
+		For   string `xml:"for,attr"`
+		Value string `xml:"value,attr"`
+	}
+	type node struct {
+		Values []value `xml:"attvalues>attvalue"`
+		ID     string  `xml:"id,attr"`
+		Label  string  `xml:"label,attr"`
 	}
 	type edge struct {
 		ID     int    `xml:"id,attr"`
@@ -55,14 +65,20 @@ func GEXF(w io.Writer, g Graph) error {
 		XMLName xml.Name `xml:"http://gexf.net/1.3 gexf"`
 		Version string   `xml:"version,attr"`
 		Graph   struct {
-			Type  string `xml:"defaultedgetype,attr"`
+			Type       string `xml:"defaultedgetype,attr"`
+			Attributes struct {
+				Class string      `xml:"class,attr"`
+				Items []attribute `xml:"attribute"`
+			} `xml:"attributes"`
 			Nodes []node `xml:"nodes>node"`
 			Edges []edge `xml:"edges>edge"`
 		} `xml:"graph"`
 	}{Version: "1.3"}
 	doc.Graph.Type = "directed"
+	doc.Graph.Attributes.Class = "node"
+	doc.Graph.Attributes.Items = []attribute{{"jenis", "Jenis simpul", "string"}, {"post", "Jumlah post", "integer"}, {"rank", "PageRank", "double"}, {"komunitas", "Komponen terhubung", "integer"}, {"sinyal", "Sinyal koordinasi", "boolean"}}
 	for _, n := range g.Nodes {
-		doc.Graph.Nodes = append(doc.Graph.Nodes, node{n.ID, n.Label})
+		doc.Graph.Nodes = append(doc.Graph.Nodes, node{ID: n.ID, Label: n.Label, Values: []value{{"jenis", n.Kind}, {"post", fmt.Sprint(n.Posts)}, {"rank", fmt.Sprint(n.Rank)}, {"komunitas", fmt.Sprint(n.Community)}, {"sinyal", fmt.Sprint(n.Signal)}}})
 	}
 	for i, e := range g.Edges {
 		doc.Graph.Edges = append(doc.Graph.Edges, edge{i, e.Source, e.Target, e.Kind, e.Weight})
