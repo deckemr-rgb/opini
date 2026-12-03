@@ -7,3 +7,4 @@
 *.onnx binary
 *.pdf binary
 *.docx binary
+web/static/vendor/*.min.js -whitespace
