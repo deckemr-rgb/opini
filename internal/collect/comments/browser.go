@@ -58,7 +58,7 @@ func render(ctx context.Context, web *publicweb.Reader, s site, article string, 
 		data = "E:/opini-data"
 	}
 	if !filepath.IsAbs(data) || !strings.EqualFold(filepath.VolumeName(data), "E:") {
-		return empty, errors.New("profil Chrome membutuhkan OPINI_DATA absolut di E:")
+		return empty, errors.New("profil Chrome membutuhkan OPINI_DATA absolut di drive E")
 	}
 	base := filepath.Join(data, "tmp", "chrome-komentar")
 	if e = os.MkdirAll(base, 0700); e != nil {

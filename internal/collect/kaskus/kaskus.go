@@ -39,7 +39,7 @@ func (c *Collector) page(ctx context.Context, raw string) (*goquery.Document, er
 		return nil, e
 	}
 	if !strings.Contains(strings.ToLower(h.Get("Content-Type")), "html") {
-		return nil, fmt.Errorf("Kaskus tidak mengirim HTML")
+		return nil, fmt.Errorf("respons Kaskus tidak memuat HTML")
 	}
 	return goquery.NewDocumentFromReader(bytes.NewReader(b))
 }

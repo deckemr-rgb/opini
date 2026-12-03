@@ -26,7 +26,7 @@ func startChrome(args []string) (func(), error) {
 		}
 	}
 	if path == "" {
-		return nil, fmt.Errorf("Chrome untuk komentar portal tidak terpasang")
+		return nil, fmt.Errorf("peramban Chrome untuk komentar portal belum terpasang")
 	}
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
