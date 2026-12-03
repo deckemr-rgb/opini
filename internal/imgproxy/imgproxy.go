@@ -154,7 +154,7 @@ func (s *Service) Fetch(ctx context.Context, key string) error {
 	}
 	out, ferr := s.downloadAndProcess(ctx, e.URL)
 	if ferr == nil {
-		ferr = writeAtomic(s.Path(key), out)
+		ferr = s.writeLive(ctx, key, out)
 	}
 	if ferr != nil {
 		if ctx.Err() != nil {
@@ -176,6 +176,26 @@ func (s *Service) Fetch(ctx context.Context, key string) error {
 }
 
 // fetchShared menjalankan Fetch sekali per kunci (singleflight) dengan context terpisah.
+// Recheck existence under a row lock after the network fetch. A withdrawal
+// removing this metadata either wins first, or enqueues the file after publication.
+func (s *Service) writeLive(ctx context.Context, key string, out []byte) error {
+	if s.DB == nil {
+		return writeAtomic(s.Path(key), out)
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var live string
+	if err = tx.QueryRow(ctx, "SELECT hash FROM img_cache WHERE hash=$1 FOR UPDATE", key).Scan(&live); err != nil {
+		return err
+	}
+	if err = writeAtomic(s.Path(key), out); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
 func (s *Service) fetchShared(key string) <-chan singleflight.Result {
 	return s.sf.DoChan(key, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)

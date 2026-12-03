@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/opini-riset/opini/internal/netsafe"
@@ -16,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -188,5 +190,65 @@ func TestExportBarrierKeepsPoolSlot(t *testing.T) {
 	defer p.Close()
 	if err := WithLedgerLock(ctx, p, func() error { var n int; return p.QueryRow(ctx, "SELECT 1").Scan(&n) }); err != nil {
 		t.Fatal(err)
+	}
+}
+func TestCleanupRetriesAndSelectsLabelStudioTask(t *testing.T) {
+	ctx := context.Background()
+	p, err := pgxpool.New(ctx, testpg.Start(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	var deleted atomic.Int32
+	var fail atomic.Bool
+	fail.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Token fixture-token" {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		switch {
+		case r.URL.Path == "/api/projects/7/export" && r.Method == http.MethodGet:
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `[{"id":111,"data":{"post_pk":13,"batch_id":"b1"}},{"id":112,"data":{"post_pk":13,"batch_id":"other"}}]`)
+		case r.URL.Path == "/api/tasks/111/" && r.Method == http.MethodDelete:
+			if fail.Load() {
+				http.Error(w, "offline", 503)
+				return
+			}
+			deleted.Add(1)
+			w.WriteHeader(204)
+		default:
+			t.Errorf("permintaan di luar tugas fixture: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("OPINI_LABELSTUDIO_URL", srv.URL)
+	t.Setenv("OPINI_LABELSTUDIO_TOKEN", "fixture-token")
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "tetap")
+	if err := os.WriteFile(outside, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Exec(ctx, "INSERT INTO removal_queue VALUES('ls','7/b1/13'),('raw',$1)", outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := Drain(ctx, p, dir); err == nil {
+		t.Fatal("pembersihan gagal dilaporkan selesai")
+	}
+	fail.Store(false)
+	if err := Drain(ctx, p, dir); err == nil {
+		t.Fatal("jalur luar tidak ditahan")
+	}
+	if deleted.Load() != 1 {
+		t.Fatal("tugas yang tepat tidak dihapus")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("salinan di luar lingkup rusak")
+	}
+	var n int
+	if err := p.QueryRow(ctx, "SELECT count(*) FROM removal_queue").Scan(&n); err != nil || n != 1 {
+		t.Fatal("jumlah tertunda", n, err)
 	}
 }

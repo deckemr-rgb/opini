@@ -37,10 +37,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.serveFile(w, r, key) {
-		return
-	}
-
 	deadline := start.Add(MaxWait)
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
@@ -54,6 +50,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		servePlaceholder(w, r, "")
 		return
 	}
+	if s.serveFile(w, r, key) {
+		return
+	}
 	if e.Status == "failed" && !e.FetchedAt.IsZero() && s.clock().Sub(e.FetchedAt) < NegativeTTL {
 		servePlaceholder(w, r, e.Platform)
 		return
@@ -63,7 +62,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer t.Stop()
 	select {
 	case res := <-ch:
-		if res.Err == nil && s.serveFile(w, r, key) {
+		if _, live, err := s.store().get(ctx, key); res.Err == nil && err == nil && live && s.serveFile(w, r, key) {
 			return
 		}
 	case <-t.C:
