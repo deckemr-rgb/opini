@@ -53,7 +53,14 @@ func TestOpinionRiverOllamaLive(t *testing.T) {
 	}
 	name := fmt.Sprintf("opini-test-llm-%d", time.Now().UnixNano())
 	addr := strings.Replace(raw, "127.0.0.1", "host.docker.internal", 1)
-	start := exec.CommandContext(ctx, "docker", "run", "-d", "--name", name, "--add-host", "host.docker.internal:host-gateway", "--memory", "2g", "-e", "OPINI_DB_URL", "-e", "OPINI_GPU_WARM=0", "-e", "OPINI_GPU_DEVICE=cpu", "-e", "OPINI_OLLAMA_URL="+endpoint, image, "worker", "--queues", "gpu")
+	device := "cpu"
+	args := []string{"run", "-d", "--name", name, "--add-host", "host.docker.internal:host-gateway", "--memory", "2g"}
+	if os.Getenv("OPINI_TEST_PHYSICAL_GPU") == "1" {
+		device = "cuda"
+		args = append(args, "--gpus", "all")
+	}
+	args = append(args, "-e", "OPINI_DB_URL", "-e", "OPINI_GPU_WARM=0", "-e", "OPINI_GPU_DEVICE="+device, "-e", "OPINI_OLLAMA_URL="+endpoint, image, "worker", "--queues", "gpu")
+	start := exec.CommandContext(ctx, "docker", args...)
 	start.Env = append(os.Environ(), "OPINI_DB_URL="+addr)
 	if out, e := start.CombinedOutput(); e != nil {
 		t.Fatalf("start worker uji: %v %s", e, out)
