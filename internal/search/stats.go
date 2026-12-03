@@ -631,14 +631,14 @@ SELECT dom, count(DISTINCT post_pk) FROM d WHERE dom NOT IN ('news.google.com') 
 	g.Go(func() error {
 		rows, err := db.Query(gctx, `WITH `+sessionPosts+`,
 l AS (SELECT p.post_pk, COALESCE(p.canonical_url, p.url_public) AS u FROM sp JOIN posts p USING (post_pk)
-      WHERE p.platform = 'news' AND p.url_resolved
+      WHERE p.platform = 'news' AND p.text_origin <> 'comment' AND p.url_resolved
       UNION ALL SELECT pl.post_pk, COALESCE(pl.canonical_url, pl.url) FROM sp JOIN post_links pl USING (post_pk)
       WHERE pl.kind IN ('news', 'other')),
 top AS (SELECT u, count(DISTINCT post_pk) AS n FROM l WHERE u IS NOT NULL GROUP BY u ORDER BY n DESC, u LIMIT 10)
 SELECT top.u, top.n, COALESCE(meta.title, ''), COALESCE(meta.image_hash, '')
 FROM top LEFT JOIN LATERAL (
   SELECT p.title, p.image_hash FROM sp JOIN posts p USING (post_pk)
-  WHERE p.platform = 'news' AND COALESCE(p.canonical_url, p.url_public) = top.u
+  WHERE p.platform = 'news' AND p.text_origin <> 'comment' AND COALESCE(p.canonical_url, p.url_public) = top.u
   ORDER BY p.image_hash IS NULL, p.post_pk LIMIT 1) meta ON true
 ORDER BY top.n DESC, top.u`, sid)
 		if err != nil {

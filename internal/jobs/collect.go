@@ -399,6 +399,7 @@ type postAfter struct {
 	imgHash  string
 	resolved bool
 	platform string
+	origin   string
 }
 
 // ingestBatch meng-upsert satu batch dalam satu transaksi, memperbarui hitungan run, notify, lalu
@@ -440,7 +441,7 @@ func (d *Deps) ingestBatch(ctx context.Context, r runInfo, scope string, terms [
 			return 0, 0, fmt.Errorf("update hitungan run: %w", err)
 		}
 		// info lanjutan untuk enqueue
-		rows, err := tx.Query(ctx, `SELECT post_pk, COALESCE(image_url,''), COALESCE(image_hash,''), url_resolved, platform
+		rows, err := tx.Query(ctx, `SELECT post_pk, COALESCE(image_url,''), COALESCE(image_hash,''), url_resolved, platform, text_origin
 			FROM posts WHERE post_pk = ANY($1)`, pks)
 		if err != nil {
 			return 0, 0, fmt.Errorf("baca post batch: %w", err)
@@ -448,7 +449,7 @@ func (d *Deps) ingestBatch(ctx context.Context, r runInfo, scope string, terms [
 		info := map[int64]postAfter{}
 		for rows.Next() {
 			var p postAfter
-			if err := rows.Scan(&p.pk, &p.imgURL, &p.imgHash, &p.resolved, &p.platform); err != nil {
+			if err := rows.Scan(&p.pk, &p.imgURL, &p.imgHash, &p.resolved, &p.platform, &p.origin); err != nil {
 				rows.Close()
 				return 0, 0, fmt.Errorf("scan post batch: %w", err)
 			}
@@ -506,7 +507,7 @@ func (d *Deps) enqueueFollowups(ctx context.Context, ps []postAfter) {
 					InsertOpts: &river.InsertOpts{Priority: 1}})
 			}
 		}
-		if p.platform == collect.News && p.isNew {
+		if p.platform == collect.News && p.origin != "comment" && p.isNew {
 			if p.resolved {
 				params = append(params, river.InsertManyParams{Args: EnrichArticleArgs{PostPK: p.pk}})
 			} else {

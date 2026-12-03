@@ -70,20 +70,20 @@ func (w *enrichWorker) Timeout(*river.Job[EnrichArticleArgs]) time.Duration { re
 func (w *enrichWorker) Work(ctx context.Context, job *river.Job[EnrichArticleArgs]) error {
 	d := w.d
 	var (
-		platform, srcURL, text string
-		img, canon             *string
-		resolved               bool
-		created                *time.Time
+		platform, srcURL, text, origin string
+		img, canon                     *string
+		resolved                       bool
+		created                        *time.Time
 	)
-	err := d.DB.QueryRow(ctx, `SELECT platform, source_url, text, image_url, canonical_url, url_resolved, created_at
-		FROM posts WHERE post_pk = $1`, job.Args.PostPK).Scan(&platform, &srcURL, &text, &img, &canon, &resolved, &created)
+	err := d.DB.QueryRow(ctx, `SELECT platform, source_url, text, image_url, canonical_url, url_resolved, created_at, text_origin
+		FROM posts WHERE post_pk = $1`, job.Args.PostPK).Scan(&platform, &srcURL, &text, &img, &canon, &resolved, &created, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return river.JobCancel(fmt.Errorf("post %d tidak ada", job.Args.PostPK))
 	}
 	if err != nil {
 		return fmt.Errorf("muat post %d: %w", job.Args.PostPK, err)
 	}
-	if platform != "news" {
+	if platform != "news" || origin == "comment" {
 		return river.JobCancel(fmt.Errorf("post %d bukan berita", job.Args.PostPK))
 	}
 	if !resolved {
