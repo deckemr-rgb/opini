@@ -230,6 +230,17 @@ func (e *env) checkSurveiDasbor(ctx context.Context, t *tab, sid string, shots *
 		_, err := waitJS(t.ctx, `!!document.querySelector('#snapshot code') && /^[0-9a-f]{64}$/.test(document.querySelector('#snapshot code').textContent)`, 10*time.Second)
 		r.Add("buat snapshot dari dasbor", err == nil, "", "manifest SHA-256", errStr(err))
 	}
+	networkURL := fmt.Sprintf("%s/jaringan?survei=%d", e.base, id)
+	if code, err := t.navigate(networkURL); err != nil || code != 200 {
+		r.Add("graf survei Sigma", false, fmt.Sprint(code), "200", errStr(err))
+	} else {
+		_, err := waitJS(t.ctx, `document.querySelector("#graf-jaringan")?.dataset.ready==="true" && !!document.querySelector("#graf-jaringan canvas")`, 8*time.Second)
+		r.Add("graf survei Sigma", err == nil, "", "WebGL dan tabel", errStr(err))
+		e.axeCheck(t, "axe jaringan survei (light)")
+		if err := t.screenshot(e.opt.OutDir, "m6-jaringan-light.png", 1536, 730); err == nil {
+			*shots = append(*shots, "m6-jaringan-light.png")
+		}
+	}
 	if err := t.setTheme("gelap"); err != nil {
 		e.log.Warn("pulihkan tema gelap", "err", err)
 	}

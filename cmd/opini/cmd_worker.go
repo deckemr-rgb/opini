@@ -15,15 +15,25 @@ import (
 )
 
 func init() {
-	cli.Register(&cli.Command{Name: "worker", Usage: "jalankan worker River tanpa web [--queues collect,thumbs,enrich_article,linkresolve,ingest | gpu (hanya opini-gpu)]", Run: runWorker})
+	cli.Register(&cli.Command{Name: "worker", Usage: "jalankan worker River tanpa web [--team --queues=collect:*] [--queues collect,thumbs,enrich_article,linkresolve,ingest | gpu (hanya opini-gpu)]", Run: runWorker})
 }
 
 func runWorker(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("worker", flag.ContinueOnError)
 	queues := fs.String("queues", "", "daftar antrean dipisah koma (kosong = semua kecuali gpu; 'gpu' hanya di build opini-gpu)")
+	team := fs.Bool("team", false, "S2: kolektor pada laptop tim melalui IP Tailscale laptop utama")
 	dev := fs.Bool("dev", false, "log debug")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	teamMode := *team || strings.TrimSpace(*queues) == "collect:*"
+	if teamMode {
+		switch strings.TrimSpace(*queues) {
+		case "", "collect", "collect:*":
+			*queues = jobs.QueueCollect
+		default:
+			return errors.New("worker tim S2 hanya menerima antrean collect:*")
+		}
 	}
 	// Antrean gpu: hanya build ber-tag gpu (container opini-gpu) yang mengisi jobs.GPUStarter.
 	gpu := strings.TrimSpace(*queues) == jobs.QueueGPU
@@ -41,6 +51,11 @@ func runWorker(ctx context.Context, args []string) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("muat konfigurasi: %w", err)
+	}
+	if teamMode {
+		if err := teamEndpoint(cfg.DBURL); err != nil {
+			return err
+		}
 	}
 	if *dev {
 		cfg.Dev = true
@@ -62,6 +77,12 @@ func runWorker(ctx context.Context, args []string) error {
 	if gpu {
 		// skema utama dimigrasi oleh opini.exe; worker gpu hanya memakai tabel labels/posts + River.
 		if err := jobs.GPUStarter(ctx, cfg, pool, log); err != nil && !errors.Is(err, context.Canceled) {
+			return err
+		}
+		return nil
+	}
+	if teamMode {
+		if err := jobs.StartTeamCollector(ctx, cfg, pool, log); err != nil && !errors.Is(err, context.Canceled) {
 			return err
 		}
 		return nil

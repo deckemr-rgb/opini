@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -235,11 +236,22 @@ func Start(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slo
 
 // StartQueues seperti Start dengan antrean pilihan (nil = default).
 func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, queues map[string]int) error {
+	return startQueues(ctx, cfg, pool, log, queues, false)
+}
+
+// StartTeamCollector consumes only collection jobs from the primary laptop.
+func StartTeamCollector(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
+	queues := map[string]int{QueueCollect: DefaultQueues[QueueCollect], QueueCollectRiset: DefaultQueues[QueueCollectRiset]}
+	return startQueues(ctx, cfg, pool, log, queues, true)
+}
+func startQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger, queues map[string]int, team bool) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	if err := MigrateRiver(ctx, pool, log); err != nil {
-		return err
+	if !team {
+		if err := MigrateRiver(ctx, pool, log); err != nil {
+			return err
+		}
 	}
 	deps, err := DepsFromConfig(pool, cfg, log)
 	if err != nil {
@@ -276,10 +288,15 @@ func StartQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	}
 	slices.Sort(names)
 	log.Info("worker river berjalan", "antrean", strings.Join(names, ","), "collector", strings.Join(collect.Registered(), ","))
-	go deps.sweepLoop(ctx)
-	go RunHeartbeat(ctx, pool, "worker", log)
-	// M4: penugasan centroid isu untuk post baru ber-embedding (CPU, advisory lock antarproses).
-	go (&isu.Loop{Pool: pool, Log: log}).Run(ctx)
+	if team {
+		host, _ := os.Hostname()
+		go RunHeartbeat(ctx, pool, "collect-team:"+host, log)
+	} else {
+		go deps.sweepLoop(ctx)
+		go RunHeartbeat(ctx, pool, "worker", log)
+		// M4: penugasan centroid isu untuk post baru ber-embedding (CPU, advisory lock antarproses).
+		go (&isu.Loop{Pool: pool, Log: log}).Run(ctx)
+	}
 	<-ctx.Done()
 	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
