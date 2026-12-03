@@ -11,6 +11,7 @@ import (
 	"github.com/opini-riset/opini/internal/cli"
 	"github.com/opini-riset/opini/internal/collect/external"
 	"github.com/opini-riset/opini/internal/ekspor"
+	"github.com/opini-riset/opini/internal/retention"
 )
 
 func init() {
@@ -34,36 +35,44 @@ func runEksporPaket(ctx context.Context, args []string) error {
 	if *dest == "" {
 		*dest = filepath.Join(cfg.DataDir, "exports", fmt.Sprintf("opini-snapshot-%d.zip", *id))
 	}
-	dir := filepath.Dir(*dest)
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	path, cleanup, err := ekspor.Bundle(ctx, pool, *id, cfg.TmpDir, filepath.Join(external.WorkersDir(), "readstat", "export.py"))
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	src, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	out, err := os.CreateTemp(dir, ".opini-*.zip")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(out.Name())
-	_, copyErr := io.Copy(out, src)
-	closeErr := out.Close()
-	if copyErr != nil {
-		return copyErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if err = os.Link(out.Name(), *dest); err != nil {
-		return fmt.Errorf("simpan paket baru: %w", err)
-	}
-	fmt.Println(*dest)
-	return nil
+	return retention.WithLedgerLock(ctx, pool, func() error {
+		dir := filepath.Dir(*dest)
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		path, cleanup, err := ekspor.Bundle(ctx, pool, *id, cfg.TmpDir, filepath.Join(external.WorkersDir(), "readstat", "export.py"))
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		src, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		out, err := os.CreateTemp(dir, ".opini-*.zip")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(out.Name())
+		_, copyErr := io.Copy(out, src)
+		closeErr := out.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if err = os.Link(out.Name(), *dest); err != nil {
+			return fmt.Errorf("simpan paket baru: %w", err)
+		}
+		if rel, err := filepath.Rel(filepath.Join(cfg.DataDir, "exports"), *dest); err == nil && filepath.IsLocal(rel) {
+			if _, err := pool.Exec(ctx, "INSERT INTO audit_log(action,target,detail) VALUES('export.managed',$1,jsonb_build_object('name',$2::text))", fmt.Sprint(*id), filepath.ToSlash(rel)); err != nil {
+				_ = os.Remove(*dest)
+				return err
+			}
+		}
+		fmt.Println(*dest)
+		return nil
+	})
 }

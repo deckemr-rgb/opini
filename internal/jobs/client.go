@@ -55,11 +55,12 @@ func registerDefaults() {
 
 // Deps dependensi worker.
 type Deps struct {
-	DB     *pgxpool.Pool
-	Keys   *pseudo.Keys
-	Images *imgproxy.Service // nil = tanpa job thumbs
-	HTTP   *http.Client      // klien netsafe untuk enrich/linkresolve
-	Log    *slog.Logger
+	DataDir string
+	DB      *pgxpool.Pool
+	Keys    *pseudo.Keys
+	Images  *imgproxy.Service // nil = tanpa job thumbs
+	HTTP    *http.Client      // klien netsafe untuk enrich/linkresolve
+	Log     *slog.Logger
 	// Transcriber job transkrip (nil = job transcript dibatalkan).
 	Transcriber *Transcriber
 	// ModelsDir folder models (config.ModelsDir): bila model multihead terpasang di sana, post berlabel
@@ -131,7 +132,7 @@ func DepsFromConfig(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*
 	}
 	hc := netsafe.NewClient(netsafe.Options{})
 	img := &imgproxy.Service{DB: pool, Dir: cfg.ThumbsDir, Client: hc, QuotaBytes: cfg.ThumbQuotaBytes, Log: log}
-	return &Deps{DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log, ModelsDir: cfg.ModelsDir,
+	return &Deps{DataDir: cfg.DataDir, DB: pool, Keys: keys, Images: img, HTTP: hc, Log: log, ModelsDir: cfg.ModelsDir,
 		Transcriber: NewTranscriber(cfg, pool, log)}, nil
 }
 
@@ -214,10 +215,11 @@ func NewClientWith(deps *Deps, queues map[string]int) (*river.Client[pgx.Tx], er
 		qc[q] = river.QueueConfig{MaxWorkers: n}
 	}
 	c, err := river.NewClient(riverpgxv5.New(deps.DB), &river.Config{
-		Logger:     riverLogger(deps.Log),
-		Workers:    workers,
-		Queues:     qc,
-		JobTimeout: 10 * time.Minute,
+		Logger:       riverLogger(deps.Log),
+		Workers:      workers,
+		PeriodicJobs: maintenanceSchedule(deps),
+		Queues:       qc,
+		JobTimeout:   10 * time.Minute,
 		// Job kolektor bisa lama (yt-dlp); jangan diselamatkan terlalu cepat.
 		RescueStuckJobsAfter: 15 * time.Minute,
 	})

@@ -10,6 +10,7 @@ import (
 	"github.com/opini-riset/opini/internal/brief"
 	"github.com/opini-riset/opini/internal/jobs"
 	"github.com/opini-riset/opini/internal/pseudo"
+	"github.com/opini-riset/opini/internal/retention"
 	"github.com/opini-riset/opini/internal/server"
 	"net/http"
 	"path/filepath"
@@ -147,6 +148,11 @@ func (h handler) proof(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 func (h handler) export(w http.ResponseWriter, r *http.Request) {
+	if err := retention.WithLedgerLock(r.Context(), h.s.DB, func() error { h.serveExport(w, r); return nil }); err != nil {
+		http.Error(w, "Gagal mengunci ekspor", 503)
+	}
+}
+func (h handler) serveExport(w http.ResponseWriter, r *http.Request) {
 	d, e := brief.Load(r.Context(), h.s.DB, value(r.PathValue("id")))
 	if e != nil {
 		http.NotFound(w, r)
@@ -172,6 +178,7 @@ func (h handler) export(w http.ResponseWriter, r *http.Request) {
 	if format == "docx" {
 		mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=brief-%d.%s", d.ID, format))
 	_, _ = w.Write(b)

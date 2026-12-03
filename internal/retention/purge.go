@@ -119,6 +119,11 @@ func execute(ctx context.Context, tx pgx.Tx, dir string, e entry) (int, error) {
 	}
 	return len(e.Posts), tx.Commit(ctx)
 }
+func dropUncitedArchives(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `WITH dropped AS (DELETE FROM archives a USING posts p WHERE a.post_pk=p.post_pk AND a.file_key IS NOT NULL AND NOT `+validCitation+` RETURNING a.local_path)
+ INSERT INTO removal_queue SELECT 'archive',local_path FROM dropped ON CONFLICT DO NOTHING`)
+	return err
+}
 func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 	if e.Shred {
 		if err := pseudo.DestroyScope(ctx, tx, e.Scope); err != nil {
@@ -135,7 +140,13 @@ func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 			if err := snapshot.PurgeEvidence(ctx, tx, id); err != nil {
 				return err
 			}
+			if err := dropUncitedArchives(ctx, tx); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, "DELETE FROM coordination WHERE survey_id=$1", id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO removal_queue SELECT 'exports',a.detail->>'name' FROM audit_log a JOIN snapshots s ON s.id::text=a.target WHERE a.action='export.managed' AND s.survey_id=$1 ON CONFLICT DO NOTHING", id); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO removal_queue SELECT 'exports','opini-snapshot-'||s.id||'.zip' FROM snapshots s WHERE s.survey_id=$1 ON CONFLICT DO NOTHING", id); err != nil {
@@ -160,7 +171,12 @@ func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, "INSERT INTO removal_posts SELECT DISTINCT unnest($1::bigint[])", e.Posts); err != nil {
+	// A restored branch may reuse a numerical PK. Match the durable source identity
+	// first; use the historical PK only for an orphaned frozen record.
+	if _, err := tx.Exec(ctx, `WITH recorded AS(SELECT pk,decode(d,'hex') AS source FROM unnest($1::bigint[],$2::text[]) x(pk,d))
+ INSERT INTO removal_posts SELECT p.post_pk FROM posts p JOIN recorded r ON r.source=`+digestSQL+`
+ UNION SELECT r.pk FROM recorded r WHERE NOT EXISTS(SELECT 1 FROM posts p WHERE p.post_pk=r.pk)
+ ON CONFLICT DO NOTHING`, e.Posts, e.Digests); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO revoked_posts SELECT decode(d,'hex') FROM unnest($1::text[]) d ON CONFLICT DO NOTHING", e.Digests); err != nil {
@@ -174,12 +190,17 @@ func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 	if err := snapshot.PurgeEvidence(ctx, tx, e.Survey); err != nil {
 		return err
 	}
+	if err := dropUncitedArchives(ctx, tx); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`INSERT INTO removal_queue SELECT 'archive',a.local_path FROM archives a JOIN removal_posts r ON a.post_pk=r.pk ON CONFLICT DO NOTHING`,
 		`INSERT INTO removal_queue SELECT 'raw',p.raw_ref FROM posts p JOIN removal_posts r ON r.pk=p.post_pk WHERE nullif(p.raw_ref,'') IS NOT NULL ON CONFLICT DO NOTHING`,
 		`INSERT INTO removal_queue SELECT 'media',m.local_path FROM media m JOIN removal_posts r ON r.pk=m.post_pk WHERE nullif(m.local_path,'') IS NOT NULL ON CONFLICT DO NOTHING`,
 		`INSERT INTO removal_queue SELECT 'thumbs',left(p.image_hash,2)||'/'||p.image_hash||'.jpg' FROM posts p JOIN removal_posts r ON r.pk=p.post_pk WHERE p.image_hash ~ '^[0-9a-f]{64}$' AND NOT EXISTS(SELECT 1 FROM posts other WHERE other.image_hash=p.image_hash AND other.post_pk NOT IN(SELECT pk FROM removal_posts)) ON CONFLICT DO NOTHING`,
 		`DELETE FROM img_cache i WHERE EXISTS(SELECT 1 FROM removal_queue WHERE kind='thumbs' AND name=left(i.hash,2)||'/'||i.hash||'.jpg')`,
+		`UPDATE topics t SET keywords='{}',label='Topik dengan bukti ditarik',centroid=NULL WHERE EXISTS(SELECT 1 FROM post_topics pt JOIN removal_posts r ON r.pk=pt.post_pk WHERE pt.topic_run_id=t.topic_run_id AND pt.topic_id=t.topic_id)`,
+		`UPDATE issues i SET judul='Isu dengan bukti ditarik',deskripsi='' WHERE EXISTS(SELECT 1 FROM issue_topics it JOIN post_topics pt USING(topic_run_id,topic_id) JOIN removal_posts r ON r.pk=pt.post_pk WHERE it.issue_id=i.id)`,
 		`DELETE FROM claims WHERE id IN(SELECT claim_id FROM claim_evidence WHERE post_pk IN(SELECT pk FROM removal_posts))`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
@@ -187,7 +208,8 @@ func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 		}
 	}
 	for _, q := range []string{
-		`INSERT INTO removal_queue SELECT 'ls',ls_task_id::text FROM validation_samples v LEFT JOIN validation_batches b USING(batch_id) WHERE ls_task_id IS NOT NULL AND (post_pk IN(SELECT pk FROM removal_posts) OR b.survey_id=$1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO removal_queue SELECT 'ls',CASE WHEN b.ls_project_id IS NULL THEN ls_task_id::text ELSE concat_ws('/',b.ls_project_id,b.batch_id,v.post_pk) END FROM validation_samples v LEFT JOIN validation_batches b USING(batch_id) WHERE (ls_task_id IS NOT NULL OR b.ls_project_id IS NOT NULL) AND (post_pk IN(SELECT pk FROM removal_posts) OR b.survey_id=$1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO removal_queue SELECT 'exports',a.detail->>'name' FROM audit_log a JOIN snapshots s ON s.id::text=a.target WHERE a.action='export.managed' AND (s.survey_id=$1 OR EXISTS(SELECT 1 FROM snapshot_records r JOIN removal_posts p ON r.post_pk=p.pk WHERE r.snapshot_id=s.id)) ON CONFLICT DO NOTHING`,
 		`INSERT INTO removal_queue SELECT 'exports','opini-snapshot-'||s.id||'.zip' FROM snapshots s WHERE s.survey_id=$1 OR EXISTS(SELECT 1 FROM snapshot_records r JOIN removal_posts p ON r.post_pk=p.pk WHERE r.snapshot_id=s.id) ON CONFLICT DO NOTHING`,
 		`UPDATE brief_lines l SET claim='Bukti ditarik dari sumber.',quote='',detail='',reason='Bukti ditarik',checked=false WHERE tag='p' AND (l.ref IN(SELECT pk::text FROM removal_posts) OR l.brief_id IN(SELECT b.id FROM briefs b JOIN snapshots s ON s.id=b.snapshot_id WHERE s.survey_id=$1))`,
 		`UPDATE brief_citations c SET lulus=false,alasan='Bukti ditarik' WHERE tag='p' AND (c.ref IN(SELECT pk::text FROM removal_posts) OR c.brief_id IN(SELECT b.id FROM briefs b JOIN snapshots s ON s.id=b.snapshot_id WHERE s.survey_id=$1))`,
@@ -203,7 +225,10 @@ func apply(ctx context.Context, tx pgx.Tx, e entry) error {
 		for _, q := range []string{
 			`UPDATE surveys SET status='arsip',retention_processed_at=coalesce(retention_processed_at,now()) WHERE id=$1`,
 			`DELETE FROM survey_posts WHERE survey_id=$1`,
-			`DELETE FROM topic_runs WHERE survey_id=$1`,
+			`DELETE FROM issues WHERE survey_id=$1`,
+			`DELETE FROM post_topics WHERE topic_run_id IN(SELECT id FROM topic_runs WHERE survey_id=$1)`,
+			`DELETE FROM topics WHERE topic_run_id IN(SELECT id FROM topic_runs WHERE survey_id=$1)`,
+			`UPDATE topic_runs SET status='arsip' WHERE survey_id=$1`,
 			`DELETE FROM llm_opinion_runs WHERE survey_id=$1`,
 			`DELETE FROM validation_batches WHERE survey_id=$1`,
 			`DELETE FROM memos WHERE survey_id=$1`,

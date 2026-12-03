@@ -123,7 +123,10 @@ func (w *briefWorker) Work(ctx context.Context, j *river.Job[BriefArgs]) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE brief_lines SET claim=$3,quote=$4,checked=$5,reason=$6,attempts=$7 WHERE brief_id=$1 AND seq=$2 AND attempts=$8 AND checked IS NOT TRUE AND EXISTS(SELECT 1 FROM briefs WHERE id=$1 AND status='draf')`, a.ID, a.Seq, claim, quote, result, reason, newAttempts, attempts)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(641067301)"); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE brief_lines SET claim=$3,quote=$4,checked=$5,reason=$6,attempts=$7 WHERE brief_id=$1 AND seq=$2 AND attempts=$8 AND checked IS NOT TRUE AND EXISTS(SELECT 1 FROM briefs b JOIN snapshot_records s ON s.snapshot_id=b.snapshot_id JOIN posts p ON p.post_pk=s.post_pk WHERE b.id=$1 AND b.status='draf' AND s.post_pk::text=brief_lines.ref AND p.availability='active' AND s.public_sha256 IS NULL)`, a.ID, a.Seq, claim, quote, result, reason, newAttempts, attempts)
 	if err != nil {
 		return err
 	}

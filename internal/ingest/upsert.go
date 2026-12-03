@@ -384,10 +384,13 @@ func Upsert(ctx context.Context, tx pgx.Tx, keys *pseudo.Keys, scopeID string, i
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(641067301)"); err != nil {
 		return res, err
 	}
-	var revoked bool
+	var revoked, destroyed bool
 	handle := strings.TrimPrefix(strings.TrimSpace(it.Author.Handle), "@")
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM revoked_posts WHERE digest=sha256(convert_to($1||':'||$2,'UTF8'))) OR EXISTS(SELECT 1 FROM revoked_authors WHERE platform=$1 AND lookup=$3) OR EXISTS(SELECT 1 FROM scope_keys WHERE scope_id=$4 AND destroyed_at IS NOT NULL)`, it.Platform, it.NativeID, keys.Lookup(it.Platform, handle), scopeID).Scan(&revoked); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM revoked_posts WHERE digest=sha256(convert_to($1||':'||$2,'UTF8'))) OR EXISTS(SELECT 1 FROM revoked_authors WHERE platform=$1 AND lookup=$3)  , EXISTS(SELECT 1 FROM scope_keys WHERE scope_id=$4 AND destroyed_at IS NOT NULL)`, it.Platform, it.NativeID, keys.Lookup(it.Platform, handle), scopeID).Scan(&revoked, &destroyed); err != nil {
 		return res, err
+	}
+	if destroyed {
+		return res, pseudo.ErrScopeDestroyed
 	}
 	if revoked {
 		return res, fmt.Errorf("%w: retensi atau penarikan", ErrInvalidItem)

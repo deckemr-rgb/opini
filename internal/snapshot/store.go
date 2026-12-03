@@ -29,7 +29,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 	}
 	var topic int64
 	err = tx.QueryRow(ctx, `INSERT INTO snapshots(survey_id,codebook_versi,topic_run_id,filter_spec,post_count,manifest_sha256)
- SELECT id,codebook_versi,(SELECT id FROM topic_runs WHERE survey_id=s.id AND status='aktif'), '{"inclusion_status":"masuk","format":"opini/snapshot/v1"}',0,'' FROM surveys s WHERE id=$1
+ SELECT id,codebook_versi,(SELECT id FROM topic_runs WHERE survey_id=s.id AND status='aktif'), '{"inclusion_status":"masuk","format":"opini/snapshot/v1"}',0,'' FROM surveys s WHERE id=$1 AND s.retention_processed_at IS NULL AND NOT EXISTS(SELECT 1 FROM scope_keys k WHERE k.scope_id='survey:'||s.id::text AND k.destroyed_at IS NOT NULL)
  RETURNING id,survey_id,codebook_versi,coalesce(topic_run_id,0)`, surveyID).Scan(&m.ID, &m.SurveyID, &m.Codebook, &topic)
 	if err != nil {
 		return m, fmt.Errorf("buat snapshot survei %d: %w", surveyID, err)

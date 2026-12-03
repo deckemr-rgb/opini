@@ -55,6 +55,7 @@ func (v Viewer) canSeeAuthorIdentity() bool { return v.Role == "admin" }
 
 // cardRow kolom mentah satu post untuk kartu.
 type cardRow struct {
+	HasArchive  bool
 	PK          int64
 	Platform    string
 	NativeID    string
@@ -85,7 +86,7 @@ type cardRow struct {
 // memakai $2 harus memakai bentuk yang sama (tipe $2 = text) agar tidak terjadi "inconsistent types deduced".
 const cardSelect = `
 SELECT p.post_pk, p.platform, p.native_id, p.source_url, p.url_public, p.outlet, p.title, p.text, p.created_at,
-  p.image_hash, ic.status, p.duration_s, p.metrics, p.collector, p.availability,
+  p.image_hash, ic.status, p.duration_s, p.metrics, p.collector, p.availability,EXISTS(SELECT 1 FROM archives a WHERE a.post_pk=p.post_pk AND a.file_key IS NOT NULL),
   ap.display_name_enc, ap.handle_enc,
   (SELECT sa.author_hash FROM survey_authors sa WHERE sa.scope_id = $1 AND sa.author_pk = p.author_pk),
   p.author_pk,
@@ -115,7 +116,7 @@ func scanCards(ctx context.Context, db *pgxpool.Pool, sql string, args ...any) (
 	for rows.Next() {
 		var c cardRow
 		if err := rows.Scan(&c.PK, &c.Platform, &c.NativeID, &c.SourceURL, &c.URLPublic, &c.Outlet, &c.Title, &c.Text,
-			&c.CreatedAt, &c.ImageHash, &c.ImgStatus, &c.DurationS, &c.Metrics, &c.Collector, &c.Avail,
+			&c.CreatedAt, &c.ImageHash, &c.ImgStatus, &c.DurationS, &c.Metrics, &c.Collector, &c.Avail, &c.HasArchive,
 			&c.NameEnc, &c.HandleEnc, &c.AuthorHash, &c.AuthorPK, &c.Sentiment, &c.Weak, &c.FirstSeenAt); err != nil {
 			return nil, fmt.Errorf("scan kartu: %w", err)
 		}
@@ -309,6 +310,9 @@ func verticalOf(r cardRow) bool {
 
 // Card mengubah baris post menjadi CardVM (semua string mentah; template meng-escape).
 func (v Viewer) Card(r cardRow) views.CardVM {
+	if r.Avail != "" && r.Avail != "active" {
+		return views.CardVM{PostPK: r.PK, Platform: r.Platform, Kind: kindOf(r), Width: 480, Height: 270, Unavailable: true, HasArchive: r.HasArchive && v.canSeeSourceURL()}
+	}
 	now := v.Now
 	if now.IsZero() {
 		now = time.Now()

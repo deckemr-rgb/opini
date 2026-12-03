@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -17,10 +18,11 @@ import (
 )
 
 // Ledger lives outside database backups. Entries contain keyed author identifiers,
-// database IDs and native-ID digests, never author names, URLs or post text.
+// database IDs, native-ID digests, and references to managed copies.
 type copyRef struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	Digest string `json:"digest,omitempty"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
 }
 type entry struct {
 	Copies   []copyRef `json:"copies,omitempty"`
@@ -124,14 +126,23 @@ func locked(ctx context.Context, p *pgxpool.Pool) (pgx.Tx, error) {
 	return tx, nil
 }
 
-// WithLedgerLock keeps backup/export publication from racing a withdrawal.
+// Limit dedicated guard connections without consuming callback pool capacity.
+var guardSlots = make(chan struct{}, 4)
+
+// WithLedgerLock holds a shared withdrawal barrier through backup/export publication.
 func WithLedgerLock(ctx context.Context, p *pgxpool.Pool, fn func() error) error {
-	tx, err := p.Begin(ctx)
+	select {
+	case guardSlots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-guardSlots }()
+	guard, err := pgx.ConnectConfig(ctx, p.Config().ConnConfig.Copy())
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockID); err != nil {
+	defer guard.Close(context.Background())
+	if _, err := guard.Exec(ctx, "SELECT pg_advisory_lock_shared($1)", lockID); err != nil {
 		return err
 	}
 	return fn()
@@ -168,9 +179,24 @@ func saveEvent(ctx context.Context, tx pgx.Tx, dir string, e entry) error {
 	if err != nil {
 		return err
 	}
-	e.Copies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[copyRef])
+	type queuedCopy struct{ Kind, Name string }
+	copies, err := pgx.CollectRows(rows, pgx.RowToStructByPos[queuedCopy])
 	if err != nil {
 		return err
+	}
+	for _, c := range copies {
+		ref := copyRef{Kind: c.Kind, Name: c.Name}
+		if c.Kind != "ls" {
+			digest, err := managedDigest(dir, c.Kind, c.Name)
+			if err != nil {
+				continue
+			}
+			if digest == "" {
+				continue
+			}
+			ref.Digest = digest
+		}
+		e.Copies = append(e.Copies, ref)
 	}
 	if err := record(dir, e); err != nil {
 		return err
@@ -185,9 +211,6 @@ func CheckLedger(ctx context.Context, p *pgxpool.Pool, dir string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared($1)", lockID); err != nil {
-		return err
-	}
 	return scanLedger(ctx, tx, dir, false)
 }
 
@@ -220,6 +243,7 @@ func scanLedger(ctx context.Context, tx pgx.Tx, dir string, replay bool) error {
 	for _, k := range known {
 		missing[k] = true
 	}
+	all := maps.Clone(missing)
 	r := bufio.NewReader(f)
 	for {
 		line, err := r.ReadBytes('\n')
@@ -241,13 +265,25 @@ func scanLedger(ctx context.Context, tx pgx.Tx, dir string, replay bool) error {
 			return err
 		}
 		key := hex.EncodeToString(digest)
-		applied := missing[key]
+		applied := all[key]
 		delete(missing, key)
 		if replay {
 			if err := apply(ctx, tx, e); err != nil {
 				return err
 			}
 			for _, f := range e.Copies {
+				if f.Kind != "ls" {
+					matches, err := managedDigest(dir, f.Kind, f.Name)
+					if errors.Is(err, os.ErrNotExist) {
+						continue
+					}
+					if err != nil {
+						return err
+					}
+					if matches != f.Digest || f.Digest == "" {
+						continue
+					}
+				}
 				if _, err := tx.Exec(ctx, "INSERT INTO removal_queue VALUES($1,$2) ON CONFLICT DO NOTHING", f.Kind, f.Name); err != nil {
 					return err
 				}

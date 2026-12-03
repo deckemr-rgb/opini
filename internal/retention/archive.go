@@ -19,6 +19,11 @@ import (
 	"time"
 )
 
+// An archive is scoped to a citation whose frozen proof has not been purged.
+const validCitation = `EXISTS(SELECT 1 FROM brief_lines l JOIN briefs b ON b.id=l.brief_id
+ JOIN snapshot_records sr ON sr.snapshot_id=b.snapshot_id AND sr.post_pk=p.post_pk
+ WHERE l.tag='p' AND l.ref=p.post_pk::text AND sr.public_sha256 IS NULL AND NOT coalesce((sr.payload->>'withdrawn')::bool,false))`
+
 func archiveName(pk int64) string { return strconv.FormatInt(pk, 10) + ".warc.gcm" }
 func gcm(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
@@ -38,7 +43,7 @@ func Capture(ctx context.Context, p *pgxpool.Pool, dir string, pk int64) error {
 	defer tx.Rollback(ctx)
 	var text string
 	err = tx.QueryRow(ctx, `SELECT coalesce(nullif(text,''),title,'') FROM posts p WHERE post_pk=$1 AND availability='active' AND
- EXISTS(SELECT 1 FROM brief_lines WHERE tag='p' AND ref=p.post_pk::text) FOR UPDATE`, pk).Scan(&text)
+ `+validCitation+` FOR UPDATE`, pk).Scan(&text)
 	if err != nil {
 		return err
 	}
@@ -100,7 +105,7 @@ func Capture(ctx context.Context, p *pgxpool.Pool, dir string, pk int64) error {
 }
 func Archive(ctx context.Context, p *pgxpool.Pool, dir string, pk int64) ([]byte, error) {
 	var key []byte
-	if err := p.QueryRow(ctx, "SELECT file_key FROM archives WHERE post_pk=$1 AND local_path=$2 AND file_key IS NOT NULL ORDER BY captured_at DESC LIMIT 1", pk, archiveName(pk)).Scan(&key); err != nil {
+	if err := p.QueryRow(ctx, "SELECT a.file_key FROM archives a JOIN posts p USING(post_pk) WHERE a.post_pk=$1 AND a.local_path=$2 AND a.file_key IS NOT NULL AND "+validCitation+" ORDER BY a.captured_at DESC LIMIT 1", pk, archiveName(pk)).Scan(&key); err != nil {
 		return nil, err
 	}
 	root, err := os.OpenRoot(filepath.Join(dir, "archive"))
@@ -172,8 +177,7 @@ func CheckLinks(ctx context.Context, p *pgxpool.Pool, client *http.Client, limit
 	return nil
 }
 func CaptureCited(ctx context.Context, p *pgxpool.Pool, dir string) error {
-	rows, err := p.Query(ctx, `SELECT DISTINCT p.post_pk FROM brief_lines l JOIN posts p ON p.post_pk=CASE WHEN l.tag='p' AND l.ref~'^[0-9]{1,18}$' THEN l.ref::bigint END
- WHERE p.availability='active' AND coalesce(nullif(p.text,''),p.title,'')<>'' AND NOT EXISTS(SELECT 1 FROM archives a WHERE a.post_pk=p.post_pk AND file_key IS NOT NULL) ORDER BY 1 LIMIT 25`)
+	rows, err := p.Query(ctx, `SELECT p.post_pk FROM posts p WHERE p.availability='active' AND `+validCitation+` AND coalesce(nullif(p.text,''),p.title,'')<>'' AND NOT EXISTS(SELECT 1 FROM archives a WHERE a.post_pk=p.post_pk AND file_key IS NOT NULL) ORDER BY 1 LIMIT 25`)
 	if err != nil {
 		return err
 	}

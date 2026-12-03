@@ -22,10 +22,10 @@ var placeholderPages = []struct{ Path, Title, Subtitle, Active string }{
 	{"/peta", "Peta", "Sebaran geografis opini", "peta"},
 	{"/jaringan", "Jaringan", "Jaringan akun dan penyebaran", "jaringan"},
 	{"/validasi", "Validasi", "Validasi label oleh coder", "validasi"},
-	{"/pengaturan", "Pengaturan", "Pengaturan aplikasi dan pengguna", "pengaturan"},
 }
 
 func (s *Server) routes() {
+	s.registerRetention()
 	s.mux.Handle("GET /survei", s.ProtectedFunc(s.listSurveys))
 	m := s.mux
 	m.HandleFunc("GET /healthz", s.handleHealthz)
