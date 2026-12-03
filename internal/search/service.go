@@ -65,6 +65,7 @@ func applyRisetTargets(mode string, targets map[string]int) {
 var ChannelCollectors = map[string][]string{
 	collect.News:     {"portal", "gdelt", "gnews"},
 	collect.YouTube:  {"ytdlp"},
+	collect.Kaskus:   {"kaskus"},
 	collect.Telegram: {"telegram"},
 	// worker eksternal M2 (internal/collect/external): terdaftar hanya bila terpasang di disk.
 	collect.X:         {"twscrape"},
@@ -278,7 +279,7 @@ type runSpec struct {
 }
 
 // deepCollectors collector yang punya jalur kedalaman Riset (paging dalam / pencarian berlapis).
-var deepCollectors = map[string]bool{"portal": true, "ytdlp": true}
+var deepCollectors = map[string]bool{"portal": true, "ytdlp": true, "kaskus": true}
 
 // planRuns menyusun run per (kanal × varian × collector); mode riset: GDELT fan-out per hari.
 // Portal & YouTube TIDAK di-fan-out per hari (hasil pencarian keduanya tidak berparameter tanggal per hari);

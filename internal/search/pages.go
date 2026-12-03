@@ -449,15 +449,15 @@ l AS (
   WHERE pl.kind IN ('news', 'other')
   UNION ALL
   SELECT COALESCE(p.canonical_url, p.source_url), COALESCE(p.outlet, ''), p.post_pk FROM posts p JOIN s USING (post_pk)
-  WHERE p.platform = 'news'
+  WHERE p.platform = 'news' AND p.text_origin <> 'comment'
 ),
 top AS (
   SELECT l.u, max(l.d) AS d, count(DISTINCT l.post_pk)::int AS n FROM l GROUP BY l.u ORDER BY n DESC, l.u LIMIT 12
 ),
 m AS ( -- artikel berita untuk 12 URL teratas: dua equi-join (indeks canonical_url / source_url), bukan OR berkorelasi
-  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.canonical_url = top.u WHERE p2.platform = 'news'
+  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.canonical_url = top.u WHERE p2.platform = 'news' AND p2.text_origin <> 'comment'
   UNION
-  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.source_url = top.u WHERE p2.platform = 'news'
+  SELECT top.u, p2.post_pk, p2.title, p2.image_hash FROM top JOIN posts p2 ON p2.source_url = top.u WHERE p2.platform = 'news' AND p2.text_origin <> 'comment'
 )
 SELECT top.u, top.d, top.n,
   (array_agg(COALESCE(m.title, '') ORDER BY m.post_pk) FILTER (WHERE m.post_pk IS NOT NULL))[1],

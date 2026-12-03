@@ -20,6 +20,7 @@ import (
 	"github.com/riverqueue/river/rivermigrate"
 
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/kaskus"
 	"github.com/opini-riset/opini/internal/collect/news"
 	"github.com/opini-riset/opini/internal/collect/youtube"
 	"github.com/opini-riset/opini/internal/config"
@@ -50,6 +51,7 @@ func registerDefaults() {
 		collect.Register(news.NewGNews(hc))
 		collect.Register(youtube.New())
 		collect.Register(newPortal(hc))
+		collect.Register(kaskus.New(hc))
 		registerExternal(slog.Default())
 	})
 }

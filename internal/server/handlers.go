@@ -200,7 +200,7 @@ func DefaultChannels() []views.ChannelOpt {
 		{Key: "instagram", Label: "Instagram"},
 		{Key: "facebook", Label: "Facebook"},
 		{Key: "threads", Label: "Threads"},
-		{Key: "kaskus", Label: "Kaskus"},
+		{Key: "kaskus", Label: "Kaskus", Enabled: true, Default: 40},
 		{Key: "playstore", Label: "Play Store"},
 	}
 }

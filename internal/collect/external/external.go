@@ -11,6 +11,7 @@ import (
 
 	"github.com/opini-riset/opini/internal/accounts"
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/browserslot"
 )
 
 // AccountPool pool akun generik (dipenuhi *accounts.Store).
@@ -110,6 +111,13 @@ func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<-
 	if until, reason, ok := c.Paused(); ok {
 		return req.Cursor, &collect.Error{Kind: collect.ErrPlatformChanged,
 			Err: fmt.Errorf("kanal %s dijeda sampai %s: %s", c.spec.Platform, until.Format("15:04"), reason)}
+	}
+	if c.spec.Platform == collect.TikTok {
+		release, err := browserslot.Acquire(ctx)
+		if err != nil {
+			return req.Cursor, err
+		}
+		defer release()
 	}
 	cursor := req.Cursor
 	switches := c.spec.MaxAccountSwitch
