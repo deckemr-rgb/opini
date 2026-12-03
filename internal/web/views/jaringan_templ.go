@@ -202,9 +202,9 @@ func Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data stri
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var8 string
-						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.", len(g.Nodes), g.AllNodes, len(g.Edges), g.AllEdges))
+						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jumlah bobot relasi yang tampil %d dari %d. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.", len(g.Nodes), g.AllNodes, len(g.Edges), g.AllEdges, g.Weight, g.AllWeight))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/jaringan.templ`, Line: 40, Col: 212}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/jaringan.templ`, Line: 40, Col: 277}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 						if templ_7745c5c3_Err != nil {
@@ -347,7 +347,7 @@ func Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data stri
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, " <details><summary>Metode dan keterbatasan</summary><p>Relasi dibentuk dari balasan, mention yang dapat dicocokkan pada kanal yang sama, dan tagar. Bobot menghitung post berbeda. PageRank menggunakan arah serta bobot relasi. Komunitas adalah komponen yang terhubung jika arah relasi diabaikan.</p><p>Sinyal muncul bila sedikitnya tiga akun menerbitkan teks identik sepanjang minimal 32 karakter atau tautan yang sama dalam lima menit berdasarkan waktu sumber yang presisi. Penyebaran berita dan ajakan organik juga dapat memicu sinyal ini. Akun teratas dipilih menurut jumlah post dan dibulatkan ke atas.</p></details>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, " <details><summary>Metode dan keterbatasan</summary><p>Relasi dibentuk dari balasan, mention yang dapat dicocokkan pada kanal yang sama, dan tagar. Bobot menghitung post berbeda. PageRank dan komunitas dihitung pada graf yang ditampilkan. PageRank memakai arah dan bobot relasi. Komunitas menunjukkan simpul yang saling terhubung jika arah relasi diabaikan.</p><p>Jika graf melebihi 180 simpul atau 720 relasi, balasan, mention, dan tagar mendapat giliran untuk menyertakan relasi terkuat tiap akun beserta kedua simpulnya. Sisa ruang diisi menurut bobot relasi, lalu jumlah post untuk simpul tersisa. Bobot setiap relasi yang terpilih tetap menghitung semua post pendukung dalam sampel.</p><p>Sinyal muncul bila sedikitnya tiga akun menerbitkan teks identik sepanjang minimal 32 karakter atau tautan yang sama dalam lima menit berdasarkan waktu sumber yang presisi. Penyebaran berita dan ajakan organik juga dapat memicu sinyal ini. Akun teratas dipilih menurut jumlah post dan dibulatkan ke atas.</p></details>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
