@@ -1,6 +1,9 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**3 Desember 2026 — Uji GPU fisik M5 lulus.** RTX 4060 Laptop menjalankan SEA-LION dengan 36/36 lapisan di GPU dan enam dari enam post dianalisis. ONNX Runtime memuat CUDA execution provider untuk NLI. Brief sintetis lolos dengan skor 0,847 dan enam sitasi. Worker utama telah dipulihkan. [Pengukuran waktu, VRAM, dan bukti perangkat](tasks/m5-gpu-fisik.md)
+
+**M6 sedang diintegrasikan.** Jaringan survei dan ekspor GEXF menggunakan pseudonim per survei. Uji browser dengan Sigma mencapai 40/40 pada fixture. Worker S2 diuji pada dua antrean koleksi dan melewatkan antrean GPU. [Metode dan konfigurasi S2](tasks/m6-jaringan-s2.md)
 **3 Desember 2026 — M5 memenuhi kriteria terima pada data sintetis.** Hasil pencarian dapat disimpan sebagai survei dan dianalisis oleh SEA-LION lokal. Snapshot membekukan anggota, teks, label, versi model dan kodebuku serta metrik gerbang validasi dalam satu transaksi. Brief final bersitasi dan paket data enam format dapat dibuat dari snapshot yang sama. [Panduan dan contoh keluaran](M5.md)
 
 **3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
@@ -44,7 +47,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - `go test -p 2 ./...` lulus untuk 43 paket yang memiliki tes. `go vet ./...`, `staticcheck ./...`, build Windows dan build image Linux dengan tag Go `gpu,ORT` lulus. Tag milestone `m5-done`.
 - Putaran akhir browser Chrome melewati 38 dari 38 pemeriksaan, termasuk promosi lewat tombol, pembuatan snapshot dan audit axe. Frame p95 7,2 ms, CLS 0,0002, DOM 2.839 node, heap JavaScript 14,1 MB. Tidak ditemukan galat konsol atau pelanggaran CSP. Laporan lokal `E:/opini-data/tmp/m5-integrasi-e2e.md`.
 - Brief final dan paket enam format berasal dari snapshot 4 dengan 120 post serta label sintetis. Enam sitasi memiliki tujuan bukti di aplikasi, PDF dan DOCX. Hasil render dua halaman untuk kedua dokumen diperiksa. pyreadstat membaca kembali seluruh 1.200 nilai pada masing-masing berkas SPSS dan Stata, termasuk label sentimen dan status penarikan. [Berkas uji dan checksum](M5.md)
-- Uji inferensi lokal menjalankan River, SEA-LION E2B dan ONNX mDeBERTa pada CPU. Skor dukungan klaim contoh 0,994. Pembuatan rencana sampel dan antrean untuk 10.000 post sintetis tanpa label/topik memerlukan 353 ms pada uji terpisah. Waktu ini mengukur perencanaan sebelum inferensi. NLI M5 pada CUDA fisik belum diukur.
+- Uji inferensi lokal menjalankan River, SEA-LION E2B dan ONNX mDeBERTa pada CPU. Skor dukungan klaim contoh 0,994. Pembuatan rencana sampel dan antrean untuk 10.000 post sintetis tanpa label/topik memerlukan 353 ms pada uji terpisah. Waktu ini mengukur perencanaan sebelum inferensi. Uji lanjutan CUDA fisik pada RTX 4060 tercatat di bagian 1.
 - M5 snapshot: `go test -count=1 ./internal/snapshot` lulus pada PostgreSQL uji (termasuk 513 post lintas halaman). Browser fixture 35/35 lulus termasuk pembuatan snapshot dari dasbor, laporan `E:/opini-data/tmp/m5-snapshot-e2e.md`.
 
 3 Desember 2026, main gabungan (tag `m3-done` dan `m4-done` pada revisi terverifikasi yang sama).

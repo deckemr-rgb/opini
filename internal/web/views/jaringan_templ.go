@@ -202,9 +202,9 @@ func Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data stri
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var8 string
-						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Ungu menandai akun dengan sinyal koordinasi.", len(g.Nodes), g.AllNodes, len(g.Edges), g.AllEdges))
+						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.", len(g.Nodes), g.AllNodes, len(g.Edges), g.AllEdges))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/jaringan.templ`, Line: 40, Col: 165}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/web/views/jaringan.templ`, Line: 40, Col: 212}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 						if templ_7745c5c3_Err != nil {

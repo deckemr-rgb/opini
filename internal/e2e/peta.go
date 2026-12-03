@@ -243,5 +243,10 @@ func (e *env) checkSurveiDasbor(ctx context.Context, t *tab, sid string, shots *
 	}
 	if err := t.setTheme("gelap"); err != nil {
 		e.log.Warn("pulihkan tema gelap", "err", err)
+	} else if ready, err := evalJS[bool](t.ctx, `!!document.querySelector("#graf-jaringan canvas")`, 3*time.Second, false); err == nil && ready {
+		e.axeCheck(t, "axe jaringan survei (dark)")
+		if err := t.screenshot(e.opt.OutDir, "m6-jaringan-dark.png", 1536, 730); err == nil {
+			*shots = append(*shots, "m6-jaringan-dark.png")
+		}
 	}
 }

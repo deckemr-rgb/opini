@@ -37,7 +37,7 @@ templ Jaringan(p PageVM, surveys []NetworkSurvey, survey int64, filter, data str
 }
  if len(g.Nodes)>0 {
  <div id="graf-jaringan" class="graf-jaringan" role="img" data-network={data} aria-label="Graf interaksi. Peringkat tersedia pada tabel di bawah."></div>
- <p>{fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Ungu menandai akun dengan sinyal koordinasi.",len(g.Nodes),g.AllNodes,len(g.Edges),g.AllEdges)}</p>
+ <p>{fmt.Sprintf("Menampilkan %d dari %d simpul dan %d dari %d relasi. Jingga menandai akun, hijau menandai tagar dan ungu menandai akun dengan sinyal koordinasi.",len(g.Nodes),g.AllNodes,len(g.Edges),g.AllEdges)}</p>
  <a class="btn btn-secondary" href={templ.SafeURL(fmt.Sprintf("/jaringan.gexf?survei=%d&filter=%s",survey,filter))}>Unduh graf GEXF</a>
  <table class="ops-table"><thead><tr><th>Simpul</th><th>Post</th><th>PageRank</th><th>Komunitas</th><th>Koordinasi</th></tr></thead><tbody>
  for _,n:=range g.Nodes {

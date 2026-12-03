@@ -18,7 +18,7 @@
     });
   });
   for (const e of data.Edges) graph.addEdge(e.Source,e.Target,{label:e.Kind,size:Math.min(5,1+Math.log(e.Weight)),color:"#94a3b8"});
-  new Sigma(graph,el,{renderEdgeLabels:false,labelRenderedSizeThreshold:9});
+  new Sigma(graph,el,{renderEdgeLabels:false,labelRenderedSizeThreshold:6});
   el.dataset.ready="true";
  } catch (_) { el.textContent="Graf visual tidak tersedia pada peramban ini. Gunakan tabel simpul atau unduh GEXF."; }
 })();
