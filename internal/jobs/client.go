@@ -56,11 +56,12 @@ func registerDefaults() {
 
 // Deps dependensi worker.
 type Deps struct {
-	DB     *pgxpool.Pool
-	Keys   *pseudo.Keys
-	Images *imgproxy.Service // nil = tanpa job thumbs
-	HTTP   *http.Client      // klien netsafe untuk enrich/linkresolve
-	Log    *slog.Logger
+	TeamCollector bool // S2 fetches jobs without taking leadership from the primary laptop.
+	DB            *pgxpool.Pool
+	Keys          *pseudo.Keys
+	Images        *imgproxy.Service // nil = tanpa job thumbs
+	HTTP          *http.Client      // klien netsafe untuk enrich/linkresolve
+	Log           *slog.Logger
 	// Transcriber job transkrip (nil = job transcript dibatalkan).
 	Transcriber *Transcriber
 	// ModelsDir folder models (config.ModelsDir): bila model multihead terpasang di sana, post berlabel
@@ -215,10 +216,11 @@ func NewClientWith(deps *Deps, queues map[string]int) (*river.Client[pgx.Tx], er
 		qc[q] = river.QueueConfig{MaxWorkers: n}
 	}
 	c, err := river.NewClient(riverpgxv5.New(deps.DB), &river.Config{
-		Logger:     riverLogger(deps.Log),
-		Workers:    workers,
-		Queues:     qc,
-		JobTimeout: 10 * time.Minute,
+		LeaderElectionDisabled: deps.TeamCollector,
+		Logger:                 riverLogger(deps.Log),
+		Workers:                workers,
+		Queues:                 qc,
+		JobTimeout:             10 * time.Minute,
 		// Job kolektor bisa lama (yt-dlp); jangan diselamatkan terlalu cepat.
 		RescueStuckJobsAfter: 15 * time.Minute,
 	})
@@ -257,6 +259,7 @@ func startQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 	if err != nil {
 		return err
 	}
+	deps.TeamCollector = team
 	c, err := NewClientWith(deps, queues)
 	if err != nil {
 		return err

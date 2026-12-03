@@ -322,10 +322,11 @@ func startGPU(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *
 	}
 	workers := gpuWorkers(&sentimentWorker{p: p, log: log}, &embedWorker{p: ep, log: log}, ner, log, brief, opinion)
 	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger:     riverLogger(log),
-		Workers:    workers,
-		Queues:     map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
-		JobTimeout: sentimentTimeout,
+		LeaderElectionDisabled: true, // Periodic maintenance belongs to the primary general worker.
+		Logger:                 riverLogger(log),
+		Workers:                workers,
+		Queues:                 map[string]river.QueueConfig{QueueGPU: {MaxWorkers: 1}},
+		JobTimeout:             sentimentTimeout,
 		// sama dengan opini.exe: siapa pun leader-nya, job macet diselamatkan pada horizon yang sama.
 		RescueStuckJobsAfter: 15 * time.Minute,
 		FetchCooldown:        50 * time.Millisecond,
