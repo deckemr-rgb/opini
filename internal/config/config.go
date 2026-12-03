@@ -38,7 +38,11 @@ type Config struct {
 
 // Load membaca env + file rahasia E:\opini-data\secrets\opini.env (KEY=VALUE, tidak di-log).
 func Load() (*Config, error) {
-	data := getenv("OPINI_DATA", `E:\opini-data`)
+	return LoadAt(getenv("OPINI_DATA", `E:\opini-data`))
+}
+
+// LoadAt resolves secrets and data paths for an explicitly selected installation.
+func LoadAt(data string) (*Config, error) {
 	c := &Config{
 		DataDir:         data,
 		SecretsDir:      filepath.Join(data, "secrets"),
