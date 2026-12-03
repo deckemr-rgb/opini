@@ -3,7 +3,7 @@
 ## 1. Status saat ini
 **3 Desember 2026 — Uji GPU fisik M5 lulus.** RTX 4060 Laptop menjalankan SEA-LION dengan 36/36 lapisan di GPU dan enam dari enam post dianalisis. ONNX Runtime memuat CUDA execution provider untuk NLI. Brief sintetis lolos dengan skor 0,847 dan enam sitasi. Worker utama telah dipulihkan. [Pengukuran waktu, VRAM, dan bukti perangkat](tasks/m5-gpu-fisik.md)
 
-**M6 sedang diintegrasikan.** Jaringan survei dan ekspor GEXF menggunakan pseudonim per survei. Uji browser dengan Sigma mencapai 40/40 pada fixture. Worker S2 diuji pada dua antrean koleksi dan melewatkan antrean GPU. [Metode dan konfigurasi S2](tasks/m6-jaringan-s2.md)
+**M6 terintegrasi di main.** Jaringan survei dan GEXF memakai pseudonim per survei. Komentar portal, Kaskus, linkcheck, arsip WARC, retensi dan restic tersedia melalui jalur aplikasi. Worker kolektor S2 melewati antrean GPU dalam pengujian. [Panduan, contoh GEXF dan tampilan](M6.md)
 **3 Desember 2026 — M5 memenuhi kriteria terima pada data sintetis.** Hasil pencarian dapat disimpan sebagai survei dan dianalisis oleh SEA-LION lokal. Snapshot membekukan anggota, teks, label, versi model dan kodebuku serta metrik gerbang validasi dalam satu transaksi. Brief final bersitasi dan paket data enam format dapat dibuat dari snapshot yang sama. [Panduan dan contoh keluaran](M5.md)
 
 **3 Desember 2026 — Integrasi M4.** Halaman Pencarian menampilkan klaster isu dan panel validasi. Dasbor survei menggunakan anotasi dan sampel prevalensi surveinya. Pengujian memakai data uji. Validasi riset nyata menunggu dua coder.
@@ -25,7 +25,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 `/isu` (ubah nama/sembunyikan/gabung → `audit_log`), kartu "Klaster isu" + filter kartu di halaman Pencarian.
 
 ## 2. Langkah berikutnya
-1. Milestone berikutnya adalah M6 sesuai PROMPT §6, mencakup jaringan, komentar portal, Kaskus, pemeriksaan tautan, retensi dan backup. Validasi akademik untuk data riset nyata tetap memerlukan anotasi dua coder.
+1. Uji lapangan M6 berikutnya mencakup koneksi dua laptop di tailnet, wake timer pada jam cadangan, komentar portal live dengan isi dan isi thread Kaskus. Validasi akademik untuk data riset nyata memerlukan anotasi dua coder.
 2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
@@ -44,6 +44,9 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+- M6 Chrome memeriksa 41 alur pada fixture, termasuk render WebGL Sigma dan audit aksesibilitas halaman Jaringan dua tema. Unduhan GEXF diuji terpisah dengan autentikasi, penolakan peran coder, empat akun sintetis, lima simpul dan enam relasi. [Bukti dan contoh](M6.md)
+- `TestResticRoundTrip` pada main memakai restic 0.20.0 dan PostgreSQL 17 sungguhan, lulus dalam 107,25 detik. Uji memeriksa sandi salah, kegagalan backup pengganti, pemulihan ulang dengan ledger pencabutan dan verifikasi isi repository. `deploy/schedule-backup.ps1` dipratinjau tanpa registrasi permanen. Log `E:/opini-data/logs/m6-main-restic.log`.
+- Fixture Postgres dan Chrome memeriksa relasi komentar Detik/Antara ke induk, takedown dan cleanup dengan retry. Uji publik Kaskus menghasilkan dua judul parsial. Pada kedua artikel portal live, jumlah teks komentar yang berhasil diambil adalah nol. [Bukti kolektor](tasks/m6-kolektor.md) · [Bukti retensi](tasks/m6-retensi.md)
 - `go test -p 2 ./...` lulus untuk 43 paket yang memiliki tes. `go vet ./...`, `staticcheck ./...`, build Windows dan build image Linux dengan tag Go `gpu,ORT` lulus. Tag milestone `m5-done`.
 - Putaran akhir browser Chrome melewati 38 dari 38 pemeriksaan, termasuk promosi lewat tombol, pembuatan snapshot dan audit axe. Frame p95 7,2 ms, CLS 0,0002, DOM 2.839 node, heap JavaScript 14,1 MB. Tidak ditemukan galat konsol atau pelanggaran CSP. Laporan lokal `E:/opini-data/tmp/m5-integrasi-e2e.md`.
 - Brief final dan paket enam format berasal dari snapshot 4 dengan 120 post serta label sintetis. Enam sitasi memiliki tujuan bukti di aplikasi, PDF dan DOCX. Hasil render dua halaman untuk kedua dokumen diperiksa. pyreadstat membaca kembali seluruh 1.200 nilai pada masing-masing berkas SPSS dan Stata, termasuk label sentimen dan status penarikan. [Berkas uji dan checksum](M5.md)
@@ -101,6 +104,7 @@ Riwayat bukti sebelumnya: gelombang 1 (16/16 paket), M0b(1) GPU 1.307 vs 30,2 po
 - `sparseVhd=true` hanya berlaku untuk VHDX baru; VHDX Docker lama (96 GB) perlu kompak manual via diskpart (dengan persetujuan).
 
 ## 6. Riwayat milestone
+- 3 Desember 2026 — M6 selesai lokal (tag 'm6-done'). Seluruh 50 paket Go yang memiliki tes lulus, begitu pula vet, staticcheck dan 41/41 pemeriksaan Chrome. Pada aliran pencarian fixture, waktu frame p95 7,1 ms, CLS 0,0025, heap 14,1 MB dan DOM 2.838 elemen. Pada RTX 4060, image final M6 menganalisis 6/6 post dan menghasilkan brief dengan enam sitasi serta skor entailment 0,847. [Laporan GPU](tasks/m5-gpu-fisik.md)
 - 3 Desember 2026 — M5 terintegrasi di main. Uji akhir pada image `opini-gpu:m5` menganalisis 6/6 post melalui River dan Ollama lokal, dengan waktu inferensi tertagih 36,76 detik. Contoh brief, tautan bukti, paket data dan hasil pemeriksaan browser tercatat di atas.
 - 2026-12-02 — M2 bagian tanpa akun digabung: 8 branch (runner, playstore, x, tiktok, ig, fb, import, ops), migrasi 00007→00006, ADR M2 dinomori 017–022; build/vet/staticcheck/test penuh + E2E fixture (lihat §4).
 - 2026-12-02 — M4 statistik (wt/m4-stat): α Krippendorff nominal/ordinal (cocok Krippendorff 2011 + 12 kasus `krippendorff==0.8.1`), F1 per kanal/bahasa, ACC/PACC, bootstrap per penulis, gerbang 0,80/0,667; panel "Sentimen terkoreksi" + badge gerbang di halaman hasil (ADR-M4-gerbang-validasi). Halaman survei tinggal memanggil `validasi.Hitung` dengan `Scope{SurveyID}`.
