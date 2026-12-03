@@ -387,3 +387,16 @@ func (c *Client) Whoami(ctx context.Context) (*User, error) {
 	}
 	return &out, nil
 }
+
+// DeleteTask removes a linked task during takedown. Already deleted is idempotent.
+func (c *Client) DeleteTask(ctx context.Context, id int64) error {
+	if id <= 0 {
+		return errors.New("id tugas tidak sah")
+	}
+	err := c.do(ctx, http.MethodDelete, "/api/tasks/"+strconv.FormatInt(id, 10)+"/", nil, nil, nil)
+	var api *APIError
+	if errors.As(err, &api) && api.Status == http.StatusNotFound {
+		return nil
+	}
+	return err
+}

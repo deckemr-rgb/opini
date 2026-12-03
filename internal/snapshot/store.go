@@ -24,6 +24,9 @@ func Create(ctx context.Context, pool *pgxpool.Pool, surveyID int64) (Manifest, 
 		return m, err
 	}
 	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "LOCK TABLE snapshot_records IN ROW EXCLUSIVE MODE"); err != nil {
+		return m, err
+	}
 	var topic int64
 	err = tx.QueryRow(ctx, `INSERT INTO snapshots(survey_id,codebook_versi,topic_run_id,filter_spec,post_count,manifest_sha256)
  SELECT id,codebook_versi,(SELECT id FROM topic_runs WHERE survey_id=s.id AND status='aktif'), '{"inclusion_status":"masuk","format":"opini/snapshot/v1"}',0,'' FROM surveys s WHERE id=$1
@@ -127,16 +130,16 @@ func Get(ctx context.Context, pool *pgxpool.Pool, id int64) (Manifest, error) {
 
 // Lookup serves one citation after checking its frozen row and current visibility.
 func Lookup(ctx context.Context, pool *pgxpool.Pool, id, postID int64) (Row, error) {
-	r, _, err := readPublicRow(pool.QueryRow(ctx, `SELECT r.payload,r.row_sha256,p.availability IS DISTINCT FROM 'active'
+	r, _, err := readPublicRow(pool.QueryRow(ctx, `SELECT r.payload,r.row_sha256,coalesce(r.public_sha256,r.row_sha256),p.availability IS DISTINCT FROM 'active'
  FROM snapshot_records r LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 AND r.post_pk=$2`, id, postID))
 	return r, err
 }
 
 func readPublicRow(scanner pgx.Row) (Row, string, error) {
 	var r Row
-	var digest string
+	var digest, publicDigest string
 	var hidden bool
-	if err := scanner.Scan(&r, &digest, &hidden); err != nil {
+	if err := scanner.Scan(&r, &digest, &publicDigest, &hidden); err != nil {
 		return Row{}, "", err
 	}
 	raw, err := json.Marshal(r)
@@ -144,7 +147,7 @@ func readPublicRow(scanner pgx.Row) (Row, string, error) {
 		return Row{}, "", err
 	}
 	sum := sha256.Sum256(raw)
-	if digest != hex.EncodeToString(sum[:]) {
+	if publicDigest != hex.EncodeToString(sum[:]) || (publicDigest != digest && (!r.Withdrawn || r.Text != "" || r.PublicURL != "" || r.AuthorHash != "")) {
 		return Row{}, "", fmt.Errorf("checksum post %d tidak cocok", r.PostID)
 	}
 	r.PublicURL = pseudo.ExportURL(r.PublicURL)
@@ -169,7 +172,7 @@ func Walk(ctx context.Context, pool *pgxpool.Pool, id int64, visit func(Row) err
 		return err
 	}
 	h := manifestHash(m, topic)
-	rows, err := pool.Query(ctx, `SELECT r.payload,r.row_sha256,p.availability IS DISTINCT FROM 'active' FROM snapshot_records r LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 ORDER BY r.post_pk`, id)
+	rows, err := pool.Query(ctx, `SELECT r.payload,r.row_sha256,coalesce(r.public_sha256,r.row_sha256),p.availability IS DISTINCT FROM 'active' FROM snapshot_records r LEFT JOIN posts p ON p.post_pk=r.post_pk WHERE r.snapshot_id=$1 ORDER BY r.post_pk`, id)
 	if err != nil {
 		return err
 	}
