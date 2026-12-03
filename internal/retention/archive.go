@@ -132,50 +132,71 @@ func CheckLinks(ctx context.Context, p *pgxpool.Pool, client *http.Client, limit
 	if client == nil {
 		client = netsafe.NewClient(netsafe.Options{})
 	}
-	// Claim rows without holding locks across the network. Unknown statuses (including
-	// rate limits, consent prompts, and timeouts) leave the previous status intact.
-	rows, err := p.Query(ctx, `WITH due AS(SELECT post_pk FROM posts WHERE source_url<>'' AND
- (availability_checked_at IS NULL OR availability_checked_at<now()-interval '7 days')
- ORDER BY availability_checked_at NULLS FIRST,post_pk LIMIT $1 FOR UPDATE SKIP LOCKED)
- UPDATE posts p SET availability_checked_at=now() FROM due WHERE due.post_pk=p.post_pk RETURNING p.post_pk,p.source_url`, limit)
-	if err != nil {
-		return err
-	}
-	links, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
-		PK  int64
-		URL string
-	}])
-	if err != nil {
-		return err
-	}
-	for _, l := range links {
-		req, err := http.NewRequestWithContext(ctx, http.MethodHead, l.URL, nil)
-		if err != nil {
-			continue
+	// Lock one row at a time. Other workers skip in-flight checks; cancellation
+	// leaves every unvisited row immediately eligible.
+	attempted := make([]int64, 0, limit)
+	for len(attempted) < limit {
+		id, err := checkNextLink(ctx, p, client, attempted)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
 		}
-		res, err := client.Do(req)
 		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			continue
+			return err
 		}
+		attempted = append(attempted, id)
+	}
+	return nil
+}
+
+func checkNextLink(ctx context.Context, p *pgxpool.Pool, client *http.Client, attempted []int64) (int64, error) {
+	tx, err := p.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	var id int64
+	var source string
+	// Portal widgets share the article URL. Fragments are never sent in a HEAD.
+	// An orphan comment also lacks the parent needed to establish a distinct URL.
+	err = tx.QueryRow(ctx, `SELECT p.post_pk,p.source_url FROM posts p
+ WHERE p.source_url<>'' AND p.post_pk<>ALL($1::bigint[]) AND
+ (p.availability_checked_at IS NULL OR p.availability_checked_at<now()-interval '7 days')
+ AND (p.text_origin<>'comment' OR (p.collector NOT LIKE 'comments:%' AND EXISTS(
+ SELECT 1 FROM posts parent WHERE parent.post_pk=p.parent_pk AND
+ split_part(parent.source_url,'#',1)<>split_part(p.source_url,'#',1))))
+ ORDER BY p.availability_checked_at NULLS FIRST,p.post_pk LIMIT 1 FOR UPDATE OF p SKIP LOCKED`, attempted).Scan(&id, &source)
+	if err != nil {
+		return 0, err
+	}
+	check, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(check, http.MethodHead, source, nil)
+	if err != nil {
+		return id, nil
+	}
+	res, err := client.Do(req)
+	if ctx.Err() != nil {
+		if res != nil {
+			res.Body.Close()
+		}
+		return id, ctx.Err()
+	}
+	state := ""
+	if err == nil {
 		res.Body.Close()
-		state := ""
 		switch res.StatusCode {
 		case 404, 410:
 			state = "deleted"
 		case 200, 204:
 			state = "active"
 		}
-		if state != "" {
-			if _, err = p.Exec(ctx, "UPDATE posts SET availability=$2 WHERE post_pk=$1 AND source_url=$3", l.PK, state, l.URL); err != nil {
-				return err
-			}
-		}
 	}
-	return nil
+	if _, err = tx.Exec(ctx, "UPDATE posts SET availability_checked_at=now(), availability=coalesce(nullif($2,''),availability) WHERE post_pk=$1", id, state); err != nil {
+		return id, err
+	}
+	return id, tx.Commit(ctx)
 }
+
 func CaptureCited(ctx context.Context, p *pgxpool.Pool, dir string) error {
 	rows, err := p.Query(ctx, `SELECT p.post_pk FROM posts p WHERE p.availability='active' AND `+validCitation+` AND coalesce(nullif(p.text,''),p.title,'')<>'' AND NOT EXISTS(SELECT 1 FROM archives a WHERE a.post_pk=p.post_pk AND file_key IS NOT NULL) ORDER BY 1 LIMIT 25`)
 	if err != nil {
