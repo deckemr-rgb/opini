@@ -404,3 +404,8 @@ Uji terima menjalankan SEA-LION E2B Q4_K_M melalui Ollama dan model ONNX FP32 mD
 | [Graphology](https://www.npmjs.com/package/graphology/v/0.26.0) | 0.26.0 / MIT | `dc337efa23903f61e064c8e7e7f93a429e6855dccfc2458802b4ed30c621c087` |
 
 Aset UMD diambil dari tarball registry npm pada 3 Desember 2026. Integritas SHA-512 tarball diperiksa sebelum ekstraksi. Lisensi tersedia di `web/static/vendor`.
+
+Checksum berkas lisensi yang disertakan:
+
+- `graphology-LICENSE.txt` SHA-256 `9d396b4882c329077f32861c0d6822dcee48f2d0ff6196d8459af70844196275`
+- `sigma-LICENSE.txt` SHA-256 `2d6beb4435a5186414986ef25facdea68619d0f3e1043b9a795f5c6233914013`
