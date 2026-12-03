@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -93,8 +94,19 @@ func TestPencarianTetapBerhasilWalauSatuKanalExit12(t *testing.T) {
 	if n := count(t, e.pool, `SELECT count(*) FROM posts`); n != 8 {
 		t.Fatalf("posts = %d, mau 8", n)
 	}
-	if _, _, paused := xw.Paused(); !paused {
-		t.Fatal("kanal x mestinya dijeda setelah exit 12")
+	// A newly constructed worker must consult the shared pause before starting its executable.
+	restarted := mk("twscrape", collect.X, "-mode", "ok", "-n", "1").WithPauseDB(e.pool)
+	out := make(chan collect.RawItem, 2)
+	_, err = restarted.Collect(ctx, collect.Request{}, out)
+	var ce *collect.Error
+	if !errors.As(err, &ce) || ce.Kind != collect.ErrPlatformChanged || len(out) != 0 {
+		t.Fatalf("worker baru, items=%d err=%v", len(out), err)
+	}
+	if _, err = e.pool.Exec(ctx, `UPDATE channel_pauses SET paused_until=now()-interval '1 second' WHERE platform='x'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = restarted.Collect(ctx, collect.Request{Query: "uji"}, out); err != nil || len(out) != 1 {
+		t.Fatalf("setelah jeda, items=%d err=%v", len(out), err)
 	}
 }
 

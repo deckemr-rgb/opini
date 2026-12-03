@@ -21,11 +21,10 @@ type SpecSource func() []WorkerSpec
 
 // WorkerSpec ringkasan spec worker untuk halaman (tanpa command/args: path lokal tidak perlu ditampilkan).
 type WorkerSpec struct {
-	Name          string
-	Platform      string
-	NeedsAccount  bool
-	Installed     bool
-	PlatformPause time.Duration
+	Name         string
+	Platform     string
+	NeedsAccount bool
+	Installed    bool
 }
 
 // defaultSpecs spec dari %OPINI_DATA%\config\workers.json (atau bawaan), satu per collector bawaan kanal M2.
@@ -36,12 +35,8 @@ func defaultSpecs() []WorkerSpec {
 	}
 	out := make([]WorkerSpec, 0, len(specs))
 	for _, s := range specs {
-		pause := time.Duration(s.PlatformPause)
-		if pause <= 0 {
-			pause = external.DefaultPlatformPause
-		}
 		out = append(out, WorkerSpec{Name: s.Name, Platform: s.Platform, NeedsAccount: s.NeedsAccount,
-			Installed: s.Installed(), PlatformPause: pause})
+			Installed: s.Installed()})
 	}
 	return out
 }
@@ -90,11 +85,12 @@ type runCount struct{ Total, Failed int }
 
 // workerInput masukan derivasi status worker.
 type workerInput struct {
-	Spec  WorkerSpec
-	Acc   accountStat
-	Last  *lastRun
-	Count runCount
-	Now   time.Time
+	PauseUntil time.Time
+	Spec       WorkerSpec
+	Acc        accountStat
+	Last       *lastRun
+	Count      runCount
+	Now        time.Time
 }
 
 const maxErrLen = 160
@@ -152,8 +148,8 @@ func deriveWorker(in workerInput) views.OpsWorkerVM {
 	switch l := in.Last; {
 	case !s.Installed:
 		set("belum_terpasang", "Belum terpasang", "Pasang worker "+s.Name+" (workers/, lihat docs/KONTRAK-WORKER.md)")
-	case l != nil && l.Code == "platform_berubah" && in.Now.Before(l.At.Add(s.PlatformPause)):
-		set("jeda", "Dijeda", "Platform berubah; kanal dijeda sampai "+jam(l.At.Add(s.PlatformPause))+". Perbarui pustaka worker.")
+	case in.Now.Before(in.PauseUntil):
+		set("jeda", "Dijeda", "Platform berubah; kanal dijeda sampai "+jam(in.PauseUntil)+". Perbarui pustaka worker.")
 	case s.NeedsAccount && in.Acc.Usable == 0:
 		set("butuh_akun", "Butuh akun", "Tambahkan akun "+s.Platform+" di Pool akun")
 	case s.NeedsAccount && in.Acc.Ready == 0:
@@ -172,6 +168,18 @@ func deriveWorker(in workerInput) views.OpsWorkerVM {
 	return w
 }
 
+func (o *Ops) channelPauses(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := o.S.DB.Query(ctx, `SELECT platform, paused_until FROM channel_pauses WHERE paused_until > now()`)
+	if err != nil {
+		return nil, err
+	}
+	pauses := make(map[string]time.Time)
+	var platform string
+	var until time.Time
+	_, err = pgx.ForEachRow(rows, []any{&platform, &until}, func() error { pauses[platform] = until; return nil })
+	return pauses, err
+}
+
 // live mengumpulkan bagian halaman yang diperbarui berkala. Galat sebagian hanya mengosongkan bagiannya.
 func (o *Ops) live(ctx context.Context) views.OpsLiveVM {
 	now := o.now()
@@ -185,6 +193,7 @@ func (o *Ops) live(ctx context.Context) views.OpsLiveVM {
 	sortSpecs(specs)
 
 	var (
+		pauses map[string]time.Time
 		accs   map[string]accountStat
 		lasts  map[string]*lastRun
 		counts map[string]runCount
@@ -198,6 +207,9 @@ func (o *Ops) live(ctx context.Context) views.OpsLiveVM {
 	}
 	if dbOK {
 		var err error
+		if pauses, err = o.channelPauses(ctx); err != nil {
+			o.Log.Warn("operasional: jeda kanal", "err", err)
+		}
 		if accs, err = o.accountStats(ctx); err != nil {
 			o.Log.Warn("operasional: statistik akun", "err", err)
 		}
@@ -217,7 +229,7 @@ func (o *Ops) live(ctx context.Context) views.OpsLiveVM {
 	v := views.OpsLiveVM{UpdatedAt: now.In(wib).Format("15.04.05")}
 	installed, ready, failed := 0, 0, 0
 	for _, s := range specs {
-		in := workerInput{Spec: s, Acc: accs[s.Platform], Last: lasts[s.Name], Count: counts[s.Name], Now: now}
+		in := workerInput{Spec: s, PauseUntil: pauses[s.Platform], Acc: accs[s.Platform], Last: lasts[s.Name], Count: counts[s.Name], Now: now}
 		v.Workers = append(v.Workers, deriveWorker(in))
 		if s.Installed {
 			installed++

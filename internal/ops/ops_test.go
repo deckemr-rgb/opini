@@ -29,7 +29,7 @@ import (
 var t0 = time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC) // 17.00 WIB
 
 func TestDeriveWorker(t *testing.T) {
-	spec := WorkerSpec{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true, PlatformPause: 30 * time.Minute}
+	spec := WorkerSpec{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true}
 	cases := []struct {
 		name  string
 		in    workerInput
@@ -40,7 +40,7 @@ func TestDeriveWorker(t *testing.T) {
 		{"butuh akun", workerInput{Spec: spec}, "butuh_akun", []string{"0 siap dari 0"}},
 		{"akun jeda", workerInput{Spec: spec, Acc: accountStat{Usable: 2, NextFree: t0.Add(40 * time.Minute)}}, "akun_jeda", []string{"17.40", "0 siap dari 2"}},
 		{"siap", workerInput{Spec: spec, Acc: accountStat{Usable: 2, Ready: 1}}, "siap", []string{"1 siap dari 2", "belum pernah"}},
-		{"platform berubah masih jeda", workerInput{Spec: spec, Acc: accountStat{Usable: 1, Ready: 1},
+		{"platform berubah masih jeda", workerInput{Spec: spec, PauseUntil: t0.Add(20 * time.Minute), Acc: accountStat{Usable: 1, Ready: 1},
 			Last: &lastRun{Status: "gagal", Code: "platform_berubah", Msg: "skema berubah", At: t0.Add(-10 * time.Minute)}},
 			"jeda", []string{"17.20", "skema berubah", "gagal · 10 menit lalu"}},
 		{"platform berubah sudah lewat", workerInput{Spec: spec, Acc: accountStat{Usable: 1, Ready: 1},
@@ -159,7 +159,7 @@ func TestAccountRow(t *testing.T) {
 }
 
 func contohVM() views.OpsVM {
-	in := workerInput{Spec: WorkerSpec{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true, PlatformPause: time.Hour},
+	in := workerInput{Spec: WorkerSpec{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true},
 		Acc: accountStat{Usable: 1, Ready: 1}, Now: t0,
 		Last: &lastRun{Status: "gagal", Code: "galat", Msg: `<script>alert(1)</script>`, At: t0.Add(-time.Minute)}}
 	return views.OpsVM{
@@ -247,7 +247,7 @@ func setup(t *testing.T) *env {
 	o.Keys = keys
 	o.Sys = func() SysInfo { return SysInfo{} }
 	o.Specs = func() []WorkerSpec {
-		return []WorkerSpec{{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true, PlatformPause: 30 * time.Minute},
+		return []WorkerSpec{{Name: "twscrape", Platform: "x", NeedsAccount: true, Installed: true},
 			{Name: "gplay", Platform: "playstore"}}
 	}
 	e := &env{pool: pool, keys: keys, csrf: map[string]string{}, logs: logs}
@@ -434,6 +434,9 @@ func TestOperasionalIntegrasi(t *testing.T) {
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO collection_runs (search_session_id, query_text, platform, collector, status, error_code, error_msg, started_at, finished_at)
 		VALUES ('6f1c2c0e-1111-4a2b-9c3d-0123456789ab', 'banjir', 'x', 'twscrape', 'gagal', 'platform_berubah', 'skema GraphQL berubah', now() - interval '2 minutes', now() - interval '1 minute')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `INSERT INTO channel_pauses VALUES ('x', now() + interval '30 minutes')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO worker_heartbeat (name, host) VALUES ('worker', 'uji') ON CONFLICT (name) DO UPDATE SET seen_at = now()`); err != nil {

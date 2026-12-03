@@ -9,6 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/opini-riset/opini/internal/accounts"
 	"github.com/opini-riset/opini/internal/collect"
 	"github.com/opini-riset/opini/internal/collect/browserslot"
@@ -32,10 +35,11 @@ type pauseState struct {
 
 // Collector worker eksternal sebagai collect.Collector.
 type Collector struct {
-	spec  Spec
-	pool  AccountPool
-	log   *slog.Logger
-	pause *pauseState
+	spec    Spec
+	pool    AccountPool
+	log     *slog.Logger
+	pause   *pauseState
+	pauseDB *pgxpool.Pool
 }
 
 var _ collect.Collector = (*Collector)(nil)
@@ -62,6 +66,27 @@ func (c *Collector) WithPool(pool AccountPool, log *slog.Logger) *Collector {
 		cp.log = log.With("collector", c.spec.Name)
 	}
 	return &cp
+}
+
+// WithPauseDB shares channel pauses between worker processes using the same database.
+func (c *Collector) WithPauseDB(db *pgxpool.Pool) *Collector {
+	cp := *c
+	cp.pauseDB = db
+	return &cp
+}
+
+func (c *Collector) activePause(ctx context.Context) (time.Time, string, error) {
+	if c.pauseDB == nil {
+		until, reason, _ := c.Paused()
+		return until, reason, nil
+	}
+	var until time.Time
+	err := c.pauseDB.QueryRow(ctx, `SELECT paused_until FROM channel_pauses
+        WHERE platform=$1 AND paused_until > now()`, c.Platform()).Scan(&until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, "", nil
+	}
+	return until, "platform berubah (exit 12)", err
 }
 
 // NeedsPool collector butuh pool akun tetapi belum punya.
@@ -108,7 +133,11 @@ func msgNoAccount(platform string) string {
 // Collect menjalankan worker; exit 11 → akun ditandai checkpoint lalu run pindah ke akun lain (melanjutkan dari
 // checkpoint terakhir), maksimal MaxAccountSwitch kali.
 func (c *Collector) Collect(ctx context.Context, req collect.Request, out chan<- collect.RawItem) (string, error) {
-	if until, reason, ok := c.Paused(); ok {
+	until, reason, err := c.activePause(ctx)
+	if err != nil {
+		return req.Cursor, &collect.Error{Kind: collect.ErrRetry, Err: fmt.Errorf("baca jeda kanal: %w", err)}
+	}
+	if !until.IsZero() {
 		return req.Cursor, &collect.Error{Kind: collect.ErrPlatformChanged,
 			Err: fmt.Errorf("kanal %s dijeda sampai %s: %s", c.spec.Platform, until.Format("15:04"), reason)}
 	}
@@ -217,7 +246,18 @@ func (c *Collector) classify(ctx context.Context, r result) (accounts.Outcome, e
 			wrap(collect.ErrBanned, "worker %s: akun diblokir/checkpoint (exit 11)%s", c.spec.Name, reason)
 	case collect.ExitPlatform:
 		p := or(c.spec.PlatformPause, DefaultPlatformPause)
-		c.setPause(p, "platform berubah (exit 12)"+reason)
+		if c.pauseDB == nil {
+			c.setPause(p, "platform berubah (exit 12)"+reason)
+		} else {
+			saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			_, err := c.pauseDB.Exec(saveCtx, `INSERT INTO channel_pauses(platform, paused_until)
+                VALUES ($1, now() + $2::bigint * interval '1 microsecond')
+                ON CONFLICT (platform) DO UPDATE SET paused_until=GREATEST(channel_pauses.paused_until, EXCLUDED.paused_until)`, c.Platform(), p.Microseconds())
+			if err != nil {
+				return accounts.Outcome{}, wrap(collect.ErrRetry, "simpan jeda kanal %s: %w", c.Platform(), err)
+			}
+		}
 		c.log.Error("ALARM: platform berubah, kanal dijeda", "platform", c.spec.Platform, "jeda", p, "alasan", strings.TrimPrefix(reason, ": "))
 		return accounts.Outcome{}, wrap(collect.ErrPlatformChanged, "worker %s: platform berubah (exit 12), kanal dijeda %s%s",
 			c.spec.Name, p, reason)

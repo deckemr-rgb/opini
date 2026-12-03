@@ -221,3 +221,7 @@ Zeeschuimer (ekspor ".ndjson (original)") atau unduh dataset `.ndjson` dari 4CAT
 `opini import --format zeeschuimer|4cat <berkas> [--query "kata kunci"] [--session <uuid>]`. Item dipetakan ke
 kontrak yang sama (§3.1) dan di-ingest seperti keluaran worker (ADR-021). `--dry-run --out -` mencetak baris
 kontrak tanpa menyentuh DB.
+
+### Jeda lintas worker setelah exit 12
+
+Sejak build M6.2, worker yang terhubung ke basis data menyimpan tenggat per platform di tabel `channel_pauses` (migrasi 00017). Sebelum meluncurkan kolektor eksternal, setiap worker membaca tenggat aktif. Jika dua proses melaporkan exit 12, tenggat paling akhir berlaku. Setelah tenggat lewat, kanal bisa berjalan kembali. Halaman Operasional membaca tabel yang sama. Uji integrasi `TestPencarianTetapBerhasilWalauSatuKanalExit12` memverifikasi worker baru, isolasi antarplatform dan pemulihan setelah tenggat.

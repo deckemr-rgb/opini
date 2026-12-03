@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**3 Desember 2026.** Jeda kanal worker eksternal setelah exit 12 tersimpan melalui migrasi 00017. Worker baru dan halaman Operasional memakai tenggat PostgreSQL yang sama. Uji River memeriksa kanal lain tetap berjalan dan worker baru dapat mengumpulkan kembali setelah jeda berakhir. [Kontrak worker](KONTRAK-WORKER.md)
+
 **Sesudah M6, 3 Desember 2026.** Kolektor Detik membaca dua komentar publik pada artikel d-8772952 setelah penambahan pembacaan pratinjau. Antara menghasilkan lima teks komentar dari artikel arsip 138260. Uji ulang Kaskus menghasilkan dua judul parsial. [Hasil lapangan](tasks/m6-kolektor.md)
 
 **3 Desember 2026 — Uji GPU fisik M5 lulus.** RTX 4060 Laptop menjalankan SEA-LION dengan 36/36 lapisan di GPU dan enam dari enam post dianalisis. ONNX Runtime memuat CUDA execution provider untuk NLI. Brief sintetis lolos dengan skor 0,847 dan enam sitasi. Worker utama telah dipulihkan. [Pengukuran waktu, VRAM, dan bukti perangkat](tasks/m5-gpu-fisik.md)
@@ -28,7 +30,7 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 
 ## 2. Langkah berikutnya
 1. Uji lapangan M6 berikutnya mencakup koneksi dua laptop di tailnet, wake timer pada jam cadangan dan isi thread Kaskus. Validasi akademik untuk data riset nyata memerlukan anotasi dua coder.
-2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads; tabel status kanal persisten (jeda exit 12 kini hanya di memori).
+2. M2 sisa (menunggu akun): uji live X/TikTok/IG/FB dengan akun cadangan, ganti fixture dengan rekaman nyata teranonim; worker Threads.
 3. Riset rentang lampau: Detik/Kompas tidak mencapai 2 bulan lalu dalam 60 halaman, YouTube tanggalnya tak terverifikasi
    (bukti Okt: 70 item terverifikasi dari 391) → arsip sitemap portal / kedalaman khusus Riset.
 
