@@ -11,6 +11,9 @@ import (
 	"strconv"
 )
 
+// Two simultaneous builds keep the bounded working graphs within a laptop memory budget.
+var networkBuildSlots = make(chan struct{}, 2)
+
 func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 	p := s.Page(r, "Jaringan", "Interaksi dan koordinasi dalam survei", "jaringan")
 	var list []views.NetworkSurvey
@@ -62,6 +65,12 @@ func (s *Server) networkPage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "Kunci analisis tidak valid.", http.StatusServiceUnavailable)
 				return
 			}
+			select {
+			case networkBuildSlots <- struct{}{}:
+			case <-r.Context().Done():
+				return
+			}
+			defer func() { <-networkBuildSlots }()
 			g, err = jaringan.Load(r.Context(), s.DB, id, keys, filter)
 			if err != nil {
 				http.Error(w, "Analisis jaringan gagal.", http.StatusInternalServerError)

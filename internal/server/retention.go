@@ -53,7 +53,7 @@ func (s *Server) retentionDate(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	n, err := tx.Exec(r.Context(), "UPDATE surveys SET retention_until=$2::date WHERE id=$1 AND retention_processed_at IS NULL", id, date)
 	if err != nil || n.RowsAffected() != 1 {
-		http.Error(w, "Survei tidak tersedia untuk perubahan", 409)
+		http.Error(w, "Survei tidak tersedia untuk perubahan", http.StatusConflict)
 		return
 	}
 	u, _ := auth.UserFrom(r.Context())
@@ -67,15 +67,15 @@ func (s *Server) retentionDate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) shredKey(w http.ResponseWriter, r *http.Request) {
 	scope := r.FormValue("scope")
 	if scope == "" || scope != r.FormValue("confirm") || r.FormValue("ack") != "yes" {
-		http.Error(w, "Ulangi scope dan konfirmasikan pemusnahan", 422)
+		http.Error(w, "Ulangi scope dan konfirmasikan pemusnahan", http.StatusUnprocessableEntity)
 		return
 	}
 	if err := retention.Shred(r.Context(), s.DB, s.Cfg.DataDir, scope); err != nil {
-		http.Error(w, "Scope tidak tersedia atau pemusnahan gagal", 422)
+		http.Error(w, "Scope tidak tersedia atau pemusnahan gagal", http.StatusUnprocessableEntity)
 		return
 	}
 	if err := retention.Drain(r.Context(), s.DB, s.Cfg.DataDir); err != nil {
-		http.Error(w, "Kunci dimusnahkan. Penghapusan salinan terkelola akan diulang oleh worker.", 503)
+		http.Error(w, "Kunci dimusnahkan. Penghapusan salinan terkelola akan diulang oleh worker.", http.StatusServiceUnavailable)
 		return
 	}
 	http.Redirect(w, r, "/pengaturan", http.StatusSeeOther)
@@ -92,7 +92,7 @@ func (s *Server) localArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.Error(w, "Arsip tidak tersedia", 503)
+		http.Error(w, "Arsip tidak tersedia", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

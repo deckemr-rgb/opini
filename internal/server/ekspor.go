@@ -48,7 +48,7 @@ func (s *Server) exportPage(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) exportBundle(w http.ResponseWriter, r *http.Request) {
 	if err := retention.WithLedgerLock(r.Context(), s.DB, func() error { s.serveBundle(w, r); return nil }); err != nil {
-		http.Error(w, "Gagal mengunci ekspor", 503)
+		http.Error(w, "Gagal mengunci ekspor", http.StatusServiceUnavailable)
 	}
 }
 func (s *Server) serveBundle(w http.ResponseWriter, r *http.Request) {

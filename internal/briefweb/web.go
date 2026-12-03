@@ -149,7 +149,7 @@ func (h handler) proof(w http.ResponseWriter, r *http.Request) {
 }
 func (h handler) export(w http.ResponseWriter, r *http.Request) {
 	if err := retention.WithLedgerLock(r.Context(), h.s.DB, func() error { h.serveExport(w, r); return nil }); err != nil {
-		http.Error(w, "Gagal mengunci ekspor", 503)
+		http.Error(w, "Gagal mengunci ekspor", http.StatusServiceUnavailable)
 	}
 }
 func (h handler) serveExport(w http.ResponseWriter, r *http.Request) {

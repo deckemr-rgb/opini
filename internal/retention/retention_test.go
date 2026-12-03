@@ -204,7 +204,7 @@ func TestCleanupRetriesAndSelectsLabelStudioTask(t *testing.T) {
 	fail.Store(true)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Token fixture-token" {
-			http.Error(w, "unauthorized", 401)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		switch {
@@ -213,7 +213,7 @@ func TestCleanupRetriesAndSelectsLabelStudioTask(t *testing.T) {
 			fmt.Fprint(w, `[{"id":111,"data":{"post_pk":13,"batch_id":"b1"}},{"id":112,"data":{"post_pk":13,"batch_id":"other"}}]`)
 		case r.URL.Path == "/api/tasks/111/" && r.Method == http.MethodDelete:
 			if fail.Load() {
-				http.Error(w, "offline", 503)
+				http.Error(w, "offline", http.StatusServiceUnavailable)
 				return
 			}
 			deleted.Add(1)
