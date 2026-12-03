@@ -76,7 +76,7 @@ func devCards() []CardVM {
 			Likes: "23", Comments: "0", Sentiment: "pos", URL: "https://play.google.com/store/apps/details?id=contoh"},
 		{PostPK: 9006, Platform: "telegram", Kind: "post",
 			SourceName: "Kanal Info Kebijakan", RelTime: "6 hari", DateBadge: "25 Nov 26", Views: "4,1rb",
-			Title: segT("Pesan diteruskan: kabar ", segM("PPN"), " batal naik ternyata hoaks lama"), Unavailable: true, URL: "https://t.me/contoh/1"},
+			Title: segT("Pesan diteruskan: kabar ", segM("PPN"), " batal naik ternyata hoaks lama"), Unavailable: true, HasArchive: true, URL: "https://t.me/contoh/1"},
 		{PostPK: 9007, Platform: "news", Kind: "article",
 			SourceName: "portal-daerah.id", RelTime: "1 jam", DateBadge: "1 Des 26",
 			Title: segT("Harga beras stabil menjelang akhir tahun, pedagang optimistis"), WeakMatch: true, Sentiment: "neu",

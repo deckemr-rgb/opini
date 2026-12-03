@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	ls "github.com/opini-riset/opini/internal/labelstudio"
+	"github.com/opini-riset/opini/internal/retention"
 )
 
 // tampilan label baku per task; task lain memakai nilai label apa adanya.
@@ -29,6 +30,11 @@ type PushStats struct {
 // belum punya tugas. Idempoten: sebelum impor, tugas yang sudah ada di proyek dipetakan lewat data.post_pk,
 // sehingga Push yang terputus di tengah lalu diulang tidak membuat tugas ganda. overlap = jumlah coder per tugas.
 func Push(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string, overlap int) (*PushStats, error) {
+	var stats *PushStats
+	err := retention.WithLedgerLock(ctx, db, func() error { var err error; stats, err = pushLocked(ctx, db, c, batchID, overlap); return err })
+	return stats, err
+}
+func pushLocked(ctx context.Context, db *pgxpool.Pool, c *ls.Client, batchID string, overlap int) (*PushStats, error) {
 	b, err := GetBatch(ctx, db, batchID)
 	if err != nil {
 		return nil, err

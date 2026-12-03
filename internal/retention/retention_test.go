@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTakedownArchiveAndReplay(t *testing.T) {
@@ -90,15 +91,27 @@ func TestTakedownArchiveAndReplay(t *testing.T) {
 	}
 	exec("INSERT INTO authors_private(author_pk,platform,handle_enc,handle_lookup) VALUES(1,'news','x',sha256('kunci'))")
 	exec("INSERT INTO posts(post_pk,platform,native_id,source_url,url_public,author_pk) VALUES(29,'news','lama','https://example.org/lama','',1)")
+	exec("INSERT INTO posts(post_pk,platform,native_id,source_url,url_public) VALUES(10,'news','berbeda','https://example.org/lain',''),(31,'news','10','https://example.org/a','')")
 	if err := Replay(ctx, p, dir); err != nil {
 		t.Fatal(err)
 	}
 	var left int
-	if err := p.QueryRow(ctx, "SELECT count(*) FROM posts").Scan(&left); err != nil || left != 0 {
+	if err := p.QueryRow(ctx, "SELECT count(*) FROM posts WHERE post_pk<>10").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("post lama lolos restore %d %v", left, err)
 	}
 	if err := Replay(ctx, p, dir); err != nil {
 		t.Fatal(err)
+	}
+	var preserved bool
+	if err := p.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM posts WHERE post_pk=10 AND native_id='berbeda')").Scan(&preserved); err != nil || !preserved {
+		t.Fatal("restore menimpa ID yang sudah dipakai sumber lain", err)
+	}
+	// An empty but syntactically valid ledger is still truncated when the DB remembers events.
+	if err := os.WriteFile(ledgerPath(dir), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckLedger(ctx, p, dir); err == nil {
+		t.Fatal("ledger terpotong diterima")
 	}
 	if err := Replay(ctx, p, t.TempDir()); err == nil {
 		t.Fatal("restore tanpa ledger lolos")
@@ -157,5 +170,23 @@ func TestLinkcheckAndExpiry(t *testing.T) {
 	ledger, err := os.ReadFile(ledgerPath(dir))
 	if err != nil || !strings.Contains(string(ledger), "shred") {
 		t.Fatal("ledger shred hilang", err)
+	}
+}
+
+func TestExportBarrierKeepsPoolSlot(t *testing.T) {
+	cfg, err := pgxpool.ParseConfig(testpg.Start(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	if err := WithLedgerLock(ctx, p, func() error { var n int; return p.QueryRow(ctx, "SELECT 1").Scan(&n) }); err != nil {
+		t.Fatal(err)
 	}
 }

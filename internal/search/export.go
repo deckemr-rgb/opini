@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/opini-riset/opini/internal/pseudo"
+	"github.com/opini-riset/opini/internal/retention"
 )
 
 // ExportColumns kolom CSV ekspor cepat (tanpa handle/identitas asli; URL = url_public).
@@ -36,6 +37,9 @@ func i64s(p *int64) string {
 // ExportCSV menulis post sesi sebagai CSV UTF-8 (BOM). Judul & teks dimasking (pseudo.Mask),
 // URL memakai url_public, penulis hanya author_hash scope sesi (hex).
 func ExportCSV(ctx context.Context, db *pgxpool.Pool, sid string, w io.Writer) error {
+	return retention.WithLedgerLock(ctx, db, func() error { return writeCSV(ctx, db, sid, w) })
+}
+func writeCSV(ctx context.Context, db *pgxpool.Pool, sid string, w io.Writer) error {
 	rows, err := db.Query(ctx, `
 WITH s AS (
   SELECT ri.post_pk, min(ri.first_seen_at) AS seen,
