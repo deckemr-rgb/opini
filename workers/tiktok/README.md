@@ -6,7 +6,8 @@ Kontrak: `docs/KONTRAK-WORKER.md`. Keputusan: `docs/DECISIONS.md` (ADR-018).
 |---|---|
 | `tiktok.py` | titik masuk (stdin Request → stdout JSONL, kode exit) |
 | `tiktok_lib.py` | request, cookie, pemetaan itemStruct → item, klasifikasi galat, paging/cursor (tanpa jaringan) |
-| `tiktok_client.py` | TikTokApi 7.3.6 (Playwright) + yt-dlp |
+| `tiktok_browser.py` | Pencarian baru melalui Chromium desktop, formulir Search dan tab Videos |
+| `tiktok_client.py` | Jalur lama TikTokApi 7.3.6 + yt-dlp |
 | `tests/` | pytest + klien tiruan + pembangun respons mentah anonim |
 
 ## Pasang (semua di E:)
@@ -21,8 +22,11 @@ PLAYWRIGHT_BROWSERS_PATH='E:\opini-data\ms-playwright' /e/opini-data/venv/tiktok
 Akun: `opini account add --platform tiktok --label <nama> --file cookies.json` (ekspor cookie JSON, cookies.txt,
 atau header `Cookie:` dari browser yang sudah login; wajib `sessionid`/`msToken`). Isi tidak pernah dicetak.
 
-Query `#tag` = video hashtag; kata kunci = pencarian video (butuh sesi login); mode Riset (`deep`) = pencarian lalu
-hashtag gabungan kata kunci.
+## Pencarian dari browser laptop
+
+Di Opini, buka Pencarian, pilih TikTok lalu masukkan kata kunci. Untuk run baru yang memakai akun cookie, worker membuka jendela Chromium dengan konteks sementara, mengetik kueri di Search dan memilih Videos. Jika kontrol belum tersedia, worker menggunakan URL pencarian Videos publik untuk kata kunci yang sama. Saat TikTok menampilkan login atau verifikasi, run berhenti. Jika tampilan belum memberikan kartu atau pesan hasil kosong, run mencatat halaman belum terbaca.
+
+Worker membaca tautan video dari area hasil, menyimpan ID, tautan dan teks kartu yang tersedia dengan sumber `tiktok:browser`. Tanggal yang tidak terlihat diberi presisi unknown. Mode Riset menggulir lebih banyak halaman. Kueri hashtag dapat diketik di kotak pencarian yang sama. Ponsel, ADB, dan STF tidak diperlukan. Jalur resmi Research API tetap diprioritaskan bila token proyek tersedia. Run dengan cursor API lama tetap menggunakan pembaca asalnya. Mode API lama dapat dipilih eksplisit melalui `OPINI_TIKTOK_MODE=api` di lingkungan worker.
 
 ## Test (tanpa jaringan/login)
 
@@ -43,3 +47,5 @@ Untuk kolektor berbasis cookie, respons HTTP 200 dengan isi kosong mengakhiri ru
 ## Penelusuran isi kosong pada 4 Desember 2026
 
 Pada run 105 (jokowi) dan 106 (kuliner) respons endpoint pencarian menyatakan HTTP 200, application/json, Content-Length 0. Chromium melaporkan cookie sesi ikut pada permintaan. Pada run 106 pembacaan badan respons langsung melalui Playwright menghasilkan 0 byte, sebelum parser JSON, filter tanggal, maupun ingest. Penghitung transfer pada uji awal tidak dipakai sebagai ukuran isi respons. Kedua permintaan tidak menghasilkan indikator redirect login atau header verifikasi yang diperiksa. Keberhasilan autentikasi dan alasan internal TikTok tidak dapat disimpulkan dari metadata tersebut. Halaman pencarian publik pembanding di Chrome tanpa login mengirim HTML dan tab navigasi, dengan nol tautan video pada waktu pengamatan.
+
+Pada 5 Desember 2026 bentuk kontrol pada web desktop diverifikasi dengan Chromium: tombol dengan role searchbox membuka input bertipe combobox. Fixture Chromium menguji klik, ketik, submit, tab Videos, penyaringan tautan rekomendasi, pembacaan kartu, dan penghentian saat verifikasi. Dalam pencarian live Opini untuk kuliner (run 118, pukul 01.05 WIB), TikTok menampilkan verifikasi dan run berakhir tanpa video.

@@ -68,19 +68,22 @@ def main() -> int:
     cancel = threading.Event()
     threading.Thread(target=_watch_stdin, args=(stdin, cancel, emit), daemon=True).start()
 
-    if fake:
-        mod = _load_fake(fake)
-        client = mod.make_client()
-        enrich = getattr(mod, "make_enricher", lambda: None)()
-        pause = (0.0, 0.0)
-    else:
-        from tiktok_client import RealClient, ytdlp_enrich
-
-        client, enrich, pause = RealClient(), ytdlp_enrich, (1.5, 3.5)
-
-    runner = L.Runner(req=req, client=client, emit=emit, cancel=cancel, enrich=enrich, pause=pause)
-
     async def go() -> bool:
+        if not fake and os.environ.get("OPINI_TIKTOK_MODE", "browser") != "api" and not req.cursor:
+            from tiktok_browser import run
+            return await run(req, sess, emit, cancel)
+        if fake:
+            mod = _load_fake(fake)
+            client = mod.make_client()
+            enrich = getattr(mod, "make_enricher", lambda: None)()
+            pause = (0.0, 0.0)
+        else:
+            from tiktok_client import RealClient, ytdlp_enrich
+
+            client, enrich, pause = RealClient(), ytdlp_enrich, (1.5, 3.5)
+
+        runner = L.Runner(req=req, client=client, emit=emit, cancel=cancel, enrich=enrich, pause=pause)
+
         try:
             await client.start(sess, req)
             return await runner.run()
@@ -101,7 +104,7 @@ def main() -> int:
             traceback.print_exception(type(e), e, None, file=sys.stderr)  # tanpa frame lokal
         emit.log("error", we.msg)
         return we.code
-    emit.done(truncated or cancel.is_set() and runner.emit.count < req.limit)
+    emit.done(truncated or cancel.is_set() and emit.count < req.limit)
     return L.EXIT_OK
 
 
