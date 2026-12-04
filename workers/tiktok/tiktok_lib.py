@@ -29,6 +29,7 @@ CONTRACT = 1
 
 EXIT_OK = 0
 EXIT_RETRY = 1
+EXIT_EMPTY = 14
 EXIT_RATE = 10
 EXIT_ACCOUNT = 11
 EXIT_PLATFORM = 12
@@ -541,6 +542,15 @@ class NotFound(Exception):
         self.code = code
 
 
+def empty_response_error(status: Optional[int]) -> WorkerError:
+    if status == 429:
+        return WorkerError(EXIT_RATE, "TikTok membatasi permintaan (HTTP 429, isi kosong)")
+    if status is not None and 500 <= status <= 599:
+        return WorkerError(EXIT_RETRY, f"Layanan TikTok mengembalikan HTTP {status} dengan isi kosong")
+    http = f"HTTP {status}" if status is not None else "status HTTP tidak tersedia"
+    return WorkerError(EXIT_EMPTY, f"Pencarian TikTok mengembalikan isi kosong ({http}); tidak ada data yang dapat diverifikasi")
+
+
 def classify_exception(e: BaseException) -> WorkerError:
     """Petakan eksepsi pustaka (TikTokApi/Playwright) ke kode exit. Nama kelas dipakai agar modul ini bebas
     impor pustaka. Pesan asli eksepsi TIDAK disalin (bisa memuat URL bertanda tangan/cookie)."""
@@ -551,7 +561,7 @@ def classify_exception(e: BaseException) -> WorkerError:
     if "CaptchaException" in names:
         return WorkerError(EXIT_RATE, "TikTok menampilkan captcha (deteksi bot); akun/IP dijeda")
     if "EmptyResponseException" in names:
-        return WorkerError(EXIT_RATE, "TikTok mengembalikan respons kosong (deteksi bot); akun/IP dijeda")
+        return empty_response_error(None)
     if "InvalidJSONException" in names:
         return WorkerError(EXIT_RATE, "TikTok mengembalikan halaman non-JSON (kemungkinan verifikasi/blokir)")
     if "NotFoundException" in names:

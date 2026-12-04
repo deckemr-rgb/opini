@@ -236,6 +236,10 @@ func (c *Collector) classify(ctx context.Context, r result) (accounts.Outcome, e
 		cd := or(c.spec.AccountCooldown, DefaultAccountCooldown)
 		o := accounts.Outcome{Status: accounts.StatusCooldown, Until: time.Now().Add(cd)}
 		wait := 90 * time.Second
+		if c.spec.Platform == collect.TikTok {
+			return o, &collect.Error{Kind: collect.ErrRateLimit, Err: &RateLimitError{Wait: cd,
+				Msg: fmt.Sprintf("worker %s: kanal dapat dicoba lagi setelah %s%s", c.spec.Name, o.Until.Format("15:04:05 MST"), reason)}}
+		}
 		if !c.spec.NeedsAccount {
 			wait = cd
 		}
@@ -261,6 +265,9 @@ func (c *Collector) classify(ctx context.Context, r result) (accounts.Outcome, e
 		c.log.Error("ALARM: platform berubah, kanal dijeda", "platform", c.spec.Platform, "jeda", p, "alasan", strings.TrimPrefix(reason, ": "))
 		return accounts.Outcome{}, wrap(collect.ErrPlatformChanged, "worker %s: platform berubah (exit 12), kanal dijeda %s%s",
 			c.spec.Name, p, reason)
+	case collect.ExitEmpty:
+		// An empty payload is not evidence of an invalid account or a rate limit.
+		return accounts.Outcome{}, wrap(collect.ErrEmptyResponse, "worker %s: respons sumber kosong%s", c.spec.Name, reason)
 	case collect.ExitBadInput:
 		return accounts.Outcome{}, wrap(collect.ErrPermanent, "worker %s: input tidak valid (exit 13)%s", c.spec.Name, reason)
 	}

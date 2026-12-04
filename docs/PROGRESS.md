@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**4 Desember 2026.** Pencarian TikTok berbasis cookie untuk `jokowi` (run 103, 08.12 WIB) menerima HTTP 200 dengan isi kosong. Run berakhir dengan `respons_kosong`, 0 video, akun tetap aktif. Build M6.3 membuka jalur TikTok Research API untuk proyek berizin. Alur pencarian ke River dan PostgreSQL teruji dengan dua halaman sintetis. Token proyek belum tersedia untuk uji live. [Konfigurasi dan batas cakupan](../workers/tiktok/README.md)
+
 **3 Desember 2026.** Jeda kanal worker eksternal setelah exit 12 tersimpan melalui migrasi 00017. Worker baru dan halaman Operasional memakai tenggat PostgreSQL yang sama. Uji River memeriksa kanal lain tetap berjalan dan worker baru dapat mengumpulkan kembali setelah jeda berakhir. [Kontrak worker](KONTRAK-WORKER.md)
 
 **Sesudah M6, 3 Desember 2026.** Kolektor Detik membaca dua komentar publik pada artikel d-8772952 setelah penambahan pembacaan pratinjau. Antara menghasilkan lima teks komentar dari artikel arsip 138260. Uji ulang Kaskus menghasilkan dua judul parsial. [Hasil lapangan](tasks/m6-kolektor.md)

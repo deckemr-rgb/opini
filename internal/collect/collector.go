@@ -104,6 +104,7 @@ const (
 	ExitBanned      = 11
 	ExitPlatform    = 12
 	ExitBadInput    = 13
+	ExitEmpty       = 14
 )
 
 // ErrKind klasifikasi galat collector untuk keputusan retry/backoff.
@@ -115,6 +116,7 @@ const (
 	ErrBanned
 	ErrPlatformChanged
 	ErrPermanent
+	ErrEmptyResponse
 )
 
 type Error struct {

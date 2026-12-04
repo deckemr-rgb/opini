@@ -110,8 +110,8 @@ func main() {
 		}
 		emit(item("ban1", "akun kedua", acctRaw))
 		emit(map[string]any{"type": "done", "count": 1, "truncated": true})
-	case "exit10", "exit11", "exit12", "exit13", "exit3":
-		code := map[string]int{"exit10": 10, "exit11": 11, "exit12": 12, "exit13": 13, "exit3": 3}[*mode]
+	case "exit10", "exit11", "exit12", "exit13", "exit14", "exit3":
+		code := map[string]int{"exit10": 10, "exit11": 11, "exit12": 12, "exit13": 13, "exit14": 14, "exit3": 3}[*mode]
 		emit(map[string]any{"type": "log", "level": "error", "msg": fmt.Sprintf("galat uji %d", code)})
 		fmt.Fprintln(os.Stderr, "Traceback: galat uji")
 		out.Flush()

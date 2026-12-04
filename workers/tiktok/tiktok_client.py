@@ -10,7 +10,7 @@ import logging
 import os
 from typing import Any, Optional
 
-from tiktok_lib import Request, Session
+from tiktok_lib import Request, Session, empty_response_error
 
 SEARCH_URL = "https://www.tiktok.com/api/search/item/full/"
 CHALLENGE_DETAIL_URL = "https://www.tiktok.com/api/challenge/detail/"
@@ -46,7 +46,29 @@ class RealClient:
         )
 
     async def _get(self, url: str, params: dict) -> Any:
-        return await self.api.make_request(url=url, params=params, retries=2)
+        from TikTokApi.exceptions import EmptyResponseException
+
+        # TikTokApi returns response.text() and discards the HTTP status.
+        # Observe only the matching request; never persist URLs, bodies, or cookies.
+        page = self.api.sessions[0].page
+        status = None
+
+        def record(response):
+            nonlocal status
+            request = response.request
+            while request is not None:
+                if request.method == "GET" and request.url.partition("?")[0] == url:
+                    status = response.status
+                    break
+                request = request.redirected_from
+
+        page.on("response", record)
+        try:
+            return await self.api.make_request(url=url, params=params, retries=2)
+        except EmptyResponseException:
+            raise empty_response_error(status) from None
+        finally:
+            page.remove_listener("response", record)
 
     async def search_page(self, keyword: str, offset: int, search_id: str) -> Any:
         params = {"keyword": keyword, "cursor": offset, "from_page": "search", "web_search_code": WEB_SEARCH_CODE}

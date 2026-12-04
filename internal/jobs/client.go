@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/opini-riset/opini/internal/collect"
 	"github.com/opini-riset/opini/internal/collect/kaskus"
 	"github.com/opini-riset/opini/internal/collect/news"
+	"github.com/opini-riset/opini/internal/collect/tiktokresearch"
 	"github.com/opini-riset/opini/internal/collect/youtube"
 	"github.com/opini-riset/opini/internal/config"
 	"github.com/opini-riset/opini/internal/gpuown"
@@ -52,6 +54,14 @@ func registerDefaults() {
 		collect.Register(youtube.New())
 		collect.Register(newPortal(hc))
 		collect.Register(kaskus.New(hc))
+		dataDir := os.Getenv("OPINI_DATA")
+		if dataDir == "" {
+			dataDir = `E:\opini-data`
+		}
+		tokenFile := filepath.Join(dataDir, "secrets", tiktokresearch.TokenFile)
+		if info, err := os.Stat(tokenFile); err == nil && info.Mode().IsRegular() {
+			collect.Register(tiktokresearch.New(tokenFile, hc))
+		}
 		registerExternal(slog.Default())
 	})
 }

@@ -174,6 +174,7 @@ sisanya dibuang). Traceback Python boleh ke sini. Delapan baris terakhir dipakai
 | `11` | Akun diblokir/checkpoint/sesi kedaluwarsa | Akun → `checkpoint`. Run **pindah akun** (maks `max_account_switch`, bawaan 2) dan melanjutkan dari checkpoint terakhir. |
 | `12` | Platform berubah (selector/API rusak, skema respons beda) | Run gagal `platform_berubah` dan **kanal dijeda** `platform_pause` (bawaan 30 m) di proses ini. Log level ERROR `ALARM`. Kanal lain dalam pencarian tetap jalan. Akun tidak disalahkan. |
 | `13` | Input tidak valid (query/argumen tidak bisa diproses) | Gagal permanen, tidak di-retry. |
+| `14` | Sumber mengembalikan isi kosong dengan status HTTP tercatat bila tersedia | Hentikan run dengan kode `respons_kosong`. Pertahankan status akun dan simpan hasil parsial bila ada. |
 | lain | Tidak dikenal (crash, OOM, traceback) | Bisa diulang (River retry). |
 
 Ketentuan tambahan:

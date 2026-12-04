@@ -106,6 +106,8 @@ func errorCode(err error) (code string, kind collect.ErrKind) {
 			return "diblokir", ce.Kind
 		case collect.ErrPlatformChanged:
 			return "platform_berubah", ce.Kind
+		case collect.ErrEmptyResponse:
+			return "respons_kosong", ce.Kind
 		case collect.ErrPermanent:
 			return "permanen", ce.Kind
 		default:

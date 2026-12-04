@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/tiktokresearch"
 	"github.com/opini-riset/opini/internal/jobs"
 )
 
@@ -291,6 +292,11 @@ func planRuns(req CreateReq) []runSpec {
 	var out []runSpec
 	for _, ch := range req.Channels {
 		cols, ok := ChannelCollectors[ch]
+		if ch == collect.TikTok {
+			if _, configured := collect.Get(tiktokresearch.Name); configured {
+				cols = []string{tiktokresearch.Name}
+			}
+		}
 		if !ok {
 			out = append(out, runSpec{platform: ch, collector: ch, since: req.Since, until: req.Until,
 				failCode: "belum_tersedia", failMsg: "Kanal " + ch + " belum tersedia di M1"})

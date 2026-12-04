@@ -96,6 +96,19 @@ func kindOf(err error) (collect.ErrKind, bool) {
 	return 0, false
 }
 
+func TestTikTokRateLimitUsesAccountCooldown(t *testing.T) {
+	settings := spec(t, "exit10")
+	settings.Platform = collect.TikTok
+	settings.NeedsAccount = true
+	settings.AccountCooldown = Duration(15 * time.Minute)
+	c := newC(t, settings, nil)
+	outcome, err := c.classify(context.Background(), result{exitCode: collect.ExitRateLimited})
+	var rate *RateLimitError
+	if !errors.As(err, &rate) || rate.Wait != 15*time.Minute || outcome.Status != accounts.StatusCooldown {
+		t.Fatalf("rate limit: outcome=%v err=%v", outcome, err)
+	}
+}
+
 func TestExitCodes(t *testing.T) {
 	cases := []struct {
 		mode string
@@ -107,6 +120,7 @@ func TestExitCodes(t *testing.T) {
 		{"exit11", collect.ErrBanned, false},
 		{"exit12", collect.ErrPlatformChanged, false},
 		{"exit13", collect.ErrPermanent, false},
+		{"exit14", collect.ErrEmptyResponse, false},
 		{"exit3", collect.ErrRetry, false},
 	}
 	for _, tc := range cases {

@@ -183,7 +183,7 @@ def _exc(name, base=Exception):
 
 
 @pytest.mark.parametrize("exc,code", [
-    (_exc("CaptchaException"), 10), (_exc("EmptyResponseException"), 10), (_exc("InvalidJSONException"), 10),
+    (_exc("CaptchaException"), 10), (_exc("EmptyResponseException"), 14), (_exc("InvalidJSONException"), 10),
     (_exc("NotFoundException"), 0), (KeyError("itemList"), 12), (Exception("Failed to generate X-Bogus"), 12),
     (RuntimeError("Executable doesn't exist at C:/x"), 13), (_exc("TimeoutError"), 1), (OSError("conn reset"), 1),
 ])
@@ -388,3 +388,35 @@ def test_raw_tanpa_identitas_mention():
     raw = json.dumps(L.map_video(v)["raw"])
     assert "akun_lain" not in raw and "MS4wLjABAAAA" not in raw and "6900000000000000001" not in raw
     assert '"start": 0' in raw
+
+
+@pytest.mark.parametrize("status,code", [(200, 14), (204, 14), (429, 10), (503, 1), (None, 14)])
+def test_empty_http_response(status, code):
+    err = L.empty_response_error(status)
+    assert err.code == code
+    if status is not None:
+        assert f"HTTP {status}" in err.msg
+
+
+def test_empty_search_preserves_http_status_and_removes_listener():
+    from types import SimpleNamespace
+    from TikTokApi.exceptions import EmptyResponseException
+    from tiktok_client import RealClient, SEARCH_URL
+
+    callbacks = {}
+    page = SimpleNamespace(on=callbacks.__setitem__,
+                           remove_listener=lambda event, fn: callbacks.pop(event))
+
+    async def empty(**kwargs):
+        for url, status in [(SEARCH_URL + "?secret=hidden", 429), ("https://example.org/image", 200)]:
+            request = SimpleNamespace(url=url, method="GET", redirected_from=None)
+            callbacks["response"](SimpleNamespace(request=request, status=status))
+        raise EmptyResponseException("", "hidden")
+
+    client = RealClient()
+    client.api = SimpleNamespace(sessions=[SimpleNamespace(page=page)], make_request=empty)
+    with pytest.raises(L.WorkerError) as err:
+        asyncio.run(client.search_page("uji", 0, ""))
+    assert err.value.code == L.EXIT_RATE and "HTTP 429" in err.value.msg
+    assert "hidden" not in err.value.msg
+    assert not callbacks

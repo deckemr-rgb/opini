@@ -11,7 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/opini-riset/opini/internal/collect"
 	"github.com/opini-riset/opini/internal/collect/external"
+	"github.com/opini-riset/opini/internal/collect/tiktokresearch"
 	"github.com/opini-riset/opini/internal/web"
 	"github.com/opini-riset/opini/internal/web/views"
 )
@@ -35,6 +37,12 @@ func defaultSpecs() []WorkerSpec {
 	}
 	out := make([]WorkerSpec, 0, len(specs))
 	for _, s := range specs {
+		if s.Platform == collect.TikTok {
+			if _, configured := collect.Get(tiktokresearch.Name); configured {
+				out = append(out, WorkerSpec{Name: tiktokresearch.Name, Platform: collect.TikTok, Installed: true})
+				continue
+			}
+		}
 		out = append(out, WorkerSpec{Name: s.Name, Platform: s.Platform, NeedsAccount: s.NeedsAccount,
 			Installed: s.Installed()})
 	}
@@ -230,6 +238,9 @@ func (o *Ops) live(ctx context.Context) views.OpsLiveVM {
 	installed, ready, failed := 0, 0, 0
 	for _, s := range specs {
 		in := workerInput{Spec: s, PauseUntil: pauses[s.Platform], Acc: accs[s.Platform], Last: lasts[s.Name], Count: counts[s.Name], Now: now}
+		if s.Name == tiktokresearch.Name {
+			in.PauseUntil = time.Time{}
+		}
 		v.Workers = append(v.Workers, deriveWorker(in))
 		if s.Installed {
 			installed++
