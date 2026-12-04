@@ -409,8 +409,12 @@ def test_empty_search_preserves_http_status_and_removes_listener():
 
     async def empty(**kwargs):
         for url, status in [(SEARCH_URL + "?secret=hidden", 429), ("https://example.org/image", 200)]:
-            request = SimpleNamespace(url=url, method="GET", redirected_from=None)
-            callbacks["response"](SimpleNamespace(request=request, status=status))
+            async def header_value(_name):
+                return "sessionid=private-value"
+            async def body():
+                return b""
+            request = SimpleNamespace(url=url, method="GET", redirected_from=None, header_value=header_value)
+            callbacks["response"](SimpleNamespace(request=request, status=status, body=body, headers={"content-length":"0"}, from_service_worker=False))
         raise EmptyResponseException("", "hidden")
 
     client = RealClient()
@@ -418,5 +422,6 @@ def test_empty_search_preserves_http_status_and_removes_listener():
     with pytest.raises(L.WorkerError) as err:
         asyncio.run(client.search_page("uji", 0, ""))
     assert err.value.code == L.EXIT_RATE and "HTTP 429" in err.value.msg
-    assert "hidden" not in err.value.msg
+    assert "hidden" not in err.value.msg and "private-value" not in err.value.msg
+    assert "isi browser=0 byte" in err.value.msg and "cookie sesi terkirim" in err.value.msg
     assert not callbacks

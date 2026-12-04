@@ -7,10 +7,11 @@ worker agar setiap halaman bisa di-checkpoint.
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 import os
 from typing import Any, Optional
 
-from tiktok_lib import Request, Session, empty_response_error
+from tiktok_lib import Request, Session, WorkerError, empty_response_error
 
 SEARCH_URL = "https://www.tiktok.com/api/search/item/full/"
 CHALLENGE_DETAIL_URL = "https://www.tiktok.com/api/challenge/detail/"
@@ -18,6 +19,38 @@ CHALLENGE_ITEMS_URL = "https://www.tiktok.com/api/challenge/item_list/"
 # Sama dengan TikTokApi Search.search_type.
 WEB_SEARCH_CODE = ('{"tiktok":{"client_params_x":{"search_engine":{"ies_mt_user_live_video_card_use_libra":1,'
                    '"mt_search_general_user_live_card":1}},"search_server":{}}}')
+
+
+async def describe_empty_response(response):
+    """Keep only bounded categorical metadata. Never log cookie values or signed URLs."""
+    from playwright.async_api import Error
+
+    details = []
+    headers = response.headers
+    length = headers.get("content-length", "")
+    if length.isascii() and length.isdigit() and len(length) < 12:
+        details.append("Content-Length=" + length)
+    mime = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    details.append("tipe=" + (mime if mime in {"application/json", "text/html", "text/plain", "application/octet-stream"} else "lain" if mime else "absen"))
+    if response.from_service_worker:
+        details.append("service-worker")
+    if response.request.redirected_from is not None:
+        details.append("redirect-login" if urlsplit(response.url).path.startswith("/login") else "redirect")
+    if any(headers.get(key) for key in ("x-vc-bdturing-parameters", "bdturing-verify")):
+        details.append("header verifikasi platform")
+    try:
+        cookie = await response.request.header_value("cookie") or ""
+        names = {part.partition("=")[0].strip() for part in cookie.split(";")}
+        details.append("cookie sesi terkirim" if names & {"sessionid", "sessionid_ss"} else "cookie sesi absen")
+    except Error:
+        details.append("pengiriman cookie tidak terukur")
+    try:
+        # Chromium transfer accounting can include overhead. Compare the actual
+        # decoded payload against fetch().text(); never serialize the payload.
+        details.append(f"isi browser={len(await response.body())} byte")
+    except Error:
+        pass
+    return ", ".join(details)
 
 
 class RealClient:
@@ -51,14 +84,14 @@ class RealClient:
         # TikTokApi returns response.text() and discards the HTTP status.
         # Observe only the matching request; never persist URLs, bodies, or cookies.
         page = self.api.sessions[0].page
-        status = None
+        matched = None
 
         def record(response):
-            nonlocal status
+            nonlocal matched
             request = response.request
             while request is not None:
                 if request.method == "GET" and request.url.partition("?")[0] == url:
-                    status = response.status
+                    matched = response
                     break
                 request = request.redirected_from
 
@@ -66,7 +99,10 @@ class RealClient:
         try:
             return await self.api.make_request(url=url, params=params, retries=2)
         except EmptyResponseException:
-            raise empty_response_error(status) from None
+            error = empty_response_error(matched.status if matched is not None else None)
+            if matched is not None:
+                raise WorkerError(error.code, f"{error.msg}. {await describe_empty_response(matched)}") from None
+            raise error from None
         finally:
             page.remove_listener("response", record)
 
