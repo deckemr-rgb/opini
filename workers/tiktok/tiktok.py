@@ -68,8 +68,14 @@ def main() -> int:
     cancel = threading.Event()
     threading.Thread(target=_watch_stdin, args=(stdin, cancel, emit), daemon=True).start()
 
+    use_browser = not fake and os.environ.get("OPINI_TIKTOK_MODE", "browser") != "api" and not req.cursor
+    if use_browser and (port := os.environ.get("OPINI_TIKTOK_SESSION_PORT")):
+        from tiktok_browser_service import run_client
+
+        return asyncio.run(run_client(port, os.environ["OPINI_TIKTOK_SESSION_KEY"], first, sys.stdout, cancel))
+
     async def go() -> bool:
-        if not fake and os.environ.get("OPINI_TIKTOK_MODE", "browser") != "api" and not req.cursor:
+        if use_browser:
             from tiktok_browser import run
             return await run(req, sess, emit, cancel)
         if fake:

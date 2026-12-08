@@ -40,6 +40,7 @@ type Collector struct {
 	log     *slog.Logger
 	pause   *pauseState
 	pauseDB *pgxpool.Pool
+	browser *TikTokBrowser
 }
 
 var _ collect.Collector = (*Collector)(nil)
@@ -72,6 +73,12 @@ func (c *Collector) WithPool(pool AccountPool, log *slog.Logger) *Collector {
 func (c *Collector) WithPauseDB(db *pgxpool.Pool) *Collector {
 	cp := *c
 	cp.pauseDB = db
+	return &cp
+}
+
+func (c *Collector) WithTikTokBrowser(browser *TikTokBrowser) *Collector {
+	cp := *c
+	cp.browser = browser
 	return &cp
 }
 

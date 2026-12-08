@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**6 Desember 2026.** Worker Opini di Windows mempertahankan satu tab Chromium yang diminimalkan untuk pencarian TikTok berurutan dengan akun dan kredensial yang sama. Formulir Pencarian menawarkan kanal TikTok ketika kolektornya terdaftar. TikTok tetap dapat meminta verifikasi manual. Uji lokal memeriksa dua pencarian berturut-turut pada tab yang sama, isolasi profil saat ganti akun dan penghentian proses sesi saat worker selesai. [Panduan worker](../workers/tiktok/README.md)
+
 **4 Desember 2026.** Pencarian TikTok berbasis cookie untuk `jokowi` (run 103, 08.12 WIB) menerima HTTP 200 dengan isi kosong. Run berakhir dengan `respons_kosong`, 0 video, akun tetap aktif. Build M6.3 membuka jalur TikTok Research API untuk proyek berizin. Alur pencarian ke River dan PostgreSQL teruji dengan dua halaman sintetis. Token proyek belum tersedia untuk uji live. [Konfigurasi dan batas cakupan](../workers/tiktok/README.md)
 
 **3 Desember 2026.** Jeda kanal worker eksternal setelah exit 12 tersimpan melalui migrasi 00017. Worker baru dan halaman Operasional memakai tenggat PostgreSQL yang sama. Uji River memeriksa kanal lain tetap berjalan dan worker baru dapat mengumpulkan kembali setelah jeda berakhir. [Kontrak worker](KONTRAK-WORKER.md)
@@ -50,6 +52,10 @@ dipakai ulang, sampel ≤ 200 rb, seed tercatat; smoke sintetis 360 post → 3 t
 - [MANUAL, opsional] `powercfg /hibernate off` (admin) membebaskan 11 GB di C:; pindahkan pagefile ke E: (reboot).
 
 ## 4. Bukti verifikasi terakhir
+**6 Desember 2026.** `pytest -q -p no:cacheprovider tests` dari `workers/tiktok` menghasilkan 78 lulus. Uji Chromium Windows dengan fixture mengembalikan hasil dari dua kueri pada tab yang sama dan memeriksa status jendela diminimalkan setelah setiap kueri. `GET /readyz` melaporkan `status=ok`, `db=true`, `migration=17` dan halaman masuk merespons HTTP 200.
+
+Uji live dari formulir Pencarian, kueri `kuliner` dan run 132, mencapai verifikasi TikTok pada 02.00.47 WIB. Verifikasi melampaui batas waktu dua menit dan run berakhir dengan 0 hasil. Proses Chromium masih aktif setelah run berakhir. `go test ./internal/server -count=1` lulus.
+
 - M6 Chrome memeriksa 41 alur pada fixture, termasuk render WebGL Sigma dan audit aksesibilitas halaman Jaringan dua tema. Unduhan GEXF diuji terpisah dengan autentikasi, penolakan peran coder, empat akun sintetis, lima simpul dan enam relasi. [Bukti dan contoh](M6.md)
 - `TestResticRoundTrip` pada main memakai restic 0.20.0 dan PostgreSQL 17 sungguhan, lulus dalam 107,25 detik. Uji memeriksa sandi salah, kegagalan backup pengganti, pemulihan ulang dengan ledger pencabutan dan verifikasi isi repository. `deploy/schedule-backup.ps1` berhasil mendaftarkan tugas sementara pada Windows. Pemicu manual lewat Task Scheduler menghasilkan satu snapshot dengan kode keluar 0. Tugas uji kemudian dihapus. Log `E:/opini-data/logs/m6-main-restic.log`.
 - Fixture Postgres dan Chrome memeriksa relasi komentar Detik/Antara ke induk, takedown dan cleanup dengan retry. Uji publik Kaskus menghasilkan dua judul parsial. Pada kedua artikel portal live, jumlah teks komentar yang berhasil diambil adalah nol. [Bukti kolektor](tasks/m6-kolektor.md) · [Bukti retensi](tasks/m6-retensi.md)

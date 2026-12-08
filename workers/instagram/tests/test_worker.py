@@ -113,9 +113,19 @@ def test_keyword_reels_then_hashtag():
     assert any(x["type"] == "checkpoint" and W.decode_cursor(x["cursor"])[0] == 1 for x in out)
 
 
+def test_top_posts_supply_results_when_keyword_sources_empty():
+    with open(scenario("hashtag.json"), encoding="utf-8") as file:
+        media = json.load(file)["tag_pages"][0]["sections"][0]["layout_content"]["medias"][0]["media"]
+    client = igfake.FakeClient({"top_posts": [media, media]})
+    out = []
+    res = W.run(client, W.Request(query="presiden"), out.append, threading.Event())
+    assert res.count == 1
+    assert items(out)[0]["raw"]["code"] == media["code"]
+
+
 def test_plan_phases():
     assert W.plan_phases("#BanjirJakarta") == [{"kind": "tag", "tag": "banjirjakarta"}]
-    assert W.plan_phases("pemilu") == [{"kind": "tag", "tag": "pemilu"}]
+    assert W.plan_phases("pemilu") == [{"kind": "tag", "tag": "pemilu"}, {"kind": "reels", "q": "pemilu"}, {"kind": "top_posts", "q": "pemilu"}]
     assert W.plan_phases("banjir jakarta")[0] == {"kind": "reels", "q": "banjir jakarta"}
     assert W.plan_phases("banjir jakarta")[1] == {"kind": "tag", "tag": "banjirjakarta"}
     with pytest.raises(W.WorkerExit) as e:

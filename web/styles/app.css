@@ -580,6 +580,7 @@ html.glass-lite .sidebar { background: var(--sidebar); }
 .ops-form input[type=file].input { padding: 8px 10px; height: auto; }
 /* Isian cookie disamarkan seperti kata sandi (rahasia tidak pernah tampil di layar/rekaman layar). */
 .ops-secret { -webkit-text-security: disc; }
+.ops-secret:has(~ label #ops-show-secret:checked) { -webkit-text-security: none; }
 .ops-note { font-size: 13px; color: var(--foreground); margin: 0; }
 .ops-nowrap { white-space: nowrap; }
 

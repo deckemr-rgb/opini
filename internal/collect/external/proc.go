@@ -256,12 +256,17 @@ func (c *Collector) runOnce(ctx context.Context, req collect.Request, cursor str
 	}
 	defer sink.close()
 
+	browserEnv, err := c.browser.workerEnv(ctx, spec, cursor)
+	if err != nil {
+		res.err = fmt.Errorf("mulai sesi browser TikTok: %w", err)
+		return res
+	}
 	cmd := exec.Command(spec.Command, spec.Args...)
 	cmd.Dir = spec.Dir
 	if cmd.Dir == "" {
 		cmd.Dir = spec.scriptDir()
 	}
-	cmd.Env = workerEnv(os.Environ(), tmp, spec.Env)
+	cmd.Env = append(workerEnv(os.Environ(), tmp, spec.Env), browserEnv...)
 	cmd.SysProcAttr = sysProcAttr()
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

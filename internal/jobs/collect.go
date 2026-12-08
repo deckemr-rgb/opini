@@ -539,7 +539,7 @@ func (d *Deps) collectorFor(name string) (collect.Collector, bool) {
 			if ec.NeedsPool() && d.DB != nil && d.Keys != nil {
 				pool = accounts.New(d.DB, d.Keys)
 			}
-			return ec.WithPool(pool, d.Log).WithPauseDB(d.DB), true
+			return ec.WithPool(pool, d.Log).WithPauseDB(d.DB).WithTikTokBrowser(d.tiktokBrowser), true
 		}
 		return c, true
 	}

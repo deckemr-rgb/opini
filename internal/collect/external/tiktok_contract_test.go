@@ -10,6 +10,7 @@ package external
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -185,6 +186,35 @@ func tiktokSpec(t *testing.T, mode string) Spec {
 
 const tiktokTestSecret = `[{"name":"sessionid","value":"RAHASIA-sesi-tiktok-123","domain":".tiktok.com"},` +
 	`{"name":"msToken","value":"RAHASIA-mstoken-456","domain":".tiktok.com"}]`
+
+func TestTikTokBrowserServiceLivesAcrossRunsAndStopsWithOwner(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("sesi Chromium desktop hanya berjalan pada Windows")
+	}
+	spec := tiktokSpec(t, "ok")
+	spec.Env = nil
+	service := NewTikTokBrowser(t.TempDir())
+	t.Cleanup(service.Close)
+	first, err := service.workerEnv(context.Background(), spec, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.workerEnv(context.Background(), spec, "")
+	if err != nil || len(first) != 2 || len(second) != 2 || first[0] != second[0] || first[1] != second[1] {
+		t.Fatalf("sesi lokal tidak digunakan kembali: %v", err)
+	}
+	addr := "127.0.0.1:" + strings.TrimPrefix(first[0], "OPINI_TIKTOK_SESSION_PORT=")
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	service.Close()
+	if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		_ = conn.Close()
+		t.Fatal("layanan browser masih menerima koneksi setelah worker berhenti")
+	}
+}
 
 func TestTikTokWorkerLewatRunner(t *testing.T) {
 	cases := []struct {

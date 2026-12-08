@@ -115,11 +115,8 @@ _TAG_STRIP = re.compile(r"[^\w]+", re.UNICODE)
 
 
 def plan_phases(query: str) -> list[dict]:
-    """Rencana sumber untuk satu query.
-
-    - ``#tag`` atau satu kata → feed hashtag.
-    - Beberapa kata → pencarian kata kunci Reels (fbsearch/reels_serp), lalu hashtag gabungan
-      ("banjir jakarta" → #banjirjakarta) sebagai sumber kedua.
+    """Tag eksplisit hanya memakai feed hashtag. Untuk kata kunci, pertahankan urutan
+    sumber dan indeks cursor lama, lalu lengkapi hasil dari halaman pertama Top.
     """
     q = query.strip()
     words = q.split()
@@ -127,11 +124,15 @@ def plan_phases(query: str) -> list[dict]:
         tag = _TAG_STRIP.sub("", q.lstrip("#")).lower()
         if not tag:
             raise WorkerExit(EXIT_BAD_INPUT, f"hashtag tidak sah: {query!r}")
-        return [{"kind": "tag", "tag": tag}]
+        phases = [{"kind": "tag", "tag": tag}]
+        if not q.startswith("#"):
+            phases.extend([{"kind": "reels", "q": q}, {"kind": "top_posts", "q": q}])
+        return phases
     phases: list[dict] = [{"kind": "reels", "q": q}]
     tag = _TAG_STRIP.sub("", "".join(words)).lower()
     if tag:
         phases.append({"kind": "tag", "tag": tag})
+    phases.append({"kind": "top_posts", "q": q})
     return phases
 
 
@@ -506,8 +507,33 @@ def _in_range(t: Optional[datetime], req: Request) -> bool:
     return True
 
 
+def response_summary(payload: Any) -> str:
+    """Log only structural counts, never content, identifiers, or session values."""
+    if not isinstance(payload, dict):
+        return "struktur=tidak_tersedia"
+    counts = {k: 0 for k in ("sections", "items", "reels_serp_modules", "media", "medias", "clips", "layout_content")}
+    media_nodes = 0
+    def visit(node):
+        nonlocal media_nodes
+        if isinstance(node, dict):
+            if {"pk", "code", "taken_at"} <= node.keys():
+                media_nodes += 1
+            for key, value in node.items():
+                if key in counts:
+                    counts[key] += len(value) if isinstance(value, list) else 1
+                visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+    visit(payload)
+    return " ".join(f"{key}={value}" for key, value in counts.items()) + f" simpul_unggahan={media_nodes}"
+
+
 def fetch_page(client: Any, phase: dict, req: Request, max_id: Optional[str]) -> tuple[list, Optional[str]]:
     """Satu halaman sumber → (medias, next_max_id)."""
+    if phase["kind"] == "top_posts":
+        # Use the full first page: the caller filters dates before applying its limit.
+        return client.media_search_top_gql(phase["q"]), None
     if phase["kind"] == "tag":
         tab = "top" if req.sort_mode == "top" else "recent"
         try:
@@ -553,6 +579,8 @@ def run(client: Any, req: Request, emit: Callable[[dict], None], cancel: threadi
             first = False
             medias, nxt = fetch_page(client, phase, req, max_id)
             page_old = 0
+            outside = 0
+            duplicates = 0
             for m in medias:
                 pk = _s(m.pk)
                 taken = getattr(m, "taken_at", None)
@@ -560,7 +588,11 @@ def run(client: Any, req: Request, emit: Callable[[dict], None], cancel: threadi
                     taken = taken.replace(tzinfo=timezone.utc)
                 if req.since and taken is not None and taken < req.since:
                     page_old += 1
-                if pk in seen or not _in_range(taken, req):
+                if not _in_range(taken, req):
+                    outside += 1
+                    continue
+                if pk in seen:
+                    duplicates += 1
                     continue
                 seen.add(pk)
                 emit(media_to_item(m))
@@ -576,6 +608,12 @@ def run(client: Any, req: Request, emit: Callable[[dict], None], cancel: threadi
                         res.truncated = True
                         emit({"type": "checkpoint", "cursor": encode_cursor(pi, nxt) if nxt else encode_cursor(pi + 1, None)})
                         return res
+            if res.count == 0:
+                emit({"type": "log", "level": "info", "msg": (
+                    f"Instagram sumber={phase['kind']} media_terbaca={len(medias)} "
+                    f"di_luar_rentang={outside} duplikat={duplicates} "
+                    + response_summary(getattr(client, "last_json", None))
+                )})
             # Tab recent urut waktu mundur: satu halaman penuh lebih tua dari since → sumber ini selesai.
             recent = phase["kind"] == "tag" and req.sort_mode != "top"
             if recent and medias and page_old == len(medias):

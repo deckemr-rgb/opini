@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river/rivermigrate"
 
 	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/external"
 	"github.com/opini-riset/opini/internal/collect/kaskus"
 	"github.com/opini-riset/opini/internal/collect/news"
 	"github.com/opini-riset/opini/internal/collect/tiktokresearch"
@@ -79,7 +80,8 @@ type Deps struct {
 	Transcriber *Transcriber
 	// ModelsDir folder models (config.ModelsDir): bila model multihead terpasang di sana, post berlabel
 	// baseline saja di-enqueue ulang untuk sentimen + emosi (UnlabeledSentimentFor). Kosong = tidak dicek.
-	ModelsDir string
+	ModelsDir     string
+	tiktokBrowser *external.TikTokBrowser
 	// Insert klien River untuk meng-enqueue job lanjutan dari dalam worker (diisi NewClientWith).
 	river *river.Client[pgx.Tx]
 }
@@ -274,6 +276,8 @@ func startQueues(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, lo
 		return err
 	}
 	deps.TeamCollector = team
+	deps.tiktokBrowser = external.NewTikTokBrowser(cfg.DataDir)
+	defer deps.tiktokBrowser.Close()
 	c, err := NewClientWith(deps, queues)
 	if err != nil {
 		return err

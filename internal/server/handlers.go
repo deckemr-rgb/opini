@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/opini-riset/opini/internal/auth"
+	"github.com/opini-riset/opini/internal/collect"
+	"github.com/opini-riset/opini/internal/collect/tiktokresearch"
 	"github.com/opini-riset/opini/internal/config"
 	"github.com/opini-riset/opini/internal/web/views"
 	"github.com/opini-riset/opini/web/static"
@@ -191,15 +193,21 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // DefaultChannels urutan & target default kanal pencarian.
 func DefaultChannels() []views.ChannelOpt {
+	workerOption := func(key, label, worker string) views.ChannelOpt {
+		_, enabled := collect.Get(worker)
+		return views.ChannelOpt{Key: key, Label: label, Enabled: enabled, Default: 10}
+	}
+	_, tiktokWorker := collect.Get("tiktokapi")
+	_, tiktokResearch := collect.Get(tiktokresearch.Name)
 	return []views.ChannelOpt{
 		{Key: "news", Label: "Berita", Enabled: true, Checked: true, Default: 200},
 		{Key: "youtube", Label: "YouTube", Enabled: true, Checked: true, Default: 50},
 		{Key: "telegram", Label: "Telegram", Enabled: true, Checked: true, Default: 200},
-		{Key: "x", Label: "X"},
-		{Key: "tiktok", Label: "TikTok"},
-		{Key: "instagram", Label: "Instagram"},
-		{Key: "facebook", Label: "Facebook"},
-		{Key: "threads", Label: "Threads"},
+		workerOption(collect.X, "X", "twscrape"),
+		{Key: collect.TikTok, Label: "TikTok", Enabled: tiktokWorker || tiktokResearch, Default: 10},
+		workerOption(collect.Instagram, "Instagram", "instagrapi"),
+		workerOption(collect.Facebook, "Facebook", "fbgql"),
+		workerOption(collect.Threads, "Threads", "threads"),
 		{Key: "kaskus", Label: "Kaskus", Enabled: true, Default: 40},
 		{Key: "playstore", Label: "Play Store"},
 	}

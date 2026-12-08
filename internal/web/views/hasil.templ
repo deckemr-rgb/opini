@@ -600,7 +600,9 @@ templ HasilTimeline(days []TimelineDayVM) {
 // TrackCards isi track carousel (render awal & SSE snapshot): kartu, atau kerangka/keadaan gagal.
 templ TrackCards(c HasilChannelVM) {
 	if len(c.Cards) == 0 {
-		if c.Status == "gagal" {
+		if c.Status == "selesai" {
+			<div class="empty" data-track-empty>Pencarian selesai tanpa hasil.</div>
+		} else if c.Status == "gagal" {
 			<div class="empty" data-track-empty>
 				<div class="empty-title">Kanal belum tersedia</div>
 				<p>{ c.Error }</p>

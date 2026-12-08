@@ -24,9 +24,11 @@ Worker **tidak pernah** login dengan kata sandi dan tidak mencetak cookie/token 
 
 | Query | Sumber |
 |---|---|
-| `#tag` atau satu kata | feed hashtag (`sort_mode` `latest` → tab *recent*, `top` → tab *top*) |
+| satu kata tanpa # | feed hashtag, lalu pencarian kata kunci Reels jika target belum tercapai |
+| `#tag` | feed hashtag (`sort_mode` `latest` → tab *recent*, `top` → tab *top*) |
 | beberapa kata | pencarian Reels kata kunci (`fbsearch/reels_serp`), lalu hashtag gabungan (`banjir jakarta` → `#banjirjakarta`) |
 
+- Untuk kueri tanpa awalan `#`, worker juga membaca halaman pertama unggahan Top jika target belum tercapai. Hasil melewati filter tanggal dan deduplikasi yang sama.
 - `since`/`until` disaring di worker (platform tidak punya filter tanggal; tab recent berhenti saat satu halaman
   penuh lebih tua dari `since`). Duplikat antarhalaman dibuang.
 - `deep: true`: maks 20 komentar teratas untuk maks 15 post → item `reply_context` (`parent_id` = post).

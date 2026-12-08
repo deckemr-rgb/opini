@@ -98,6 +98,12 @@ class FakeClient:
             p["reels_max_id"] = f"p{i + 1}"
         return p
 
+    def media_search_top_gql(self, query: str) -> list:
+        from instagrapi.extractors import extract_media_v1
+
+        self._tick()
+        return [extract_media_v1(media) for media in self.s.get("top_posts", [])]
+
     def media_comments_chunk(self, media_id: str, max_amount: int, min_id: Any = None) -> tuple[list, Any]:
         from instagrapi.extractors import extract_comment
 

@@ -46,6 +46,18 @@
     if (p.target > 0) setText('[data-progress-target="' + k + '"]', p.target);
     setText('[data-progress-icon="' + k + '"]', IKON[p.status] || '⏳');
     setText('[data-progress-status="' + k + '"]', TEKS[p.status] || 'berjalan');
+    if (p.status === 'selesai') {
+      var chip = q('[data-channel-error="' + k + '"]');
+      if (chip) { chip.hidden = true; chip.textContent = ''; chip.title = ''; }
+      var track = document.getElementById('track-' + k);
+      if (track && Number(p.count) === 0 && !track.querySelector('article')) {
+        var empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.setAttribute('data-track-empty', '');
+        empty.textContent = 'Pencarian selesai tanpa hasil.';
+        track.replaceChildren(empty);
+      }
+    }
     var bar = q('[data-progress-bar="' + k + '"]');
     var fill = q('[data-progress-fill="' + k + '"]');
     if (bar && p.target > 0) {

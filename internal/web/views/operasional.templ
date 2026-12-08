@@ -327,8 +327,9 @@ templ opsAkunForm(p PageVM, v OpsVM) {
 			<div>
 				<label class="field-label" for="ops-secret">atau tempel isinya</label>
 				<textarea class="input ops-secret" id="ops-secret" name="secret" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-describedby="ops-secret-hint"></textarea>
+				<label><input type="checkbox" id="ops-show-secret" aria-controls="ops-secret"/> Tampilkan isi cookie</label>
 				<p class="hint" id="ops-secret-hint">
-					Ekspor cookie JSON atau cookies.txt dari browser akun cadangan. Isi langsung dienkripsi (AES-256-GCM) dan tidak pernah ditampilkan ulang. Telegram memakai login OTP di terminal: opini account add --platform telegram.
+					Ekspor cookie JSON atau cookies.txt dari browser akun cadangan. Setelah disimpan, cookie dienkripsi dan kolom ini kembali kosong. Telegram memakai login OTP di terminal: opini account add --platform telegram.
 				</p>
 			</div>
 			<div class="form-foot">

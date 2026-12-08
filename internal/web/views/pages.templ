@@ -109,7 +109,7 @@ templ PencarianForm(p PageVM, f SearchFormVM) {
 										{ c.Label }
 									</label>
 								} else {
-									<label class="fchip" title="Tersedia di M2">
+									<label class="fchip" title="Pencarian langsung belum tersedia untuk kanal ini">
 										<input type="checkbox" name="channels" value={ c.Key } disabled/>
 										@Icon(platformIcon(c.Key))
 										{ c.Label }
@@ -142,7 +142,7 @@ templ PencarianForm(p PageVM, f SearchFormVM) {
 										<input type="range" name={ "target_" + c.Key } min="10" max="2000" step="10" value={ itoa(c.Default) }/>
 									</label>
 								} else {
-									<label class="target-item disabled" title="Tersedia di M2">
+									<label class="target-item disabled" title="Pencarian langsung belum tersedia untuk kanal ini">
 										<span>{ c.Label } <output>{ itoa(c.Default) }</output></span>
 										<input type="range" name={ "target_" + c.Key } min="10" max="2000" step="10" value={ itoa(c.Default) } disabled/>
 									</label>
