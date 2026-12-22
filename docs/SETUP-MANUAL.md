@@ -175,3 +175,22 @@ Verifikasi: `docker logs --since 2m opini-gpu 2>&1 | Select-String "multihead"` 
 ## S2 pada dua laptop
 
 Administrator tim menyediakan peer Tailscale, grant perangkat, dan konfigurasi lokal untuk laptop kolektor. Verifikasi pada laptop kedua dengan `tailscale status`, lalu jalankan `opini worker --team --queues=collect:*`. Periksa detak `collect-team:<host>` dan penyelesaian satu pencarian uji di basis data instans. [Langkah koneksi, port dan pembatasan antrean](tasks/m6-jaringan-s2.md)
+
+## Jalankan hanya dengan Docker (laptop tanpa Go / drive E:)
+
+Tujuan: membuka UI Opini tanpa instalasi lain. Data disimpan di volume Docker, terpisah dari instalasi utama. Lihat ADR-DOCKER-APP.
+
+1. Nyalakan Docker Desktop sampai *Engine running*.
+2. Di PowerShell (build pertama perlu mengunduh image dan modul Go):
+   ```powershell
+   irm https://raw.githubusercontent.com/deckemr-rgb/opini/main/deploy/docker-compose.app.yml | docker compose -f - up -d --build
+   ```
+3. Buat admin. Kata sandi minimal 12 karakter, diketik sendiri dan tidak tampil di layar:
+   ```powershell
+   docker exec -it opini-app opini user add --username admin --role admin
+   ```
+4. Buka <http://127.0.0.1:8080/login>.
+
+Verifikasi: `docker ps` menampilkan `opini-app` dan `opini-app-db` berstatus `healthy`.
+Hentikan / nyalakan lagi: `docker stop opini-app opini-app-db` / `docker start opini-app-db opini-app`.
+Jangan menghapus volume `opini-app-*`: isinya database dan kunci instans.
