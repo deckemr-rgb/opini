@@ -798,3 +798,9 @@ Statistik deskriptif pada brief dihitung oleh Go. Ollama menyusun klaim dari buk
 Uji pada graf dengan 128.000 relasi menunjukkan bahwa memangkas simpul setelah PageRank dapat menghilangkan semua relasinya dan mengalokasikan 806,6 MB selama satu perhitungan. Pemilihan relasi kini mempertahankan kedua ujung sebelum PageRank dihitung, hingga 180 simpul dan 720 relasi. UI menyajikan jumlah dan bobot sebelum dan sesudah pemilihan. Komunitas dan PageRank yang dilaporkan berlaku pada proyeksi graf tersebut. [Metode dan benchmark](tasks/m6-jaringan-s2.md)
 
 Cadangan yang mendahului penarikan dapat memuat materi yang sudah dicabut. Pemulihan menggunakan ledger terkini yang disimpan terpisah, menerapkannya pada staging, dan mengisi target setelah pemeriksaan lulus. Cadangan pengganti harus berhasil sebelum snapshot lama dibersihkan. [Protokol pemulihan dan uji kegagalan](tasks/m6-backup.md)
+
+### ADR-DOCKER-APP — Menjalankan Opini di mesin yang hanya punya Docker
+
+Laptop baru tanpa Go, templ, dan drive E: tidak dapat memakai `tasks.ps1 up`. `deploy/docker-compose.app.yml` membangun `deploy/Dockerfile.app` langsung dari repo GitHub, lalu menjalankan UI dan worker CPU di container. Ini menyimpang dari aturan `opini.exe` native, sehingga jalur produksi tetap `tasks.ps1`.
+
+Postgres di jalur ini tidak membuka TCP. App memakai socket Unix lewat volume bersama, sehingga autentikasi `trust` hanya berlaku bagi container yang memasang volume itu. Di dalam container server mendengarkan 0.0.0.0, tetapi port host hanya dibuka di 127.0.0.1:8080. Kunci instans dibuat sekali di volume `opini-app-data`. Kata sandi admin tetap diketik pengguna di terminal. Image memuat yt-dlp untuk pencarian YouTube dan worker Play Store karena keduanya tidak memerlukan akun. GPU, Ollama, ffmpeg, kolektor BPS dan worker sosial tidak tersedia. Nama project, container dan volume dibedakan dari instalasi utama agar datanya tidak tersentuh.

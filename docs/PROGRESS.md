@@ -1,6 +1,8 @@
 # PROGRESS
 
 ## 1. Status saat ini
+**22 Desember 2026.** Opini dapat dijalankan di mesin yang hanya punya Docker lewat `deploy/docker-compose.app.yml`. Image memuat UI, worker CPU, yt-dlp dan worker Play Store. Pilihan Play Store di formulir Pencarian kini aktif bila worker `gplay` terdaftar; sebelumnya selalu nonaktif. Stack diuji di container Linux: healthy, login dan pencarian berjalan. Pengumpulan nyata belum teruji karena jaringan sesi memblokir portal, YouTube dan Google Play. Docker Desktop Windows juga belum teruji. [Panduan](SETUP-MANUAL.md)
+
 **6 Desember 2026.** Worker Opini di Windows mempertahankan satu tab Chromium yang diminimalkan untuk pencarian TikTok berurutan dengan akun dan kredensial yang sama. Formulir Pencarian menawarkan kanal TikTok ketika kolektornya terdaftar. TikTok tetap dapat meminta verifikasi manual. Uji lokal memeriksa dua pencarian berturut-turut pada tab yang sama, isolasi profil saat ganti akun dan penghentian proses sesi saat worker selesai. [Panduan worker](../workers/tiktok/README.md)
 
 **4 Desember 2026.** Pencarian TikTok berbasis cookie untuk `jokowi` (run 103, 08.12 WIB) menerima HTTP 200 dengan isi kosong. Run berakhir dengan `respons_kosong`, 0 video, akun tetap aktif. Build M6.3 membuka jalur TikTok Research API untuk proyek berizin. Alur pencarian ke River dan PostgreSQL teruji dengan dua halaman sintetis. Token proyek belum tersedia untuk uji live. [Konfigurasi dan batas cakupan](../workers/tiktok/README.md)

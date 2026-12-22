@@ -1,0 +1,7 @@
+.git
+bin
+**/secrets
+**/.env*
+**/node_modules
+**/.venv
+docs

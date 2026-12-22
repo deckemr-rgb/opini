@@ -411,3 +411,11 @@ Checksum berkas lisensi yang disertakan:
 
 - `graphology-LICENSE.txt` SHA-256 `9d396b4882c329077f32861c0d6822dcee48f2d0ff6196d8459af70844196275`
 - `sigma-LICENSE.txt` SHA-256 `2d6beb4435a5186414986ef25facdea68619d0f3e1043b9a795f5c6233914013`
+
+## Image Docker opini-app (`deploy/Dockerfile.app`)
+
+| Nama | Versi | Tanggal cek | URL | Lisensi | sha256 |
+|---|---|---|---|---|---|
+| Node.js linux-x64 (tar.gz) | v22.23.0 | 2026-12-22 | https://nodejs.org/dist/v22.23.0/ | MIT | `535eeb608ca1e0b71d49a0e36991d449d5f935fbb04eca61677519b010cd673a` |
+| yt-dlp_linux | 2026.11.23 | 2026-12-22 | https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23 | Unlicense | `249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d` |
+| tailwindcss-linux-x64 | v4.3.5 | 2026-12-22 | https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5 | MIT | `e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc` |

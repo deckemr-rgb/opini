@@ -1,0 +1,53 @@
+# Opini untuk mesin yang hanya punya Docker (ADR-DOCKER-APP). ASCII-only: file ini dipipa lewat PowerShell 5.1.
+# UI hanya di 127.0.0.1:8080 pada host. Postgres tanpa TCP sama sekali: app memakai socket Unix di volume bersama.
+# JANGAN `down -v`: data dan kunci instans ada di volume opini-app-pgdata dan opini-app-data.
+name: opini-app
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: opini-app-db
+    restart: unless-stopped
+    shm_size: 1g
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_USER: opini
+      POSTGRES_DB: opini
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - opini-app-pgdata:/var/lib/postgresql/data
+      - opini-app-pgsock:/var/run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opini -d opini"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  app:
+    image: opini-app:local
+    platform: linux/amd64
+    build:
+      context: https://github.com/deckemr-rgb/opini.git#${OPINI_REF:-main}
+      dockerfile: deploy/Dockerfile.app
+    container_name: opini-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      OPINI_DB_URL: "postgres://opini@/opini?host=/var/run/postgresql"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - opini-app-data:/data
+      - opini-app-pgsock:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  opini-app-pgdata:
+  opini-app-pgsock:
+  opini-app-data:
