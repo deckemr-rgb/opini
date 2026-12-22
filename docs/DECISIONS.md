@@ -799,10 +799,6 @@ Uji pada graf dengan 128.000 relasi menunjukkan bahwa memangkas simpul setelah P
 
 Cadangan yang mendahului penarikan dapat memuat materi yang sudah dicabut. Pemulihan menggunakan ledger terkini yang disimpan terpisah, menerapkannya pada staging, dan mengisi target setelah pemeriksaan lulus. Cadangan pengganti harus berhasil sebelum snapshot lama dibersihkan. [Protokol pemulihan dan uji kegagalan](tasks/m6-backup.md)
 
-### ADR-DEV-LINUX — Jalur pengembangan Linux dan Codespaces
-
-Jalur produksi tetap Windows native dengan `tasks.ps1`. Untuk membuka Opini dari GitHub tanpa laptop Windows, `scripts/dev-linux.sh` menyiapkan Postgres 17 + pgvector di Docker, membangun CSS dengan Tailwind Linux v4.3.5 (sha256 dipin di skrip), menjalankan migrasi dan `serve --with-worker`. `.devcontainer/devcontainer.json` memanggil skrip itu dan meneruskan port 8080 secara privat. Rahasia dibuat di `$OPINI_DATA/secrets` dan tidak masuk git. Kata sandi admin tetap diketik pengguna lewat `opini user add`. GPU, Ollama dan worker sosial tidak tersedia di jalur ini.
-
 ### ADR-DOCKER-APP — Menjalankan Opini di mesin yang hanya punya Docker
 
 Laptop baru tanpa Go, templ, dan drive E: tidak dapat memakai `tasks.ps1 up`. `deploy/docker-compose.app.yml` membangun `deploy/Dockerfile.app` langsung dari repo GitHub, lalu menjalankan UI dan worker CPU di container. Ini menyimpang dari aturan `opini.exe` native, sehingga jalur produksi tetap `tasks.ps1`.
