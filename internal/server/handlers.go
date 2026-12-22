@@ -209,7 +209,7 @@ func DefaultChannels() []views.ChannelOpt {
 		workerOption(collect.Facebook, "Facebook", "fbgql"),
 		workerOption(collect.Threads, "Threads", "threads"),
 		{Key: "kaskus", Label: "Kaskus", Enabled: true, Default: 40},
-		{Key: "playstore", Label: "Play Store"},
+		workerOption(collect.PlayStore, "Play Store", "gplay"),
 	}
 }
 
